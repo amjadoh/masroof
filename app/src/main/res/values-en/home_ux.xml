@@ -60,8 +60,6 @@
     </plurals>
     <string name="home_sentence_week">This week you owe %1$s for %2$s on %3$s</string>
     <string name="home_sentence_calm">Nothing due soon, all quiet</string>
-    <string name="home_left_for_you">After this month\'s commitments you keep</string>
-    <string name="home_estimate_tag">(estimate)</string>
     <string name="home_balance_unknown">Balance not set</string>
     <string name="home_balance_age_today">Balance as of today</string>
     <string name="home_balance_age_days">%d days ago</string>
@@ -75,4 +73,5 @@
     <string name="data_state_confirmed">Confirmed</string>
     <string name="data_state_expected">Expected</string>
     <string name="data_state_doubtful">Doubtful</string>
+    <string name="home_owed_this_month">You owe this month</string>
 </resources>

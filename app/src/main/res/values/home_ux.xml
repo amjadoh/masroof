@@ -66,8 +66,6 @@
     </plurals>
     <string name="home_sentence_week">هالأسبوع عليك %1$s لـ%2$s يوم %3$s</string>
     <string name="home_sentence_calm">ما عليك شي قريب، كل شي هادي</string>
-    <string name="home_left_for_you">بعد التزامات الشهر يبقى لك</string>
-    <string name="home_estimate_tag">(تقديري)</string>
     <string name="home_balance_unknown">الرصيد غير محدد</string>
     <string name="home_balance_age_today">رصيد اليوم</string>
     <string name="home_balance_age_days">قبل %d يوم</string>
@@ -81,4 +79,5 @@
     <string name="data_state_confirmed">مؤكد</string>
     <string name="data_state_expected">متوقع</string>
     <string name="data_state_doubtful">مشكوك</string>
+    <string name="home_owed_this_month">عليك هالشهر</string>
 </resources>

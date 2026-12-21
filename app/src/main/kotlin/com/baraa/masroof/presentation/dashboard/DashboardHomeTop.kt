@@ -111,12 +111,19 @@ internal fun MoneyText(money: SignedMoneyAmount, style: TextStyle, modifier: Mod
 
 private fun CommitmentDue.isExpected() = source == CommitmentDashboardSource.CREDIT_CARD || dueDate == null
 
-/** What is left of today's cash after everything due in the next 30 days. */
-internal fun leftForYou(glance: MoneyAtAGlance): SignedMoneyAmount? {
-    val cash = glance.cashTotal ?: return null
-    val due = glance.upcoming.filter { (it.daysUntil ?: Long.MAX_VALUE) in 0..UPCOMING_DAYS && it.amount.currency == cash.currency }
-        .fold(BigDecimal.ZERO) { total, next -> total + next.amount.amount }
-    return SignedMoneyAmount(cash.amount - due, cash.currency)
+/** Cash is only what is there: the sum of positive SAR balances. A negative balance is never subtracted from it (decision 2026-12-21). */
+internal fun positiveCash(glance: MoneyAtAGlance): SignedMoneyAmount? {
+    val positives = glance.banks.flatMap { it.accounts }.map { it.balance }
+        .filter { it.currency == Currency.SAR && it.amount.signum() > 0 }
+    if (positives.isEmpty()) return glance.cashTotal?.let { SignedMoneyAmount(BigDecimal.ZERO.setScale(Money.SCALE), Currency.SAR) }
+    return SignedMoneyAmount(positives.fold(BigDecimal.ZERO.setScale(Money.SCALE)) { total, next -> total + next.amount }, Currency.SAR)
+}
+
+/** What is owed in the next 30 days, shown on its own line under the cash, never subtracted from it. */
+internal fun owedThisMonth(glance: MoneyAtAGlance): Money? {
+    val due = glance.upcoming.filter { (it.daysUntil ?: Long.MAX_VALUE) in 0..UPCOMING_DAYS && it.amount.currency == Currency.SAR }
+    if (due.isEmpty()) return null
+    return Money(due.fold(BigDecimal.ZERO) { total, next -> total + next.amount.amount }.setScale(Money.SCALE), Currency.SAR)
 }
 
 /** The one sentence at the top: what the week asks of you, or that nothing is close. */
@@ -141,17 +148,16 @@ internal fun HomeCashCard(glance: MoneyAtAGlance?, onOpenAccounts: () -> Unit, o
     MasroofCard(modifier.testTag("home-cash-card")) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onOpenAccounts), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
             Text(stringResource(R.string.home_cash_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val total = glance?.cashTotal
+            val total = glance?.let(::positiveCash)
             if (total == null) {
                 Text(stringResource(R.string.home_cash_unset), style = MaterialTheme.typography.bodyMedium)
                 return@Column
             }
             MoneyText(total, MasroofReference.metricValue)
-            leftForYou(glance)?.let { left ->
+            owedThisMonth(glance)?.let { owed ->
                 Row(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.home_left_for_you), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    MoneyText(left, MaterialTheme.typography.titleSmall, color = if (left.amount.signum() < 0) colors.outflow else Color.Unspecified)
-                    Text(stringResource(R.string.home_estimate_tag), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.home_owed_this_month), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyText(owed, MaterialTheme.typography.titleSmall)
                 }
             }
         }
@@ -183,7 +189,7 @@ private fun BankChip(bank: BankCash, onOpenDoubtful: () -> Unit) {
         Column(Modifier.padding(horizontal = MasroofSpacing.navCardHorizontalPadding, vertical = MasroofSpacing.rowVerticalPadding)) {
             Text(settingsBankLabel(bank.bank), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap), verticalAlignment = Alignment.CenterVertically) {
-                bank.total?.let { MoneyText(it, MaterialTheme.typography.titleSmall) }
+                bank.total?.let { MoneyText(it, MaterialTheme.typography.titleSmall, color = if (it.amount.signum() < 0) colors.outflow else Color.Unspecified) }
                     ?: Text(stringResource(R.string.home_balance_unknown), style = MaterialTheme.typography.bodySmall)
                 // A small mark on a number that is not certain; one tap opens only the doubtful items.
                 if (bank.accountsWithoutBalance.isNotEmpty()) {
