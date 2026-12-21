@@ -65,12 +65,12 @@ class ApprovedFidelityMatrixTest {
                                 Box(Modifier.weight(1f).fillMaxWidth()) { ProductionPage(screen.value, language.value, dark.value) }
                                 if (screen.value != "onboarding") {
                                     val selected = when (screen.value) {
-                                        "home" -> 0; "transactions" -> 1; "review" -> 2
-                                        in settingsPages -> 3
+                                        "home" -> 0; "transactions", "review" -> 1
+                                        in settingsPages -> 2
                                         else -> -1
                                     }
-                                    val labels = listOf(R.string.approved_nav_home, R.string.approved_nav_transactions, R.string.approved_nav_review, R.string.approved_nav_settings)
-                                    val icons = listOf(MasroofIcons.dashboard, MasroofIcons.recentTransactions, MasroofIcons.reviewQueue, MasroofIcons.settings)
+                                    val labels = listOf(R.string.approved_nav_home, R.string.approved_nav_transactions, R.string.approved_nav_settings)
+                                    val icons = listOf(MasroofIcons.dashboard, MasroofIcons.recentTransactions, MasroofIcons.settings)
                                     MasroofBottomNavigation(labels.mapIndexed { i, label -> MasroofNavigationItem(androidx.compose.ui.res.stringResource(label), icons[i], selected == i) }, {})
                                 }
                             }

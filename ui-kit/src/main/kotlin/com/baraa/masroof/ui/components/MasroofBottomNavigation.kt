@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
@@ -26,6 +25,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.baraa.masroof.ui.theme.MasroofReference
 import com.baraa.masroof.ui.theme.MasroofShapes
+import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
 
 data class MasroofNavigationItem(val label: String, val icon: ImageVector,
@@ -58,7 +58,7 @@ fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) 
                                     Surface(Modifier.align(Alignment.TopEnd).offset(x = MasroofReference.notificationOffsetX * 3, y = MasroofReference.notificationOffsetY),
                                         color = extended.badge, shape = androidx.compose.foundation.shape.CircleShape) {
                                         Text(displayText(if (item.badge > 99) "99+" else item.badge.toString()),
-                                            Modifier.padding(horizontal = MasroofReference.notificationOffsetX + 1.dp),
+                                            Modifier.padding(horizontal = MasroofReference.notificationOffsetX + MasroofSpacing.hairlineGap),
                                             style = MasroofReference.notificationCount, color = extended.onBadge)
                                     }
                                 }

@@ -144,6 +144,7 @@ class SettingsBanksJourneyTest {
             click(R.string.settings_about_section)
             compose.onNodeWithText("بنك التجربة").performScrollTo().assertIsDisplayed()
             capture("about-support")
+            back()
             click(R.string.settings_updates_title)
             compose.onNodeWithText(ar(R.string.settings_current_version).replace("%1\$s", "1.0-test")).assertExists()
             capture("updates-version")

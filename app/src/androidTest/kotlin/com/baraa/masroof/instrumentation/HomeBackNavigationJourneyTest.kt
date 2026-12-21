@@ -99,7 +99,7 @@ class HomeBackNavigationJourneyTest {
         awaitNode(patternsScreen)
 
         // 10: another bottom tab is history too; Back returns to patterns, not Home.
-        clickText(text(R.string.approved_nav_review))
+        clickText(text(R.string.approved_nav_transactions)); clickText(text(R.string.approved_nav_review))
         awaitNode(heading(text(R.string.review_title)))
         compose.onNode(patternsScreen).assertDoesNotExist()
         pressDeviceBack(compose)
@@ -252,7 +252,7 @@ class HomeBackNavigationJourneyTest {
         awaitNode(dashboardScreen)
 
         // Teaching from Review keeps its step and bindings, and an older Review visit gets its message back.
-        clickText(text(R.string.approved_nav_review))
+        clickText(text(R.string.approved_nav_transactions)); clickText(text(R.string.approved_nav_review))
         clickText(text(R.string.reference_review_evidence))
         val reviewDetail = heading(text(R.string.review_detail_title))
         awaitNode(reviewDetail)
@@ -262,7 +262,7 @@ class HomeBackNavigationJourneyTest {
         val preview = hasText(text(R.string.pattern_preview)) and hasClickAction() and isEnabled()
         awaitNode(preview)
         openNotifications()
-        clickText(text(R.string.approved_nav_review))
+        clickText(text(R.string.approved_nav_transactions)); clickText(text(R.string.approved_nav_review))
         awaitNode(heading(text(R.string.review_title)))
         compose.onNode(reviewDetail).assertDoesNotExist()
         compose.onNode(hasTestTag("pattern-bind")).assertDoesNotExist()

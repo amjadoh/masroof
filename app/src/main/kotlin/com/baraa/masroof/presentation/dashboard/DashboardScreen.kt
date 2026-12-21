@@ -67,6 +67,8 @@ fun DashboardRoute(
     onOpenAppSettings: () -> Unit = {},
     onOpenReview: () -> Unit = {},
     onImportSms: () -> Unit = onOpenSettings,
+    pendingApprovals: Int = 0,
+    onOpenPendingApprovals: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -93,6 +95,8 @@ fun DashboardRoute(
         onRequestSmsPermission = onRequestSmsPermission,
         onOpenAppSettings = onOpenAppSettings,
         onOpenReview = onOpenReview,
+        pendingApprovals = pendingApprovals,
+        onOpenPendingApprovals = onOpenPendingApprovals,
         onOpenCustomize = viewModel::openCustomizeSheet,
         onDismissCustomize = viewModel::dismissCustomizeSheet,
         onSaveCustomize = viewModel::saveCustomizeLayout,
@@ -133,6 +137,8 @@ internal fun DashboardScreen(
     onToggleCustomizeQuickExpense: () -> Unit,
     onToggleCustomizeQuickIncome: () -> Unit,
     onOpenReview: () -> Unit = {},
+    pendingApprovals: Int = 0,
+    onOpenPendingApprovals: () -> Unit = {},
 ) {
     var labAnalysisOpen by rememberSaveable { mutableStateOf(false) }
     val labDestination by AnalyticsNavigation.target.collectAsState()
@@ -199,6 +205,7 @@ internal fun DashboardScreen(
                     .padding(bottom = MasroofSpacing.screenVertical),
                 verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap),
             ) {
+                PendingApprovalStrip(pendingApprovals, onOpenPendingApprovals)
                 MasroofPeriodPill(
                     label = periodRangeLabel,
                     onPrevious = onPrevious,
@@ -262,6 +269,7 @@ internal fun DashboardScreen(
                                 onOpenTransaction = onOpenTransaction,
                                 onRescan = onRescan,
                                 onOpenAnalytics = { labAnalysisOpen = true },
+                                onOpenCardDetail = onOpenCardDetail,
                             )
 
                             if (summary.excludedOtherCurrencyCount > 0) {
@@ -297,6 +305,7 @@ private fun DashboardCustomizableSections(
     onOpenTransaction: (String) -> Unit,
     onRescan: () -> Unit,
     onOpenAnalytics: () -> Unit,
+    onOpenCardDetail: (CreditCardDashboardRow) -> Unit,
 ) {
     state.currentAccount ?: return
     val accountsFleet = resolveDashboardAccountsFleet(
@@ -310,14 +319,15 @@ private fun DashboardCustomizableSections(
         ) {
             when (entry.id) {
                 DashboardSectionId.HERO -> {
-                    DashboardHeroPager(
-                        accountsFleet = accountsFleet,
-                        accounts = state.ownedAccounts,
-                        onIncome = onOpenIncomeDetails,
-                        onOutflow = onOpenExpenseDetails,
-                        onOpenAccounts = onOpenAccountsSummary,
+                    // In and out at a glance, then all the cash across banks: the first two answers Home gives.
+                    HomeSpendCard(
+                        state = state,
+                        onOpenExpense = onOpenExpenseDetails,
+                        onOpenIncome = onOpenIncomeDetails,
                         modifier = Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY),
                     )
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    HomeCashCard(state.ownedAccounts, onOpenAccountsSummary)
                 }
 
                 DashboardSectionId.QUICK -> {
@@ -332,12 +342,20 @@ private fun DashboardCustomizableSections(
                     }
                 }
 
-                DashboardSectionId.ACCOUNTS -> DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
+                DashboardSectionId.ACCOUNTS -> {
+                    HomeCardsStrip(
+                        cards = state.followedCreditFacilities()?.facilities.orEmpty().flatMap { it.allCards },
+                        onOpenCard = onOpenCardDetail,
+                        onOpenAll = onOpenCardsSummary,
+                    )
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
+                }
                 // Entity cards now live in their unified summary screens.
                 DashboardSectionId.CARDS, DashboardSectionId.LOANS -> Unit
 
                 DashboardSectionId.COMMITMENTS -> {
-                    CommitmentsSection(overview = state.commitmentsOverview, onOpenCredit = onOpenCardsSummary)
+                    HomeDuesCard(state.commitmentsOverview, onOpenCommitments)
                 }
 
                 DashboardSectionId.MERCHANTS -> {

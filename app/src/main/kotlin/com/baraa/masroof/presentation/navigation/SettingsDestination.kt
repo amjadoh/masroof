@@ -56,6 +56,10 @@ sealed interface SettingsDestination {
     data object MessageLearning : SettingsDestination
 
     data object DesignCatalog : SettingsDestination
+
+    data object PendingApprovals : SettingsDestination
+
+    data object SendExpenses : SettingsDestination
 }
 
 fun SettingsDestination.encode(): String =
@@ -86,6 +90,8 @@ fun SettingsDestination.encode(): String =
         is SettingsDestination.MessagePatterns -> "message_patterns:${bankId.orEmpty()}"
         SettingsDestination.MessageLearning -> "message_learning"
         SettingsDestination.DesignCatalog -> "design_catalog"
+        SettingsDestination.PendingApprovals -> "pending_approvals"
+        SettingsDestination.SendExpenses -> "send_expenses"
     }
 
 fun decodeSettingsDestination(encoded: String): SettingsDestination {
@@ -115,6 +121,8 @@ fun decodeSettingsDestination(encoded: String): SettingsDestination {
     if (encoded.startsWith("message_patterns:")) return SettingsDestination.MessagePatterns(encoded.substringAfter(":").ifEmpty { null })
     if (encoded == "message_learning") return SettingsDestination.MessageLearning
     if (encoded == "design_catalog") return SettingsDestination.DesignCatalog
+    if (encoded == "pending_approvals") return SettingsDestination.PendingApprovals
+    if (encoded == "send_expenses") return SettingsDestination.SendExpenses
     if (encoded == "developer_settings") return SettingsDestination.About
     if (encoded.startsWith("bank:")) {
         val parts = encoded.removePrefix("bank:").split(":")
