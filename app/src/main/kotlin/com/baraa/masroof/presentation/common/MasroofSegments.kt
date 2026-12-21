@@ -73,8 +73,7 @@ fun MasroofChipRow(modifier: Modifier = Modifier, content: @Composable () -> Uni
 fun MasroofMenuChoice(label: String, choices: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        MasroofChoice(label = choices.getOrElse(selectedIndex) { label }, selected = selectedIndex > 0, onClick = { open = true },
-            icon = androidx.compose.material.icons.Icons.Filled.ArrowDropDown)
+        MasroofChoice(label = choices.getOrElse(selectedIndex) { label }, selected = selectedIndex > 0, onClick = { open = true })
         DropdownMenu(open, { open = false }) {
             choices.forEachIndexed { index, text ->
                 DropdownMenuItem(text = { MasroofText(text) }, onClick = { open = false; onSelect(index) })
