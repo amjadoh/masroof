@@ -30,7 +30,7 @@ class AutoReviewWorkflowTest {
     private val largeMove = "تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي"
     private val stcOut = "Internal outward transfer\nAmount:54SR\nTo:B PERSON\nAcc:234\nAt:12/10/26 18:06"
 
-    @Test fun unreadableNoticeAndSmallMovementStopAskingButStayInTheQueue() = runBlocking {
+    @Test fun nothingAsksAndEverythingStaysInTheQueue() = runBlocking {
         fixture { c ->
             c.processRawSmsUseCase.ingest(sms("notice", SNB, notice))
             c.processRawSmsUseCase.ingest(sms("small", SNB, smallMove))
@@ -38,16 +38,19 @@ class AutoReviewWorkflowTest {
             assertEquals(3, c.reviewRepository.listRequired().size)
 
             val report = c.autoReviewWorkflow.runPass()
-            assertEquals(2, report.quietedMessages)
+            assertEquals(3, report.quietedMessages)
             // Nothing was resolved, posted or deleted: the full queue still holds all three.
             assertEquals(3, c.reviewRepository.listRequired().size)
             assertTrue(c.financialTransactionRepository.listAll().isEmpty())
-            // What the user sees: only the large movement.
-            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
-            assertEquals(1, c.notificationCenterMetricsWorkflow.requiredReviewCount())
-            assertEquals(listOf("large"), c.reviewWorkflowService.listRequiredReviews().map { it.rawSmsId })
+            // What the user sees: no queue at all; the large movement is a doubtful mark in the log.
+            assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(1, c.autoReviewWorkflow.needsYou().doubtful)
+            assertEquals(0, c.notificationCenterMetricsWorkflow.requiredReviewCount())
+            assertTrue(c.reviewWorkflowService.listRequiredReviews().isEmpty())
             val log = c.autoReviewWorkflow.decisions()
-            assertEquals(setOf(QuietReason.NO_AMOUNT, QuietReason.SMALL_UNREADABLE), log.mapNotNull { it.quietReason }.toSet())
+            assertEquals(setOf(QuietReason.NO_AMOUNT, QuietReason.SMALL_UNREADABLE, QuietReason.LARGE_UNREADABLE),
+                log.mapNotNull { it.quietReason }.toSet())
+            assertEquals(listOf(QuietReason.LARGE_UNREADABLE), log.filter { it.doubtful }.map { it.quietReason })
 
             // A second pass decides nothing new.
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
@@ -56,9 +59,9 @@ class AutoReviewWorkflowTest {
             val small = log.single { it.quietReason == QuietReason.SMALL_UNREADABLE }
             assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(small.id))
             assertEquals(AutoUndoResult.ALREADY_UNDONE, c.autoReviewWorkflow.undo(small.id))
-            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
-            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
             // A sibling with the same structure also keeps asking after that undo.
             c.processRawSmsUseCase.ingest(sms("small-2", SNB, smallMove.replace("120", "95")))
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
@@ -70,18 +73,21 @@ class AutoReviewWorkflowTest {
             c.processRawSmsUseCase.ingest(sms("first", SNB, largeMove))
             c.autoReviewWorkflow.runPass()
             c.reviewWorkflowService.resolveAsNonFinancial(c.reviewRepository.findByRawSmsId("first")!!.id)
-            // One answer is not a rule yet.
+            // One answer is not a rule yet: the next one is still only doubtful.
             c.processRawSmsUseCase.ingest(sms("second", SNB, largeMove.replace("7500", "8100")))
-            assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
-            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(1, c.autoReviewWorkflow.runPass().quietedMessages)
+            assertEquals(QuietReason.LARGE_UNREADABLE, c.autoReviewWorkflow.decisions().first().quietReason)
+            assertEquals(0, c.autoReviewWorkflow.needsYou().total)
             // The second matching answer makes it one.
             c.reviewWorkflowService.resolveAsNonFinancial(c.reviewRepository.findByRawSmsId("second")!!.id)
             c.processRawSmsUseCase.ingest(sms("third", SNB, largeMove.replace("7500", "6300")))
             assertEquals(1, c.autoReviewWorkflow.runPass().quietedMessages)
-            assertEquals(QuietReason.YOU_IGNORED_SIMILAR, c.autoReviewWorkflow.decisions().single().quietReason)
+            val rule = c.autoReviewWorkflow.decisions().first()
+            assertEquals(QuietReason.YOU_IGNORED_SIMILAR, rule.quietReason)
+            assertFalse(rule.doubtful)
             assertEquals(0, c.autoReviewWorkflow.needsYou().total)
-            // Undo cancels the rule: the message comes back and the next sibling asks too.
-            assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(c.autoReviewWorkflow.decisions().single().id))
+            // Undo cancels the rule: the message comes back and the next sibling shows too.
+            assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(rule.id))
             c.processRawSmsUseCase.ingest(sms("fourth", SNB, largeMove.replace("7500", "6900")))
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
             assertEquals(2, c.autoReviewWorkflow.needsYou().total)

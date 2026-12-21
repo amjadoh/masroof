@@ -40,7 +40,10 @@ data class AutoDecisionView(
     val undone: Boolean,
     /** A set-aside that still hides its message (false once undone, posted or asked about again). */
     val stillHidden: Boolean = false,
-)
+) {
+    /** Money the app could not settle by itself: shown with a small mark, never in a queue. */
+    val doubtful: Boolean get() = quietReason?.doubtful == true
+}
 
 enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED }
 
@@ -52,6 +55,8 @@ data class NeedsYouSummary(
     val messages: Int,
     /** Formats with waiting messages that could not be approved automatically: one question answers all their messages. */
     val patterns: List<PatternStillAsks>,
+    /** Hidden set-asides the app could not settle (large or amountless money): a small mark, not a question. */
+    val doubtful: Int = 0,
 ) {
     val total: Int get() = messages + patterns.size
 }
@@ -103,7 +108,8 @@ class AutoReviewWorkflow(
         // A format question covers its own waiting messages; it is dropped once none of them waits.
         val formats = lastStillAsks.map { it.copy(reviewIds = it.reviewIds intersect waiting) }.filter { it.waiting > 0 }
         val covered = formats.flatMapTo(hashSetOf()) { it.reviewIds }
-        return NeedsYouSummary((waiting - covered).size, formats)
+        val doubtful = decisions.load().records.count { it.activeQuiet && QuietReason.entries.firstOrNull { r -> r.name == it.reason }?.doubtful == true }
+        return NeedsYouSummary((waiting - covered).size, formats, doubtful)
     }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =

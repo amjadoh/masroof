@@ -20,4 +20,10 @@
     <string name="auto_review_quiet_like_before">نفس رسالة تجاهلتها قبل</string>
     <string name="auto_review_needs_you">%1$d تحتاجك</string>
     <string name="auto_review_pattern_needs_account">صيغة %1$s: وش الحساب؟</string>
+    <string name="auto_review_quiet_large">مبلغ كبير ما انقرى كامل، حطيته «متوقع»</string>
+    <string name="auto_review_quiet_no_amount_movement">حركة فلوس ما فيها مبلغ واضح</string>
+    <string name="auto_review_quiet_like_counted">تشبه رسالة حسبتها قبل، وما انقرت كامل</string>
+    <string name="auto_review_quiet_large_code">رمز لعملية كبيرة ما جت رسالتها</string>
+    <string name="auto_review_doubtful_mark">تحتاج نظرة</string>
+    <string name="auto_review_doubtful_count">%1$d قرار يحتاج نظرة</string>
 </resources>
