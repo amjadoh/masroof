@@ -336,7 +336,7 @@ private fun DashboardCustomizableSections(
                 }
 
                 // The daily average is gone; the forecast door stays (one small card).
-                DashboardSectionId.QUICK -> if (state.isCurrentPeriod) com.baraa.masroof.presentation.analytics.ForecastCard(onOpenAnalytics)
+                DashboardSectionId.QUICK -> Unit
 
                 DashboardSectionId.ACCOUNTS -> {
                     // One-tap doors to accounts, cards, loans and commitments sit right under the numbers.
@@ -350,6 +350,10 @@ private fun DashboardCustomizableSections(
                         onOpenCard = onOpenCardDetail,
                         onOpenAll = onOpenCardsSummary,
                     )
+                    if (state.isCurrentPeriod) {
+                        Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                        com.baraa.masroof.presentation.analytics.ForecastCard(onOpenAnalytics)
+                    }
                 }
                 // Entity cards now live in their unified summary screens; commitments are in "coming up".
                 DashboardSectionId.CARDS, DashboardSectionId.LOANS, DashboardSectionId.COMMITMENTS -> Unit
