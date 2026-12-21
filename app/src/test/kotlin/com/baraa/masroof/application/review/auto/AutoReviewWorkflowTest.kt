@@ -1,0 +1,153 @@
+package com.baraa.masroof.application.review.auto
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.baraa.masroof.application.AppContainer
+import com.baraa.masroof.application.patterns.PatternApprovalStatus
+import com.baraa.masroof.application.patterns.PatternStillAsksReason
+import com.baraa.masroof.domain.model.ParseStatus
+import com.baraa.masroof.domain.model.RawSms
+import com.baraa.masroof.domain.model.ReviewStatus
+import com.baraa.masroof.sms.hash.SmsBodyHasher
+import com.baraa.masroof.testsupport.TestStorageContext
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Instant
+
+/** End to end through the real container. Every message, name, account and amount here is invented. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class AutoReviewWorkflowTest {
+    private val notice = "تحديث بيانات\nتم تحديث رقم جوالك بنجاح"
+    private val smallMove = "تحويل مبلغ\nالمبلغ: 120 SAR\nالى: حساب تجريبي"
+    private val largeMove = "تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي"
+    private val stcOut = "Internal outward transfer\nAmount:54SR\nTo:B PERSON\nAcc:234\nAt:12/10/26 18:06"
+
+    @Test fun unreadableNoticeAndSmallMovementStopAskingButStayInTheQueue() = runBlocking {
+        fixture { c ->
+            c.processRawSmsUseCase.ingest(sms("notice", SNB, notice))
+            c.processRawSmsUseCase.ingest(sms("small", SNB, smallMove))
+            c.processRawSmsUseCase.ingest(sms("large", SNB, largeMove))
+            assertEquals(3, c.reviewRepository.listRequired().size)
+
+            val report = c.autoReviewWorkflow.runPass()
+            assertEquals(2, report.quietedMessages)
+            // Nothing was resolved, posted or deleted: the full queue still holds all three.
+            assertEquals(3, c.reviewRepository.listRequired().size)
+            assertTrue(c.financialTransactionRepository.listAll().isEmpty())
+            // What the user sees: only the large movement.
+            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(1, c.notificationCenterMetricsWorkflow.requiredReviewCount())
+            assertEquals(listOf("large"), c.reviewWorkflowService.listRequiredReviews().map { it.rawSmsId })
+            val log = c.autoReviewWorkflow.decisions()
+            assertEquals(setOf(QuietReason.NO_AMOUNT, QuietReason.SMALL_UNREADABLE), log.mapNotNull { it.quietReason }.toSet())
+
+            // A second pass decides nothing new.
+            assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
+
+            // Undo brings the message back and it is never set aside again.
+            val small = log.single { it.quietReason == QuietReason.SMALL_UNREADABLE }
+            assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(small.id))
+            assertEquals(AutoUndoResult.ALREADY_UNDONE, c.autoReviewWorkflow.undo(small.id))
+            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
+            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
+            // A sibling with the same structure also keeps asking after that undo.
+            c.processRawSmsUseCase.ingest(sms("small-2", SNB, smallMove.replace("120", "95")))
+            assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
+        }
+    }
+
+    @Test fun aStructureTheUserSetAsideOnceIsSetAsideByItselfNextTime() = runBlocking {
+        fixture { c ->
+            c.processRawSmsUseCase.ingest(sms("first", SNB, largeMove))
+            c.autoReviewWorkflow.runPass()
+            val first = c.reviewRepository.findByRawSmsId("first")!!
+            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
+            c.reviewWorkflowService.resolveAsNonFinancial(first.id)
+            c.processRawSmsUseCase.ingest(sms("second", SNB, largeMove.replace("7500", "8100")))
+            assertEquals(1, c.autoReviewWorkflow.runPass().quietedMessages)
+            assertEquals(QuietReason.YOU_IGNORED_SIMILAR, c.autoReviewWorkflow.decisions().single().quietReason)
+            assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+        }
+    }
+
+    @Test fun knownFormatIsApprovedOnceWithTheOnlyAccountAndUndoStopsIt() = runBlocking {
+        fixture { c ->
+            val w = c.messagePatternsWorkflow
+            w.confirmPatternAccount(STC, "7788")
+            c.processRawSmsUseCase.ingest(sms("stc-1", "STC Bank", stcOut))
+            assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
+
+            val report = c.autoReviewWorkflow.runPass()
+            assertEquals(1, report.approvedPatterns)
+            assertEquals(PatternApprovalStatus.APPROVED, status(c, "stc-internal-out"))
+            val approved = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.PATTERN_APPROVED }
+            assertEquals("7788", approved.accountLast4)
+            assertEquals(ParseStatus.SUCCESS, c.parsedEventRepository.findByRawSmsId("stc-1")!!.event.parseStatus)
+            val posted = c.financialTransactionRepository.listAll()
+            assertTrue("one message posts at most once", posted.size <= 1)
+
+            // Passes are idempotent: no second approval, no second posting.
+            assertEquals(0, c.autoReviewWorkflow.runPass().approvedPatterns)
+            assertEquals(posted.size, c.financialTransactionRepository.listAll().size)
+
+            // A new message of the same format reads by itself.
+            c.processRawSmsUseCase.ingest(sms("stc-2", "STC Bank", stcOut.replace("54SR", "61SR").replace("12/10/26", "13/10/26")))
+            assertEquals(ParseStatus.SUCCESS, c.parsedEventRepository.findByRawSmsId("stc-2")!!.event.parseStatus)
+
+            assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(approved.id))
+            assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
+            c.processRawSmsUseCase.ingest(sms("stc-3", "STC Bank", stcOut.replace("54SR", "5400SR").replace("12/10/26", "14/10/26")))
+            assertEquals(0, c.autoReviewWorkflow.runPass().approvedPatterns)
+            assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
+            assertEquals(PatternStillAsksReason.BLOCKED_BY_YOU,
+                c.autoReviewWorkflow.needsYou().patterns.single { it.patternId == "stc-internal-out" }.reason)
+        }
+    }
+
+    @Test fun twoOwnedAccountsMeanTheFormatStillAsksForTheAccount() = runBlocking {
+        fixture { c ->
+            val w = c.messagePatternsWorkflow
+            w.confirmPatternAccount(STC, "7788")
+            w.confirmPatternAccount(STC, "9900")
+            c.processRawSmsUseCase.ingest(sms("stc-big", "STC Bank", stcOut.replace("54SR", "5400SR")))
+            assertEquals(0, c.autoReviewWorkflow.runPass().approvedPatterns)
+            assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
+            val asks = c.autoReviewWorkflow.needsYou()
+            assertEquals(PatternStillAsksReason.ACCOUNT_CHOICE, asks.patterns.single().reason)
+            // The format question covers its message: one question, not two.
+            assertEquals(1, asks.total)
+            assertTrue(c.financialTransactionRepository.listAll().isEmpty())
+            val review = c.reviewRepository.findByRawSmsId("stc-big")
+            assertNotNull(review)
+            assertEquals(ReviewStatus.REQUIRED, review!!.status)
+            assertFalse(c.autoReviewWorkflow.decisions().any { it.kind == AutoDecisionKind.PATTERN_APPROVED })
+        }
+    }
+
+    private suspend fun status(c: AppContainer, id: String) =
+        c.messagePatternsWorkflow.catalog().banks.single { it.bankId == STC }.currentPatterns.single { it.id == id }.status
+
+    private suspend fun fixture(block: suspend (AppContainer) -> Unit) {
+        val context = TestStorageContext(ApplicationProvider.getApplicationContext<Context>(), "auto-review-${java.util.UUID.randomUUID()}")
+        val container = AppContainer(context)
+        try { kotlinx.coroutines.withTimeout(30_000) { block(container) } }
+        finally { container.close(); context.getDatabasePath("masroof.db").parentFile?.deleteRecursively() }
+    }
+
+    private fun sms(id: String, sender: String, body: String) =
+        RawSms(id, sender, body, Instant.parse("2026-10-15T10:00:00Z"), id, SmsBodyHasher.sha256Hex(body))
+
+    private companion object {
+        const val SNB = "SNB-AlAhli"
+        const val STC = "BANK_STC"
+    }
+}

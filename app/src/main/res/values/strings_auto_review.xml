@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Commitment reminders (CommitmentDueReminders) -->
+    <string name="commitment_reminder_channel">تذكير مواعيد الالتزامات</string>
+    <string name="commitment_reminder_title">موعد سداد قريب</string>
+    <string name="commitment_reminder_tomorrow">%1$s: موعده بكرة، المبلغ %2$s ر.س.</string>
+    <string name="commitment_reminder_today">%1$s: موعده اليوم، المبلغ %2$s ر.س.</string>
+
+    <!-- Automatic decisions log, for screens (AutoReviewReader) -->
+    <string name="auto_review_log_title">قرارات المصروف التلقائية</string>
+    <string name="auto_review_undo">تراجع</string>
+    <string name="auto_review_undone">انلغى القرار، الرسالة رجعت لك</string>
+    <string name="auto_review_pattern_approved">اعتمد صيغة %1$s وسجّل منها %2$d عملية على الحساب %3$s</string>
+    <string name="auto_review_quiet_no_amount">ما فيها مبلغ: إشعار أو عرض</string>
+    <string name="auto_review_quiet_no_movement">فيها رقم بس ما فيها حركة فلوس</string>
+    <string name="auto_review_quiet_not_executed">عملية مرفوضة أو ما تمت</string>
+    <string name="auto_review_quiet_small">مبلغ صغير ما انقرى كامل</string>
+    <string name="auto_review_quiet_small_code">رمز لعملية صغيرة ما جت رسالتها</string>
+    <string name="auto_review_quiet_like_before">نفس رسالة تجاهلتها قبل</string>
+    <string name="auto_review_needs_you">%1$d تحتاجك</string>
+    <string name="auto_review_pattern_needs_account">صيغة %1$s: وش الحساب؟</string>
+</resources>

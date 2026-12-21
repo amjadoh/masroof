@@ -1,0 +1,113 @@
+package com.baraa.masroof.data.autoreview
+
+import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** One automatic decision. Ids, amounts and reasons only: no message text is ever stored here. */
+@Serializable
+data class AutoDecisionRecord(
+    val id: String,
+    /** [KIND_PATTERN_APPROVED] or [KIND_MESSAGE_QUIETED]. */
+    val kind: String,
+    val atEpochMillis: Long,
+    val bankId: String?,
+    /** A `QuietReason` name, or [REASON_KNOWN_FORMAT] for an approval. */
+    val reason: String,
+    val reviewId: String? = null,
+    val rawSmsId: String? = null,
+    val patternId: String? = null,
+    val patternLabel: String? = null,
+    val patternRevision: Int? = null,
+    val accountLast4: String? = null,
+    val messageCount: Int = 0,
+    val postedCount: Int = 0,
+    val amount: String? = null,
+    val currency: String? = null,
+    val undoneAtEpochMillis: Long? = null,
+) {
+    companion object {
+        const val KIND_PATTERN_APPROVED = "PATTERN_APPROVED"
+        const val KIND_MESSAGE_QUIETED = "MESSAGE_QUIETED"
+        const val REASON_KNOWN_FORMAT = "KNOWN_FORMAT"
+    }
+}
+
+@Serializable
+data class AutoDecisionLog(
+    val version: Int = 1,
+    val records: List<AutoDecisionRecord> = emptyList(),
+    /** Messages the user asked to see again after an automatic decision. */
+    val askAgainRawSmsIds: Set<String> = emptySet(),
+    /** `sender|structure` keys the user asked to see again; siblings are never set aside again. */
+    val askAgainStructures: Set<String> = emptySet(),
+    /** `bankId|patternId` the user un-approved; never approved automatically again. */
+    val blockedPatterns: Set<String> = emptySet(),
+)
+
+/**
+ * Local decision log beside the pattern file. It is not part of the backup and changes no database table:
+ * a restore keeps every message and posting as it was, and only the "why" history starts again.
+ */
+class AutoDecisionStore(private val file: File) {
+    constructor(context: Context) : this(File(context.filesDir, "auto-review/decisions.json"))
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private var cached: AutoDecisionLog? = null
+
+    fun load(): AutoDecisionLog = synchronized(lock) {
+        cached ?: read().also { cached = it }
+    }
+
+    /** Applies [change] to the current log and writes it atomically; returns the stored log. */
+    fun update(change: (AutoDecisionLog) -> AutoDecisionLog): AutoDecisionLog = synchronized(lock) {
+        val next = change(load()).let { it.copy(records = it.records.takeLast(MAX_RECORDS)) }
+        write(next)
+        cached = next
+        next
+    }
+
+    /** Review ids currently set aside (not undone). */
+    fun quietReviewIds(): Set<String> = load().records.asSequence()
+        .filter { it.kind == AutoDecisionRecord.KIND_MESSAGE_QUIETED && it.undoneAtEpochMillis == null }
+        .mapNotNull { it.reviewId }.toSet()
+
+    fun clear(): Unit = synchronized(lock) {
+        if (file.exists()) check(file.delete()) { "Cannot clear auto-review log" }
+        cached = AutoDecisionLog()
+    }
+
+    private fun read(): AutoDecisionLog {
+        if (!file.exists()) return AutoDecisionLog()
+        if (!file.isFile || file.length() > MAX_BYTES) return AutoDecisionLog()
+        // A damaged log only loses history; it never blocks the app or a money decision.
+        return runCatching { json.decodeFromString(AutoDecisionLog.serializer(), file.readText(Charsets.UTF_8)) }
+            .getOrDefault(AutoDecisionLog())
+    }
+
+    private fun write(log: AutoDecisionLog) {
+        val target = file.absoluteFile
+        val directory = requireNotNull(target.parentFile)
+        check(directory.isDirectory || directory.mkdirs()) { "Cannot create auto-review directory" }
+        val temporary = Files.createTempFile(directory.toPath(), ".decisions-", ".new")
+        try {
+            FileOutputStream(temporary.toFile()).use { output ->
+                output.write(json.encodeToString(AutoDecisionLog.serializer(), log).toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            Files.move(temporary, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }
+
+    companion object {
+        const val MAX_RECORDS = 1_000
+        private const val MAX_BYTES = 2L * 1024 * 1024
+        private val lock = Any()
+    }
+}

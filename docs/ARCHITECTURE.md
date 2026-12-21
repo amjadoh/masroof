@@ -38,10 +38,13 @@ Keep the existing five modules. Organize by responsibility; a filename containin
 | `bank-engine: engine.bank.patterns` | Immutable definitions, compilation, matching, extracted facts and provenance |
 | `bank-engine: engine.bank.interpretation` | Shared role, text, money, date and safety primitives |
 | `app: bank` | Bank routing/detection and mapping engine output into validated parser drafts |
-| `app: application.patterns` | Teaching, revisions, financial approval, pending preview/application and display models |
+| `app: application.patterns` | Teaching, revisions, financial approval, pending preview/application and display models; `AutoPatternApproval` approves a waiting format only when the bank has one owned account, named cards are owned and every waiting example passes the normal approval preview |
+
 | `app: application.interpretation` | Configured adapter snapshots, family assistance and automatic-write eligibility |
 | `app: application.ingestion` | Durable processing, protected evidence and retry/resume orchestration |
 | `app: data.patterns` | Strict JSON codecs, immutable revision persistence and atomic file replacement |
+| `app: application.review.auto` | `AutoReviewPolicy` (which waiting messages still need the user), `AutoReviewWorkflow` (pass, decision log, undo) and the screen-only `QuietAwareReviewRepository`; setting aside writes no database row |
+| `app: data.autoreview` | Local automatic-decision log file (ids, reasons and amounts only; outside the backup) |
 | `app: application.backup` | Pattern capture, restore and rollback integration |
 | `app: presentation.patterns` | Render application models and collect user input |
 | `finance-core` | Financial classification, matching and assembly from supplied facts |

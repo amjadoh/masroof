@@ -126,7 +126,7 @@ object CommitmentsOverviewBuilder {
                     zoneId = zoneId,
                 ),
             )
-            addAll(buildLoanRows(loansOverview))
+            addAll(buildLoanRows(loansOverview, salaryPeriod, zoneId))
             addAll(buildOverdraftRows(accountBalances, primaryCurrency))
         }.sortedWith(DISPLAY_ORDER)
 
@@ -342,6 +342,8 @@ object CommitmentsOverviewBuilder {
 
     private fun buildLoanRows(
         loansOverview: LoansOverview,
+        salaryPeriod: FinancialPeriod,
+        zoneId: ZoneId,
     ): List<CommitmentDashboardRow> =
         loansOverview.loans.mapNotNull { loan ->
             val paid = loan.salaryPeriodPayment.amount.signum() > 0
@@ -358,11 +360,24 @@ object CommitmentsOverviewBuilder {
                 source = CommitmentDashboardSource.LOAN,
                 displayName = loan.displayLabel,
                 amount = amount,
-                expectedDate = null,
+                expectedDate = if (paid) null else nextLoanInstallmentDate(loan, salaryPeriod, zoneId),
                 status = if (paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
                 loanKey = "${loan.bank.id}:${loan.loanType.name}",
             )
         }
+
+    /**
+     * A loan installment falls on the same day each month: the first monthly date after the latest installment
+     * that is not before this period's start. Null without an installment date. Card and pay-later dues are not
+     * loans; their dates come from each statement.
+     */
+    internal fun nextLoanInstallmentDate(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): LocalDate? {
+        val last = loan.latestInstallmentAsOf?.atZone(zoneId)?.toLocalDate() ?: return null
+        var months = 1L
+        var next = last.plusMonths(months)
+        while (next.isBefore(salaryPeriod.startDate)) { months++; next = last.plusMonths(months) }
+        return next
+    }
 
     internal fun isCommitmentVisibleInPeriod(
         commitment: Commitment,
