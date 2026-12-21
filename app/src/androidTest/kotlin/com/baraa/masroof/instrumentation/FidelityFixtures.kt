@@ -30,23 +30,23 @@ internal object FidelityFixtures {
     private data class Row(val id: Int, val name: String, val type: FinancialTransactionType, val amount: String,
         val day: String, val account: String? = null, val card: String? = null, val destination: String? = null)
     private val rows = listOf(
-        Row(1,"الراتب",FinancialTransactionType.INCOME,"12000","2026-09-27","0000"),
-        Row(2,"حوالة واردة",FinancialTransactionType.EXTERNAL_TRANSFER_IN,"1000","2026-09-28","0000"),
-        Row(3,"سداد البطاقة الائتمانية",FinancialTransactionType.CREDIT_CARD_PAYMENT,"2200","2026-09-29","0000","7271"),
-        Row(4,"القرض الشخصي",FinancialTransactionType.LOAN_REPAYMENT,"1800","2026-09-27","0000"),
-        Row(5,"AMAZON",FinancialTransactionType.EXPENSE,"900","2026-10-03","0000","4421"),
-        Row(6,"AMAZON",FinancialTransactionType.EXPENSE,"500","2026-10-07","0000","4421"),
-        Row(7,"AMAZON",FinancialTransactionType.REFUND,"150","2026-10-09","0000","4421"),
-        Row(8,"TAMIMI",FinancialTransactionType.EXPENSE,"200","2026-10-04","0000","4421"),
-        Row(9,"TAMIMI",FinancialTransactionType.EXPENSE,"200","2026-10-08","0000","4421"),
+        Row(1,"الراتب",FinancialTransactionType.INCOME,"12000","2026-09-27","3001"),
+        Row(2,"حوالة واردة",FinancialTransactionType.EXTERNAL_TRANSFER_IN,"1000","2026-09-28","3001"),
+        Row(3,"سداد البطاقة الائتمانية",FinancialTransactionType.CREDIT_CARD_PAYMENT,"2200","2026-09-29","3001","7271"),
+        Row(4,"القرض الشخصي",FinancialTransactionType.LOAN_REPAYMENT,"1800","2026-09-27","3001"),
+        Row(5,"AMAZON",FinancialTransactionType.EXPENSE,"900","2026-10-03","3001","4421"),
+        Row(6,"AMAZON",FinancialTransactionType.EXPENSE,"500","2026-10-07","3001","4421"),
+        Row(7,"AMAZON",FinancialTransactionType.REFUND,"150","2026-10-09","3001","4421"),
+        Row(8,"TAMIMI",FinancialTransactionType.EXPENSE,"200","2026-10-04","3001","4421"),
+        Row(9,"TAMIMI",FinancialTransactionType.EXPENSE,"200","2026-10-08","3001","4421"),
         Row(10,"NOON",FinancialTransactionType.EXPENSE,"800","2026-10-02",card="7271"),
         Row(11,"NOON",FinancialTransactionType.EXPENSE,"600","2026-10-06",card="8842"),
-        Row(12,"فاتورة الإنترنت",FinancialTransactionType.BILL_PAYMENT,"200","2026-10-05","0000"),
-        Row(13,"فاتورة الكهرباء",FinancialTransactionType.BILL_PAYMENT,"400","2026-10-09","0000"),
-        Row(14,"حوالة صادرة",FinancialTransactionType.EXTERNAL_TRANSFER_OUT,"500","2026-10-01","0000"),
-        Row(15,"سحب نقدي",FinancialTransactionType.CASH_WITHDRAWAL,"400","2026-10-06","0000","4421"),
-        Row(16,"رسوم بنكية",FinancialTransactionType.FEE,"50","2026-10-02","0000"),
-        Row(17,"من الجاري إلى الادخار",FinancialTransactionType.SELF_TRANSFER,"1000","2026-10-08","0000",destination="1234"),
+        Row(12,"فاتورة الإنترنت",FinancialTransactionType.BILL_PAYMENT,"200","2026-10-05","3001"),
+        Row(13,"فاتورة الكهرباء",FinancialTransactionType.BILL_PAYMENT,"400","2026-10-09","3001"),
+        Row(14,"حوالة صادرة",FinancialTransactionType.EXTERNAL_TRANSFER_OUT,"500","2026-10-01","3001"),
+        Row(15,"سحب نقدي",FinancialTransactionType.CASH_WITHDRAWAL,"400","2026-10-06","3001","4421"),
+        Row(16,"رسوم بنكية",FinancialTransactionType.FEE,"50","2026-10-02","3001"),
+        Row(17,"من الجاري إلى الادخار",FinancialTransactionType.SELF_TRANSFER,"1000","2026-10-08","3001",destination="5002"),
     )
     private fun transaction(row: Row): FinancialTransaction {
         val inward = row.type in listOf(FinancialTransactionType.INCOME, FinancialTransactionType.EXTERNAL_TRANSFER_IN, FinancialTransactionType.REFUND)
@@ -73,11 +73,11 @@ internal object FidelityFixtures {
         val overall = trend(transactions, true)
         val perCard = listOf("7271","8842","4421").associate { number ->
             "${bank.id}:$number" to trend(transactions.filterIndexed { i, _ -> rows[i].card == number }, outflows = number == "4421") }
-        val registryAccounts = listOf(AccountRegistryEntry.forTest(bank, "0000"), AccountRegistryEntry.forTest(bank, "1234"))
+        val registryAccounts = listOf(AccountRegistryEntry.forTest(bank, "3001"), AccountRegistryEntry.forTest(bank, "5002"))
         val accountContext = DashboardProjectionContext(period, period.endDateExclusive.atStartOfDay(zone).toInstant(),
             LocalDate.parse("2026-10-10"), DashboardEvidence.EMPTY, transactions, emptyMap(), 0, registryAccounts,
-            setOf(account("0000"), account("1234")), setOf("0000", "1234"), emptyList(), emptyList(),
-            DebitCardScopeFacts(setOf(card("4421")), mapOf(card("4421") to account("0000"))), java.util.Locale.ENGLISH, zone, Currency.SAR)
+            setOf(account("3001"), account("5002")), setOf("3001", "5002"), emptyList(), emptyList(),
+            DebitCardScopeFacts(setOf(card("4421")), mapOf(card("4421") to account("3001"))), java.util.Locale.ENGLISH, zone, Currency.SAR)
         val accountTrends = AccountDailySpendingTrendsBuilder.build(accountContext,
             AccountTransactionInvolvementResolver.buildIndex(transactions, emptyList(), registryAccounts, accountContext.debitCardScope),
             setOf("${bank.id}:7271", "${bank.id}:8842"))
@@ -87,7 +87,7 @@ internal object FidelityFixtures {
         val child = primary.copy(last4="8842",statementSpendingNet=signed("600"),salaryPeriodSpendingNet=signed("600"),snapshot=null)
         val facility = CreditFacilityOverview(bank,primary,listOf(child),StatementDueSnapshot(money("2200"),snapshot.updatedAt,snapshot.dueDate),
             signed("1400"),signed("1400"),primary.statementPeriodLabel,null,Currency.SAR)
-        val mada = DebitCardOverview(bank,"4421","مدى •• 4421","الجاري •• 3001","0000",CardNetwork.MADA,signed("2050"),null)
+        val mada = DebitCardOverview(bank,"4421","مدى •• 4421","الجاري •• 3001","3001",CardNetwork.MADA,signed("2050"),null)
         val allCards = CreditFacilitiesOverview(listOf(facility),listOf(mada),Currency.SAR)
         val configurableTrends = DashboardSpendingTrendsBuilder.build(accountContext,
             AccountsDashboardProjection.build(accountContext), CardsDashboardSection(allCards,
@@ -119,8 +119,8 @@ internal object FidelityFixtures {
             CommitmentDashboardRow(key, source, name, money(amount), today.plusDays(inDays), CommitmentPaymentStatus.UNPAID)
         val glance = MoneyAtAGlance.from(
             balances = listOf(balance(rajhi, "1111", "14320.50", 0), balance(snb, "2222", "6150", 2),
-                balance(bank, "0000", "3975.25", 1), balance(bank, "1234", "1000", 1)),
-            owned = listOf(rajhi to "1111", snb to "2222", bank to "0000", bank to "1234"),
+                balance(bank, "3001", "3975.25", 1), balance(bank, "5002", "1000", 1)),
+            owned = listOf(rajhi to "1111", snb to "2222", bank to "3001", bank to "5002"),
             month = MonthFlow(money("13000"), money("8350")),
             commitments = listOf(
                 due("glance-card", CommitmentDashboardSource.CREDIT_CARD, "سداد البطاقة •• 7271", "2200", 2),
@@ -132,9 +132,9 @@ internal object FidelityFixtures {
             previousTotals=PeriodTotals(period, money("12400"), money("9100")),
             summary=MonthlyFinancialSummary(period,Currency.SAR,money("3850"),money("150"),signed("3700"),money("12000"),money("1000"),money("500"),money("2200"),money("400"),money("1000"),17,2),
             flowDetailGrouping=CurrentAccountFlowDetailGrouper.group(transactions,emptyList(),Currency.SAR,emptyMap(),
-                setOf(account("0000"),account("1234")),setOf("0000","1234")),
-            currentAccount=CurrentAccountSummary.aggregate(listOf(current,saving)), accountsFleet=AccountsSummary.fromSummaries(listOf(bank to "0000",bank to "1234"),listOf(current,saving)),
-            ownedAccounts=listOf(OwnedAccountUi(bank,"0000","الجاري •• 3001",current),OwnedAccountUi(bank,"1234","الادخار •• 5002",saving)),
+                setOf(account("3001"),account("5002")),setOf("3001","5002")),
+            currentAccount=CurrentAccountSummary.aggregate(listOf(current,saving)), accountsFleet=AccountsSummary.fromSummaries(listOf(bank to "3001",bank to "5002"),listOf(current,saving)),
+            ownedAccounts=listOf(OwnedAccountUi(bank,"3001","الجاري •• 3001",current),OwnedAccountUi(bank,"5002","الادخار •• 5002",saving)),
             ownedCards=listOf(OwnedCardUi(bank,"7271","البطاقة الأساسية •• 7271",CardNetwork.VISA,CardRole.PRIMARY),OwnedCardUi(bank,"8842","البطاقة الفرعية •• 8842",CardNetwork.VISA,CardRole.SUPPLEMENTARY,"7271"),OwnedCardUi(bank,"4421","مدى •• 4421",CardNetwork.MADA)),
             creditFacilities=allCards, loansOverview=LoansOverview(listOf(LoanOverview(bank,LoanType.PERSONAL,"القرض الشخصي",money("84200"),Instant.parse("2026-09-27T07:00:00Z"),money("1800"),Instant.parse("2026-09-27T07:00:00Z"),signed("1800"),null)),null,Currency.SAR),
             commitmentsOverview=obligations,merchantSpending=merchant,dailySpendingTrend=ordinary,
@@ -148,11 +148,11 @@ internal object FidelityFixtures {
     }
 
     fun settings(language: String): SettingsUiState {
-        val accounts=listOf(ManagedAccountUi("a1",bank,"0000",OwnershipStatus.OWNED,"الجاري •• 3001",AccountType.CURRENT),
-            ManagedAccountUi("a2",bank,"1234",OwnershipStatus.OWNED,"الادخار •• 5002",AccountType.SAVINGS))
+        val accounts=listOf(ManagedAccountUi("a1",bank,"3001",OwnershipStatus.OWNED,"الجاري •• 3001",AccountType.CURRENT),
+            ManagedAccountUi("a2",bank,"5002",OwnershipStatus.OWNED,"الادخار •• 5002",AccountType.SAVINGS))
         val cards=listOf(ManagedCardUi("c1",bank,"7271",OwnershipStatus.OWNED,"البطاقة الأساسية •• 7271",CardNetwork.VISA,CardType.CREDIT,CardRole.PRIMARY),
             ManagedCardUi("c2",bank,"8842",OwnershipStatus.OWNED,"البطاقة الفرعية •• 8842",CardNetwork.VISA,CardType.CREDIT,CardRole.SUPPLEMENTARY,"7271"),
-            ManagedCardUi("c3",bank,"4421",OwnershipStatus.OWNED,"مدى •• 4421",CardNetwork.MADA,CardType.DEBIT,linkedAccountMaskedNumber="0000"))
+            ManagedCardUi("c3",bank,"4421",OwnershipStatus.OWNED,"مدى •• 4421",CardNetwork.MADA,CardType.DEBIT,linkedAccountMaskedNumber="3001"))
         val loan=ManagedLoanUi("loan",bank,LoanType.PERSONAL,OwnershipStatus.OWNED,"قرض شخصي")
         val commitment=ManagedCommitmentUi("internet","الإنترنت",money("200"),LocalDate.parse("2026-10-05"),CommitmentRecurrence.MONTHLY,null,true,"ref-12")
         return SettingsUiState(loading=false,followedAccounts=accounts,followedCards=cards,loans=listOf(loan),activeCommitments=listOf(commitment),commitmentsLoaded=true,

@@ -113,6 +113,18 @@ class ApprovedFidelityMatrixTest {
             FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             val vertical = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+            if (page == "home" && compose.onAllNodes(vertical).fetchSemanticsNodes().isNotEmpty()) {
+                // The home is longer than two screens: keep a picture of each screenful on the way down.
+                for (step in 1..HOME_STEPS) {
+                    compose.onAllNodes(vertical)[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, HOME_STEP_PX) }
+                    compose.waitForIdle()
+                    instrumentation.waitForIdleSync()
+                    Thread.sleep(250)
+                    val part = compose.onRoot().captureToImage().asAndroidBitmap()
+                    FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}-part$step.png")).use { part.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    part.recycle()
+                }
+            }
             if (compose.onAllNodes(vertical).fetchSemanticsNodes().isNotEmpty()) {
                 compose.onAllNodes(vertical)[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100000f) }
                 compose.waitForIdle()
@@ -481,6 +493,8 @@ class ApprovedFidelityMatrixTest {
             )
         }
     }
+
+    private companion object { const val HOME_STEPS = 3; const val HOME_STEP_PX = 1300f }
 
     private val settingsPages = setOf("settings", "preferences", "about", "updates", "logs", "backup", "exportBackup",
         "restoreBackup", "dataTools", "commitmentEditor", "statement", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments")
