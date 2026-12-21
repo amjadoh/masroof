@@ -80,4 +80,9 @@
     <string name="data_state_expected">متوقع</string>
     <string name="data_state_doubtful">مشكوك</string>
     <string name="home_owed_this_month">عليك هالشهر</string>
+    <string name="settings_chip_lock">بصمة</string>
+    <string name="settings_chip_update">تحديث</string>
+    <string name="settings_chip_backup">نسخ احتياطي</string>
+    <string name="settings_chip_limit">حد الشراء</string>
+    <string name="settings_chip_theme">ثيم</string>
 </resources>

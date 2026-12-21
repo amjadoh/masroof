@@ -74,4 +74,9 @@
     <string name="data_state_expected">Expected</string>
     <string name="data_state_doubtful">Doubtful</string>
     <string name="home_owed_this_month">You owe this month</string>
+    <string name="settings_chip_lock">Lock</string>
+    <string name="settings_chip_update">Update</string>
+    <string name="settings_chip_backup">Backup</string>
+    <string name="settings_chip_limit">Limit</string>
+    <string name="settings_chip_theme">Theme</string>
 </resources>

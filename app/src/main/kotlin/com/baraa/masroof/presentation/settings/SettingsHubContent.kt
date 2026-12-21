@@ -139,8 +139,8 @@ internal fun SettingsHubScreen(
                 placeholder = { Text(stringResource(R.string.settings_search_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) })
             if (needle.isEmpty()) {
                 MasroofChipRow {
-                    listOf(R.string.settings_tile_lock, R.string.settings_tile_theme, R.string.settings_data_backup_section,
-                        R.string.settings_updates_title, R.string.settings_purchase_limit_title).forEach { label ->
+                    listOf(R.string.settings_chip_lock, R.string.settings_chip_theme, R.string.settings_chip_backup,
+                        R.string.settings_chip_update, R.string.settings_chip_limit).forEach { label ->
                         val text = stringResource(label)
                         MasroofChoice(text, false, { query = text })
                     }

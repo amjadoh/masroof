@@ -343,6 +343,8 @@ private fun DashboardCustomizableSections(
                         onOpenCard = onOpenCardDetail,
                         onOpenAll = onOpenCardsSummary,
                     )
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
                 }
                 // Entity cards now live in their unified summary screens; commitments are in "coming up".
                 DashboardSectionId.CARDS, DashboardSectionId.LOANS, DashboardSectionId.COMMITMENTS -> Unit

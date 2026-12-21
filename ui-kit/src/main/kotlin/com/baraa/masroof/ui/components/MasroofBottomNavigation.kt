@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.baraa.masroof.ui.theme.MasroofReference
@@ -45,7 +46,7 @@ fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) 
                 items.forEachIndexed { index, item ->
                     val color = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     Surface(modifier = Modifier.weight(1f).then(item.tourId?.let { Modifier.coachMarkTarget(it) } ?: Modifier).semantics {
-                        contentDescription = if (item.badge > 0) item.description + " (" + displayText(item.badge.toString()) + ")" else item.description; selected = item.selected
+                        contentDescription = item.description; if (item.badge > 0) stateDescription = displayText(item.badge.toString()); selected = item.selected
                     }, color = if (item.selected) MasroofReference.selectedNavigationColor() else Color.Transparent,
                         shape = MasroofShapes.small) {
                         Column(Modifier.clickable(enabled = enabled) { onSelect(index) }.padding(vertical = MasroofReference.navigationItemPadding),
