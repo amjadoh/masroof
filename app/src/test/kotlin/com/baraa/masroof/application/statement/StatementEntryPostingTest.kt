@@ -42,7 +42,7 @@ class StatementEntryPostingTest {
     @After fun close() = db.close()
 
     @Test fun aPostedLineIsOneExpenseOnItsAccount() = runBlocking {
-        val entry = BankStatementEntry(4, Bank("BANK_SNB"), "0100", LocalDate.of(2026, 10, 14), null, "2026-10-14",
+        val entry = BankStatementEntry(4, Bank("BANK_SNB"), "1111", LocalDate.of(2026, 10, 14), null, "2026-10-14",
             StatementDirection.DEBIT, Money.of("12.00", Currency.SAR), "شراء عبر نقاط بيع", null)
         val statement = ParsedBankStatement(CanonicalStatementFormat.VERSION,
             StatementCoverage(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 11, 2)), emptyList(), listOf(entry), emptyList())
@@ -51,7 +51,7 @@ class StatementEntryPostingTest {
         assertTrue(posting.post(statement, entry))
         val saved = transactions.listAll().single()
         assertEquals(FinancialTransactionType.EXPENSE, saved.type)
-        assertEquals("account:BANK_SNB:0100", saved.sourceContainerId)
+        assertEquals("account:BANK_SNB:1111", saved.sourceContainerId)
         assertEquals(Money.of("12.00", Currency.SAR), saved.amount)
         assertTrue(transactions.listRawSmsIds(saved.id).isEmpty())
     }

@@ -11,7 +11,7 @@ import java.math.BigDecimal
 
 /** Fictional statements in the two SNB text layouts, newest movement first. */
 class RunningBalanceStatementReaderTest {
-    private val account = StatementMatchPolicy.QualifiedAccount(Bank("BANK_SNB"), "0100")
+    private val account = StatementMatchPolicy.QualifiedAccount(Bank("BANK_SNB"), "5555")
 
     @Test fun oneLinePerMovementChainsThroughTheBalances() {
         val statement = accepted(

@@ -51,12 +51,12 @@ class StatementReconciliationServiceTest {
     private val parser = CanonicalCsvStatementParser()
 
     private fun snbLine(line: Int, direction: StatementDirection, amount: String, day: Int = 15) = BankStatementEntry(
-        line, Bank("BANK_SNB"), "0100", LocalDate.of(2026, 10, day), null, "2026-10-$day", direction,
+        line, Bank("BANK_SNB"), "1111", LocalDate.of(2026, 10, day), null, "2026-10-$day", direction,
         Money.of(amount, Currency.SAR), "fictional", null)
 
     private fun snbStatement(vararg entries: BankStatementEntry) = ParsedBankStatement(CanonicalStatementFormat.VERSION,
         com.baraa.masroof.domain.statement.StatementCoverage(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31)),
-        listOf(StatementMatchPolicy.QualifiedAccount(Bank("BANK_SNB"), "0100")), entries.toList(), emptyList())
+        listOf(StatementMatchPolicy.QualifiedAccount(Bank("BANK_SNB"), "1111")), entries.toList(), emptyList())
 
     @Test fun snbFeeChargeAndReversalLinesBecomeTheFeeTheBankKept() {
         val netted = StatementFeeNetting.net(snbStatement(
@@ -84,7 +84,7 @@ class StatementReconciliationServiceTest {
             occurredAtZone = "Asia/Riyadh")
         val statement = snbStatement(snbLine(1, StatementDirection.DEBIT, "48.00"))
         val linked = StatementReconciliationService(RecordingLedger(listOf(purchase)),
-            debitCardAccounts = { mapOf("card:BANK_SNB:8658" to "account:BANK_SNB:0100") }).compare(statement)
+            debitCardAccounts = { mapOf("card:BANK_SNB:8658" to "account:BANK_SNB:1111") }).compare(statement)
         assertEquals(1, linked.counts.matched)
         val unlinked = StatementReconciliationService(RecordingLedger(listOf(purchase))).compare(statement)
         assertEquals(0, unlinked.counts.matched)
@@ -107,7 +107,7 @@ class StatementReconciliationServiceTest {
     }
 
     @Test fun equalStatementLinesGetTheirOwnIdsAndRepostingKeepsThem() {
-        fun entry(line: Int) = BankStatementEntry(line, Bank("BANK_SNB"), "0100", LocalDate.of(2026, 9, 20), null,
+        fun entry(line: Int) = BankStatementEntry(line, Bank("BANK_SNB"), "1111", LocalDate.of(2026, 9, 20), null,
             "2026-09-20", StatementDirection.DEBIT, Money.of("100.00", Currency.SAR), "سحب نقدي - صراف آلي", null)
         val statement = ParsedBankStatement(CanonicalStatementFormat.VERSION,
             com.baraa.masroof.domain.statement.StatementCoverage(LocalDate.of(2026, 9, 20), LocalDate.of(2026, 9, 20)),
