@@ -8,9 +8,18 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /** Cash in one owned account, known only when the user set its opening balance. A negative balance is never cash. */
-data class AccountCash(val maskedNumber: String, val balance: SignedMoneyAmount, val asOf: LocalDate) {
+data class AccountCash(val maskedNumber: String, val balance: SignedMoneyAmount, val asOf: LocalDate,
+    /**
+     * "مشكوك": the figure runs forward from a reference balance through every recorded movement, so a gap in the
+     * messages drifts it. Doubtful when it went below zero or the reference is older than [STALE_REFERENCE_DAYS].
+     */
+    val doubtful: Boolean = false) {
     /** True when the account is below zero: shown under commitments as money owed, never subtracted from cash. */
     val overdrawn: Boolean get() = balance.amount.signum() < 0
+
+    companion object {
+        const val STALE_REFERENCE_DAYS = 90L
+    }
 }
 
 /**
@@ -82,7 +91,10 @@ data class MoneyAtAGlance(
             val bankIds = (balances.map { it.bank } + owned.map { it.first }).distinctBy { it.id }
             val banks = bankIds.map { bank ->
                 val mine = balances.filter { it.bank.id == bank.id }
-                val accounts = mine.map { AccountCash(it.maskedNumber, it.balance, it.asOfDate) }.sortedBy { it.maskedNumber }
+                val accounts = mine.map {
+                    AccountCash(it.maskedNumber, it.balance, it.asOfDate, doubtful = it.balance.amount.signum() < 0 ||
+                        ChronoUnit.DAYS.between(it.asOfDate, today) > AccountCash.STALE_REFERENCE_DAYS)
+                }.sortedBy { it.maskedNumber }
                 BankCash(bank, positiveSar(mine), accounts,
                     owned.filter { it.first.id == bank.id && (bank.id to it.second) !in known }.map { it.second }.distinct().sorted(),
                     mine.minOfOrNull { it.asOfDate })

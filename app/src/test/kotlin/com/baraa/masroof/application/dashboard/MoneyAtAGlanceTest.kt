@@ -36,6 +36,9 @@ class MoneyAtAGlanceTest {
         assertEquals(Money.of("3379.50", Currency.SAR), glance.cashTotal)
         assertEquals(Money.of("0", Currency.SAR), glance.banks.single { it.bank.id == "BANK_B" }.total)
         assertTrue(glance.banks.single { it.bank.id == "BANK_B" }.accounts.single().overdrawn)
+        // Below zero is doubtful; a fresh positive reference is not.
+        assertTrue(glance.banks.single { it.bank.id == "BANK_B" }.accounts.single().doubtful)
+        assertTrue(glance.banks.single { it.bank.id == "BANK_A" }.accounts.none { it.doubtful })
         assertEquals(Money.of("3379.50", Currency.SAR), glance.banks.first().total)
         assertEquals(listOf("5555"), glance.banks.single { it.bank.id == "BANK_B" }.accountsWithoutBalance)
         assertNull(glance.banks.single { it.bank.id == "BANK_C" }.total)
@@ -45,6 +48,11 @@ class MoneyAtAGlanceTest {
         assertEquals(DueState.OVERDUE, owed.state)
         assertEquals(Money.of("1500", Currency.SAR), owed.amount)
         assertEquals(Money.of("1500", Currency.SAR), glance.owedThisMonth)
+    }
+
+    @Test fun anOldReferenceBalanceIsDoubtful() {
+        val old = AccountBalance(Bank("BANK_A"), "1111", signed("900"), today.minusDays(120), signed("0"))
+        assertTrue(MoneyAtAGlance.from(listOf(old), emptyList(), null, emptyList(), today, monthEnd).banks.single().accounts.single().doubtful)
     }
 
     @Test fun cashIsNeverNegativeEvenWhenEveryAccountIs() {
