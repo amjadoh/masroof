@@ -113,11 +113,11 @@ internal fun SettingsHubScreen(
             HubEntry(1, stringResource(R.string.settings_updates_title), stringResource(R.string.settings_updates_hint),
                 MasroofIcons.importBackup, "update version تحديث نسخة", onOpenUpdates),
             HubEntry(1, stringResource(R.string.settings_report_problem_title), stringResource(R.string.settings_report_problem_subtitle),
-                MasroofIcons.guidance, "report problem issue بلاغ مشكلة") {
+                MasroofIcons.guidance, "report problem issue بلاغ مشكلة", onClick = {
                 val body = "Version: ${state.appVersion}\nAndroid: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n\n"
                 val url = "https://github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/issues/new?body=${android.net.Uri.encode(body)}"
                 runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-            },
+            }),
             HubEntry(1, stringResource(R.string.settings_show_guide_title), stringResource(R.string.settings_show_guide_subtitle),
                 MasroofIcons.periodHint, "guide tour help جولة مساعدة", onShowGuide),
             HubEntry(1, stringResource(R.string.settings_logs_title), stringResource(R.string.settings_logs_subtitle),
