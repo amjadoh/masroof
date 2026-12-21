@@ -23,7 +23,7 @@ import java.time.temporal.ChronoUnit
  */
 object FinanceExport {
     const val BATCH = 400
-    private val digitRun = Regex("(?:\\d[\\s-]?){6,}\\d")
+    private val digitRun = Regex("(?:\\d[\\s./-]?){6,}\\d")
     private val codeWords = Regex("رمز التحقق|رمز الدخول|كلمة المرور|OTP|verification|passcode", RegexOption.IGNORE_CASE)
     private val keyChars = Regex("[^A-Za-z0-9_.-]")
 

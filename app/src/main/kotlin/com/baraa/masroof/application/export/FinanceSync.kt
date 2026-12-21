@@ -116,7 +116,7 @@ object FinanceSync {
     }
 
     /** One send. [recent] = only the last [RECENT_DAYS] days of transactions (the lists are always complete). */
-    suspend fun sendNow(ctx: Context, recent: Boolean = false): Result<Int> {
+    suspend fun sendNow(ctx: Context, recent: Boolean = false): Result<Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val result = runCatching {
             val r = pinned(ctx) ?: error("no receiver")
             check(trusted(ctx, r)) { "receiver changed" }
@@ -140,7 +140,7 @@ object FinanceSync {
             batches.second
         }
         prefs(ctx).edit().putString("last", result.fold({ "ok|${System.currentTimeMillis()}|$it" }, { "fail|${System.currentTimeMillis()}|${it.message ?: "error"}" })).apply()
-        return result
+        result
     }
 }
 
