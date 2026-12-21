@@ -1,0 +1,230 @@
+package com.baraa.masroof.application.review.auto
+
+import com.baraa.masroof.application.patterns.AutoPatternApproval
+import com.baraa.masroof.application.patterns.PatternStillAsks
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.data.autoreview.AutoDecisionRecord
+import com.baraa.masroof.data.autoreview.AutoDecisionStore
+import com.baraa.masroof.domain.model.ReviewItem
+import com.baraa.masroof.domain.model.ReviewKind
+import com.baraa.masroof.domain.model.ReviewResolutionKind
+import com.baraa.masroof.domain.model.ReviewStatus
+import com.baraa.masroof.domain.repository.FinancialTransactionRepository
+import com.baraa.masroof.domain.repository.RawSmsRepository
+import com.baraa.masroof.domain.repository.ReviewRepository
+import com.baraa.masroof.domain.repository.UserCorrectionRepository
+import com.baraa.masroof.parsing.repository.ParsedEventRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.util.UUID
+
+/** One line of the quiet decision log, for display. Amount is null when the message named none. */
+data class AutoDecisionView(
+    val id: String,
+    val kind: AutoDecisionKind,
+    val at: Instant,
+    val bankId: String?,
+    /** For [AutoDecisionKind.MESSAGE_QUIETED]: a [QuietReason]; null for an approval. */
+    val quietReason: QuietReason?,
+    val amount: Money?,
+    /** Review row of a set-aside message, to open its detail. */
+    val reviewId: String?,
+    /** Approved format: its operation name (PURCHASE, TRANSFER_OUT…) and the account it posts to. */
+    val patternLabel: String?,
+    val accountLast4: String?,
+    val messageCount: Int,
+    val postedCount: Int,
+    val undone: Boolean,
+)
+
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED }
+
+enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
+
+/** What the main screen shows: how many things truly need the user, and nothing else. */
+data class NeedsYouSummary(
+    /** Waiting messages that still ask, minus those set aside and those answered by a format question below. */
+    val messages: Int,
+    /** Formats with waiting messages that could not be approved automatically: one question answers all their messages. */
+    val patterns: List<PatternStillAsks>,
+) {
+    val total: Int get() = messages + patterns.size
+}
+
+/** The read and undo surface for screens. ViewModels call this; they never read the log file. */
+interface AutoReviewReader {
+    suspend fun needsYou(): NeedsYouSummary
+    suspend fun decisions(limit: Int = 200): List<AutoDecisionView>
+    suspend fun undo(decisionId: String): AutoUndoResult
+}
+
+data class AutoReviewPassReport(val approvedPatterns: Int, val quietedMessages: Int) {
+    val changed: Boolean get() = approvedPatterns > 0 || quietedMessages > 0
+}
+
+/**
+ * Runs after processing: approves known formats that read consistently, then sets aside waiting messages
+ * that [AutoReviewPolicy] says are not worth a question. Setting aside is a log entry only; the review row,
+ * parsed event and any posting stay untouched.
+ */
+class AutoReviewWorkflow(
+    private val reviews: ReviewRepository,
+    private val rawMessages: RawSmsRepository,
+    private val parsedEvents: ParsedEventRepository,
+    private val corrections: UserCorrectionRepository,
+    private val transactions: FinancialTransactionRepository,
+    private val decisions: AutoDecisionStore,
+    private val patterns: AutoPatternApproval?,
+    private val onChanged: suspend () -> Unit = {},
+    private val now: () -> Instant = Instant::now,
+) : AutoReviewReader {
+    private val mutex = Mutex()
+    @Volatile private var lastStillAsks: List<PatternStillAsks> = emptyList()
+
+    suspend fun runPass(): AutoReviewPassReport = mutex.withLock {
+        val approved = patterns?.run()?.also { lastStillAsks = it.stillAsks }?.approved.orEmpty()
+        val quieted = quietWaitingMessages()
+        AutoReviewPassReport(approved.size, quieted).also { if (it.changed) onChanged() }
+    }
+
+    override suspend fun needsYou(): NeedsYouSummary {
+        val quiet = decisions.quietReviewIds()
+        val waiting = reviews.listRequired().mapTo(hashSetOf()) { it.id } - quiet
+        // A format question covers its own waiting messages; it is dropped once none of them waits.
+        val formats = lastStillAsks.map { it.copy(reviewIds = it.reviewIds intersect waiting) }.filter { it.waiting > 0 }
+        val covered = formats.flatMapTo(hashSetOf()) { it.reviewIds }
+        return NeedsYouSummary((waiting - covered).size, formats)
+    }
+
+    override suspend fun decisions(limit: Int): List<AutoDecisionView> =
+        decisions.load().records.asReversed().take(limit).map { it.toView() }
+
+    override suspend fun undo(decisionId: String): AutoUndoResult = mutex.withLock {
+        val record = decisions.load().records.singleOrNull { it.id == decisionId } ?: return@withLock AutoUndoResult.NOT_FOUND
+        if (record.undoneAtEpochMillis != null) return@withLock AutoUndoResult.ALREADY_UNDONE
+        val ok = when (record.kind) {
+            AutoDecisionRecord.KIND_PATTERN_APPROVED -> patterns?.undo(record) == true
+            AutoDecisionRecord.KIND_MESSAGE_QUIETED -> true
+            else -> false
+        }
+        if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
+        val at = now().toEpochMilli()
+        val structure = if (record.kind == AutoDecisionRecord.KIND_MESSAGE_QUIETED) record.rawSmsId?.let { id ->
+            rawMessages.getById(id)?.let { structureKey(it.sender, it.body) }
+        } else null
+        decisions.update { log ->
+            log.copy(
+                records = log.records.map { if (it.id == record.id) it.copy(undoneAtEpochMillis = at) else it },
+                askAgainRawSmsIds = log.askAgainRawSmsIds + listOfNotNull(record.rawSmsId),
+                askAgainStructures = log.askAgainStructures + listOfNotNull(structure),
+            )
+        }
+        onChanged()
+        AutoUndoResult.UNDONE
+    }
+
+    private suspend fun quietWaitingMessages(): Int {
+        val log = decisions.load()
+        val alreadyQuiet = decisions.quietReviewIds()
+        val waiting = reviews.listRequired().filter {
+            it.status == ReviewStatus.REQUIRED && it.resolutionKind == null && it.kind == ReviewKind.NEEDS_REVIEW &&
+                it.id !in alreadyQuiet
+        }
+        if (waiting.isEmpty()) return 0
+        val precedent = humanPrecedent()
+        val added = mutableListOf<AutoDecisionRecord>()
+        for (batch in waiting.chunked(BATCH)) {
+            val ids = batch.map { it.rawSmsId }
+            val raw = rawMessages.getByIds(ids).associateBy { it.id }
+            val events = parsedEvents.listByRawSmsIds(ids).associateBy { it.event.rawSmsId }
+            val corrected = corrections.listForRawSmsIds(ids).mapTo(hashSetOf()) { it.targetRawSmsId }
+            for (review in batch) {
+                val message = raw[review.rawSmsId] ?: continue
+                // A message the user corrected, or one already posted, is theirs or finished.
+                if (review.rawSmsId in corrected || transactions.isRawSmsLinked(review.rawSmsId)) continue
+                val event = events[review.rawSmsId]?.event
+                val structure = structureKey(message.sender, message.body)
+                val decision = AutoReviewPolicy.decide(WaitingMessage(
+                    reasons = review.reasons,
+                    family = event?.messageFamily,
+                    amount = event?.amount,
+                    body = message.body,
+                    countedSimilar = structure != null && structure in precedent.counted,
+                    ignoredSimilar = structure != null && structure in precedent.ignored,
+                    askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
+                ))
+                if (decision is AutoReviewDecision.Quiet) added += quietRecord(review, event?.bank?.id, decision)
+            }
+        }
+        if (added.isNotEmpty()) decisions.update { it.copy(records = it.records + added) }
+        return added.size
+    }
+
+    private fun quietRecord(review: ReviewItem, bankId: String?, decision: AutoReviewDecision.Quiet) = AutoDecisionRecord(
+        id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_MESSAGE_QUIETED,
+        atEpochMillis = now().toEpochMilli(), bankId = bankId?.takeUnless { it == "UNKNOWN" }, reason = decision.reason.name,
+        reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
+        amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
+    )
+
+    private data class Precedent(val counted: Set<String>, val ignored: Set<String>)
+
+    /** Structures the user explicitly set aside, and structures they explicitly counted as money. Counting wins. */
+    private suspend fun humanPrecedent(): Precedent {
+        val resolved = reviews.listAll().filter { it.status == ReviewStatus.RESOLVED && it.resolutionKind in HUMAN_KINDS }
+        val typed = corrections.listForRawSmsIds(resolved.map { it.rawSmsId }).filter { it.correctedType != null }
+            .mapTo(hashSetOf()) { it.targetRawSmsId }
+        val raw = rawMessages.getByIds(resolved.map { it.rawSmsId }).associateBy { it.id }
+        val counted = hashSetOf<String>()
+        val ignored = hashSetOf<String>()
+        for (review in resolved) {
+            val message = raw[review.rawSmsId] ?: continue
+            val key = structureKey(message.sender, message.body) ?: continue
+            if (review.resolutionKind == ReviewResolutionKind.USER_NON_FINANCIAL && review.rawSmsId !in typed) ignored += key
+            else counted += key
+        }
+        return Precedent(counted, ignored - counted)
+    }
+
+    private fun AutoDecisionRecord.toView() = AutoDecisionView(
+        id = id,
+        kind = if (kind == AutoDecisionRecord.KIND_PATTERN_APPROVED) AutoDecisionKind.PATTERN_APPROVED else AutoDecisionKind.MESSAGE_QUIETED,
+        at = Instant.ofEpochMilli(atEpochMillis),
+        bankId = bankId,
+        quietReason = QuietReason.entries.firstOrNull { it.name == reason },
+        amount = amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(currency ?: "SAR")) }.getOrNull() },
+        reviewId = reviewId,
+        patternLabel = patternLabel,
+        accountLast4 = accountLast4,
+        messageCount = messageCount,
+        postedCount = postedCount,
+        undone = undoneAtEpochMillis != null,
+    )
+
+    companion object {
+        private const val BATCH = 200
+        private val HUMAN_KINDS = setOf(
+            ReviewResolutionKind.USER_NON_FINANCIAL, ReviewResolutionKind.USER_FINANCIAL_TYPE,
+            ReviewResolutionKind.USER_EXTERNAL_TRANSFER, ReviewResolutionKind.USER_SELF_TRANSFER_PAIR,
+            ReviewResolutionKind.USER_CORRECTION,
+        )
+
+        /**
+         * Same sender, same title line and the same field labels, with every digit removed; stored only as a hash.
+         * Two messages of one bank format share it even when amounts, dates and names differ.
+         */
+        fun structureKey(sender: String, body: String): String? {
+            val lines = AutoReviewPolicy.fold(body).lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val title = lines.firstOrNull()?.let(::shape)?.takeIf { it.any(Char::isLetter) } ?: return null
+            val labels = lines.drop(1).mapNotNull { line ->
+                line.substringBefore(':', missingDelimiterValue = "").takeIf { it.isNotBlank() && it.length <= LABEL_MAX }?.let(::shape)
+            }
+            return com.baraa.masroof.sms.hash.SmsBodyHasher.sha256Hex("$sender\n$title\n${labels.joinToString("|")}")
+        }
+
+        private const val LABEL_MAX = 30
+        private fun shape(text: String) = text.replace(Regex("[0-9]+([.,][0-9]+)*"), "#").replace(Regex("\\s+"), " ").trim()
+    }
+}

@@ -1,0 +1,142 @@
+package com.baraa.masroof.application.patterns
+
+import com.baraa.masroof.data.autoreview.AutoDecisionRecord
+import com.baraa.masroof.data.autoreview.AutoDecisionStore
+import com.baraa.masroof.data.patterns.MessagePatternStore
+import com.baraa.masroof.data.room.DatabaseAccessGate
+import com.baraa.masroof.engine.bank.patterns.SavedMessagePattern
+import com.baraa.masroof.engine.bank.patterns.unmaskedReference
+import com.baraa.masroof.parsing.normalizer.MessageNormalizer
+import kotlinx.coroutines.CancellationException
+import java.time.Instant
+import java.util.UUID
+
+/** Why a pattern with waiting messages still needs the user after an automatic pass. */
+enum class PatternStillAsksReason {
+    /** The bank has no owned account yet, or more than one: the app cannot pick where the money went. */
+    ACCOUNT_CHOICE,
+    /** A waiting message names a card the user does not own. */
+    CARD_NOT_OWNED,
+    /** One of its waiting messages does not read completely (amount, time or currency). */
+    INCONSISTENT_READING,
+    /** The user un-approved it once; it is never approved automatically again. */
+    BLOCKED_BY_YOU,
+}
+
+data class PatternStillAsks(val bankId: String, val patternId: String, val label: String,
+    val reason: PatternStillAsksReason, val reviewIds: Set<String>) {
+    val waiting: Int get() = reviewIds.size
+}
+
+data class AutoPatternApprovalReport(val approved: List<AutoDecisionRecord>, val stillAsks: List<PatternStillAsks>)
+
+/**
+ * Approves a known message format by itself when nothing about it is a guess: the bank has exactly one owned
+ * account, any card a message names is owned, and every waiting message of that format reads completely through
+ * the same approval checks the user's own approval runs. Approval then posts through the existing pending pipeline,
+ * so the usual duplicate guards apply. Built-in role rules are not touched: they never ask.
+ */
+class AutoPatternApproval(
+    private val store: MessagePatternStore,
+    private val gate: DatabaseAccessGate,
+    private val pending: PendingPatternsWorkflow,
+    private val approval: PatternApprovalWorkflow,
+    private val decisions: AutoDecisionStore,
+    private val now: () -> Instant = Instant::now,
+) {
+    suspend fun run(): AutoPatternApprovalReport {
+        val approved = mutableListOf<AutoDecisionRecord>()
+        val stillAsks = mutableListOf<PatternStillAsks>()
+        val configuration = gate.withAccess { store.load() }
+        for (bank in configuration.banks) {
+            val candidates = bank.currentPatterns.filter(::awaitsApproval).associateBy { it.id }
+            if (candidates.isEmpty()) continue
+            val generation = gate.withAccess { store.load() }.generation
+            val report = try { pending.preview(bank.bankId, generation) } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { continue }
+            val waiting = report.rows.filter { it.status == PendingPatternStatus.MATCHED }
+                .groupBy { it.matches.single().patternId }.filterKeys { it in candidates }
+            for ((patternId, rows) in waiting) {
+                val pattern = candidates.getValue(patternId)
+                if ("${bank.bankId}|$patternId" in decisions.load().blockedPatterns) {
+                    stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, PatternStillAsksReason.BLOCKED_BY_YOU, rows.mapTo(hashSetOf()) { it.reviewId })
+                    continue
+                }
+                when (val outcome = try { approve(bank.bankId, pattern) } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING) }) {
+                    is Outcome.Approved -> approved += outcome.record
+                    is Outcome.Asks -> stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, outcome.reason, rows.mapTo(hashSetOf()) { it.reviewId })
+                }
+            }
+        }
+        return AutoPatternApprovalReport(approved, stillAsks)
+    }
+
+    /** Puts an automatically approved pattern back to waiting, and never approves it by itself again. */
+    suspend fun undo(record: AutoDecisionRecord): Boolean {
+        val bankId = record.bankId ?: return false
+        val patternId = record.patternId ?: return false
+        val reverted = gate.withExclusiveAccess {
+            val current = store.load()
+            val bank = current.banks.singleOrNull { it.bankId == bankId } ?: return@withExclusiveAccess false
+            val pattern = bank.currentPatterns.singleOrNull { it.id == patternId } ?: return@withExclusiveAccess false
+            // An edit or approval by the user after the automatic one is theirs; undo never overrides it.
+            if (pattern.revision != record.patternRevision || pattern.factContract == null) return@withExclusiveAccess false
+            store.saveBank(current.generation, bank.copy(patterns = listOf(
+                pattern.copy(revision = Math.addExact(pattern.revision, 1), factContract = null))))
+            true
+        }
+        if (reverted) decisions.update { it.copy(blockedPatterns = it.blockedPatterns + "$bankId|$patternId") }
+        return reverted
+    }
+
+    private sealed interface Outcome {
+        data class Approved(val record: AutoDecisionRecord) : Outcome
+        data class Asks(val reason: PatternStillAsksReason) : Outcome
+    }
+
+    private suspend fun approve(bankId: String, pattern: SavedMessagePattern): Outcome {
+        val operation = PatternOperation.entries.first { it.name == pattern.label }
+        // A purchase or refund belongs to its card; linking a funding account would read a credit purchase as an account debit.
+        val cardOnly = operation in setOf(PatternOperation.PURCHASE, PatternOperation.REFUND)
+        val readsCard = pattern.parts.any { it is com.baraa.masroof.engine.bank.patterns.FieldSlot && it.field == "card" && !it.ignored }
+        if (cardOnly && !readsCard) return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
+        val account = if (cardOnly) null
+            else approval.accounts(bankId).singleOrNull() ?: return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
+        val cards = approval.cards(bankId)
+        val generation = gate.withAccess { store.load() }.generation
+        val examples = pending.approvalExamples(bankId, generation, pattern.id)
+        if (examples.isEmpty()) return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
+        val previews = examples.map { example ->
+            val cardText = example.fields["card"]?.text
+            val cardId = cardText?.let { text ->
+                val suffix = unmaskedReference(MessageNormalizer().normalize(text).comparisonBody)
+                cards.singleOrNull { it.last4 == suffix }?.id ?: return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
+            }
+            val preview = try {
+                approval.preview(generation, bankId, pattern.id, operation, account?.id, example.body, null, emptySet(), null, cardId)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
+            }
+            if (preview.amount.amount.signum() <= 0) return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
+            preview
+        }
+        val saved = approval.save(previews.first())
+        val revision = saved.banks.single { it.bankId == bankId }.currentPatterns.single { it.id == pattern.id }.revision
+        val applied = pending.apply(bankId, saved.generation, patternId = pattern.id)
+        val record = AutoDecisionRecord(
+            id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_PATTERN_APPROVED,
+            atEpochMillis = now().toEpochMilli(), bankId = bankId, reason = AutoDecisionRecord.REASON_KNOWN_FORMAT,
+            patternId = pattern.id, patternLabel = pattern.label, patternRevision = revision, accountLast4 = account?.last4,
+            messageCount = applied.processed, postedCount = applied.posted,
+        )
+        decisions.update { it.copy(records = it.records + record) }
+        return Outcome.Approved(record)
+    }
+
+    companion object {
+        /** A taught or bundled format with no approval yet. Built-in role rules always carry their own contract. */
+        fun awaitsApproval(pattern: SavedMessagePattern): Boolean = pattern.enabled && pattern.roleProfile == null &&
+            pattern.factContract == null && PatternOperation.entries.any { it.name == pattern.label }
+    }
+}

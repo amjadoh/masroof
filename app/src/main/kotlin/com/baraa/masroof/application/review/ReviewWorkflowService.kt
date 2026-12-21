@@ -81,6 +81,8 @@ class ReviewWorkflowService(
         UserCorrectionIdFactory.create(UUID.randomUUID().toString())
     },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Waiting rows set aside automatically (see `AutoReviewWorkflow`); hidden from the user's list only. */
+    private val hiddenReviewIds: () -> Set<String> = { emptySet() },
 ) {
     /**
      * Full-history reconciliation and review-queue refresh.
@@ -175,8 +177,10 @@ class ReviewWorkflowService(
         return null
     }
 
-    suspend fun listRequiredReviews(): List<ReviewItem> =
-        reviewRepository.listRequired()
+    suspend fun listRequiredReviews(): List<ReviewItem> {
+        val hidden = hiddenReviewIds()
+        return reviewRepository.listRequired().filter { it.id !in hidden }
+    }
 
     suspend fun listIgnoredReviews(): List<ReviewItem> =
         reviewRepository.listIgnored()

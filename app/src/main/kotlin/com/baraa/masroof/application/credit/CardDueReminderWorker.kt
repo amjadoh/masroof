@@ -41,8 +41,14 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
         else {
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
-            val overview = container.dashboardService.loadOverview(FinancialPeriodPolicy.periodContaining(today))
+            val period = FinancialPeriodPolicy.periodContaining(today)
+            val overview = container.dashboardService.loadOverview(period)
             CardDueReminders.publish(applicationContext, overview.creditFacilities.facilities, today)
+            // Tomorrow may open the next salary period; its commitments are read from that period.
+            val nextPeriod = FinancialPeriodPolicy.periodContaining(today.plusDays(1))
+            val rows = overview.commitmentsOverview.rows + if (nextPeriod == period) emptyList()
+                else container.dashboardService.loadOverview(nextPeriod).commitmentsOverview.rows
+            CommitmentDueReminders.publish(applicationContext, rows, today)
             Result.success()
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -114,6 +120,72 @@ object CardDueReminders {
             val notification = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(context.getString(R.string.cc_reminder_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .build()
+            try {
+                manager.notify(TAG, reminder.key.hashCode(), notification)
+            } catch (_: SecurityException) {
+                continue
+            }
+            prefs.edit().putBoolean(reminder.key, true).apply()
+        }
+    }
+}
+
+/**
+ * One reminder the day before and one on the day of every unpaid commitment with a date: subscriptions and
+ * user commitments, loan installments, and each card statement's payment date (which moves with the cycle,
+ * unlike a loan). Each commitment and date is notified once per day kind.
+ */
+object CommitmentDueReminders {
+    private const val CHANNEL = "masroof_commitment_due"
+    private const val TAG = "masroof-commitment-due"
+    private const val PREFS = "commitment_due_reminders"
+
+    data class Reminder(val key: String, val name: String, val amount: BigDecimal, val payBy: LocalDate, val today: Boolean)
+
+    fun due(rows: List<com.baraa.masroof.application.dashboard.CommitmentDashboardRow>, today: LocalDate): List<Reminder> =
+        rows.asSequence()
+            .filter { it.status == com.baraa.masroof.application.dashboard.CommitmentPaymentStatus.UNPAID }
+            .filter { it.amount.amount.signum() > 0 }
+            .mapNotNull { row ->
+                val date = row.expectedDate ?: return@mapNotNull null
+                if (date != today && date != today.plusDays(1)) return@mapNotNull null
+                val onDay = date == today
+                Reminder("${row.key}:$date:${if (onDay) "day" else "eve"}", row.displayName, row.amount.amount, date, onDay)
+            }
+            .distinctBy { it.key }
+            .toList()
+
+    fun publish(context: Context, rows: List<com.baraa.masroof.application.dashboard.CommitmentDashboardRow>, today: LocalDate) {
+        val reminders = due(rows, today)
+        if (reminders.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.commitment_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        for (reminder in reminders) {
+            if (prefs.getBoolean(reminder.key, false)) continue
+            val intent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val pending = PendingIntent.getActivity(context, reminder.key.hashCode(), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val text = context.getString(
+                if (reminder.today) R.string.commitment_reminder_today else R.string.commitment_reminder_tomorrow,
+                reminder.name,
+                reminder.amount.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString(),
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(context.getString(R.string.commitment_reminder_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(pending)

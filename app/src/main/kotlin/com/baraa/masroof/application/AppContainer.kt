@@ -127,6 +127,7 @@ import com.baraa.masroof.application.sms.WorkManagerExchangeRateEnrichmentSchedu
 import com.baraa.masroof.application.sms.WorkManagerLiveSmsWorkScheduler
 import com.baraa.masroof.sms.time.InstantClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
@@ -178,22 +179,51 @@ class AppContainer(
         if (bankAdapterOverride == null) it.installMissingBanks(bundledPatternBanks, setOf(Bank.BANK_ALJAZIRA.id))
     }
 
+    private val patternApprovalWorkflow by lazy {
+        com.baraa.masroof.application.patterns.PatternApprovalWorkflow(messagePatternStore, databaseAccessGate,
+            accountRegistryRepository, ownershipConfirmationService, cardRegistryRepository,
+            unpostedMessages = { bankId -> unpostedBankMessages(bankId) })
+    }
+    private val pendingPatternsWorkflow by lazy {
+        com.baraa.masroof.application.patterns.PendingPatternsWorkflow(
+            messagePatternStore, databaseAccessGate,
+            reviewRepository, rawSmsRepository, parsedEventRepository, userCorrectionRepository,
+            financialTransactionRepository, bankSmsRegistry, historicalSmsBatchProcessor,
+            inTransaction = { work -> withDatabaseTransaction(work) },
+            markParseFailed = processStoredSmsUseCase::recordExhaustedDerivedProcessing,
+            onChanged = { maintenanceCompletionSignal.notifyCompleted(); liveSmsIntake.schedulePendingProcessing() })
+    }
     val messagePatternsWorkflow by lazy {
         com.baraa.masroof.application.patterns.MessagePatternsWorkflow(
             messagePatternStore, databaseAccessGate, bundledBanks = bundledPatternBanks,
             requiredBundledBankIds = setOf(Bank.BANK_ALJAZIRA.id),
             appLogService = appLogService,
-            activation = com.baraa.masroof.application.patterns.PatternApprovalWorkflow(messagePatternStore, databaseAccessGate,
-                accountRegistryRepository, ownershipConfirmationService, cardRegistryRepository,
-                unpostedMessages = { bankId -> unpostedBankMessages(bankId) }),
-            pendingPreview = com.baraa.masroof.application.patterns.PendingPatternsWorkflow(
-                messagePatternStore, databaseAccessGate,
-                reviewRepository, rawSmsRepository, parsedEventRepository, userCorrectionRepository,
-                financialTransactionRepository, bankSmsRegistry, historicalSmsBatchProcessor,
-                inTransaction = { work -> withDatabaseTransaction(work) },
-                markParseFailed = processStoredSmsUseCase::recordExhaustedDerivedProcessing,
-                onChanged = { maintenanceCompletionSignal.notifyCompleted(); liveSmsIntake.schedulePendingProcessing() }))
+            activation = patternApprovalWorkflow,
+            pendingPreview = pendingPatternsWorkflow)
     }
+
+    /** Automatic decisions log (local file, outside the database and the backup). */
+    val autoDecisionStore = com.baraa.masroof.data.autoreview.AutoDecisionStore(appContext)
+
+    /** The waiting queue as screens count it: rows set aside automatically are left out. */
+    private val userFacingReviewRepository: ReviewRepository by lazy {
+        com.baraa.masroof.application.review.auto.QuietAwareReviewRepository(reviewRepository, autoDecisionStore::quietReviewIds)
+    }
+
+    /** Approves consistent known formats and sets aside messages not worth a question; screens read and undo here. */
+    val autoReviewWorkflow by lazy {
+        com.baraa.masroof.application.review.auto.AutoReviewWorkflow(
+            reviews = reviewRepository, rawMessages = rawSmsRepository, parsedEvents = parsedEventRepository,
+            corrections = userCorrectionRepository, transactions = financialTransactionRepository,
+            decisions = autoDecisionStore,
+            patterns = pendingPatternsWorkflow.takeIf { it.canApply }?.let { pending ->
+                com.baraa.masroof.application.patterns.AutoPatternApproval(messagePatternStore, databaseAccessGate,
+                    pending, patternApprovalWorkflow, autoDecisionStore)
+            },
+            onChanged = { maintenanceCompletionSignal.notifyCompleted() },
+        )
+    }
+    val autoReviewReader: com.baraa.masroof.application.review.auto.AutoReviewReader get() = autoReviewWorkflow
 
     internal val database: MasroofDatabase =
         databaseRestoreRecovered.let {
@@ -421,6 +451,7 @@ class AppContainer(
                     .map { AccountReference(it.bank, it.maskedNumber.trim()) }
             },
             appLogService = appLogService,
+            hiddenReviewIds = autoDecisionStore::quietReviewIds,
             processingRecovery = processingRecovery,
             onHistoricalRetry = {
                 HistoricalDerivedRecoveryWorker.enqueue(WorkManager.getInstance(appContext))
@@ -478,7 +509,7 @@ class AppContainer(
 
     val notificationCenterMetricsWorkflow: NotificationCenterMetricsWorkflow =
         NotificationCenterMetricsWorkflow(
-            reviewRepository = reviewRepository,
+            reviewRepository = userFacingReviewRepository,
             cardRegistryRepository = cardRegistryRepository,
             accountRegistryRepository = accountRegistryRepository,
         )
@@ -488,7 +519,7 @@ class AppContainer(
             accountRegistryRepository = accountRegistryRepository,
             cardRegistryRepository = cardRegistryRepository,
             ownershipConfirmationService = ownershipConfirmationService,
-            reviewRepository = reviewRepository,
+            reviewRepository = userFacingReviewRepository,
         )
 
     val transactionReclassificationService: TransactionReclassificationService =
@@ -580,7 +611,7 @@ class AppContainer(
     val dashboardService: DashboardService =
         DashboardService(
             financialTransactionRepository = financialTransactionRepository,
-            reviewRepository = reviewRepository,
+            reviewRepository = userFacingReviewRepository,
             parsedEventRepository = parsedEventRepository,
             rawSmsRepository = rawSmsRepository,
             appLocaleRepository = appLocaleRepository,
@@ -1022,7 +1053,7 @@ class AppContainer(
     val learningInsightsWorkflow by lazy { com.baraa.masroof.application.interpretation.LearningInsightsWorkflow(
         interpretationService, parsedEventRepository, financialTransactionRepository, reviewRepository) }
     val messageReviewWorkflow by lazy { com.baraa.masroof.application.interpretation.MessageReviewWorkflow(
-        reviewRepository, rawSmsRepository, parsedEventRepository) }
+        userFacingReviewRepository, rawSmsRepository, parsedEventRepository) }
 
     private val analyticsDelegate = lazy { com.baraa.masroof.application.analytics.AnalyticsWorkflow(this, appContext) }
     val analytics get() = analyticsDelegate.value
@@ -1070,6 +1101,33 @@ class AppContainer(
         analytics.start()
         liveSmsIntake.schedulePendingProcessing()
         enrichExchangeRatesBestEffort()
+        startAutoReview()
+    }
+
+    private val autoReviewStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** One pass now, then one after each batch of processing or maintenance that changed stored data. */
+    private fun startAutoReview() {
+        if (!autoReviewStarted.compareAndSet(false, true)) return
+        applicationScope.launch {
+            runAutoReviewBestEffort()
+            maintenanceCompletionSignal.completions.conflate().collect {
+                kotlinx.coroutines.delay(AUTO_REVIEW_SETTLE_MS)
+                runAutoReviewBestEffort()
+            }
+        }
+    }
+
+    private suspend fun runAutoReviewBestEffort() {
+        if (!startupFinancialReady()) return
+        try {
+            autoReviewWorkflow.runPass()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // An automatic pass never blocks the user; the next completion tries again.
+            appLogService.warn(AppLogCategories.REVIEW, "Auto review pass failed: ${e.javaClass.simpleName}")
+        }
     }
 
     private val missedSmsCatchUpScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1104,3 +1162,6 @@ class AppContainer(
             if (shutdownStage == "OPEN") it else StartupMaintenanceOutcome.BLOCKED
         }
 }
+
+/** Lets a burst of processing finish before one automatic review pass reads the queue. */
+private const val AUTO_REVIEW_SETTLE_MS = 2_000L
