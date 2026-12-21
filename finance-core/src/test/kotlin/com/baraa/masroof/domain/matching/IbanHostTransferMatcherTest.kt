@@ -54,7 +54,7 @@ class IbanHostTransferMatcherTest {
         val out = candidate("out", barq, MessageFamily.TRANSFER_OUT, Money.of("400.00", Currency.SAR),
             AccountReference(barq, "1234"), AccountReference(snb, "4321"), "FIRST PERSON", OwnershipStatus.OWNED, OwnershipStatus.UNKNOWN)
         val inn = candidate("in", snb, MessageFamily.TRANSFER_IN, Money.of("400.00", Currency.SAR),
-            AccountReference(anb, null), AccountReference(snb, "4321"), "FIRST PERSON", OwnershipStatus.UNKNOWN, OwnershipStatus.OWNED)
+            AccountReference(anb, null), AccountReference(snb, "8765"), "FIRST PERSON", OwnershipStatus.UNKNOWN, OwnershipStatus.OWNED)
         assertTrue(TransactionMatcher.hasSameHolderBridge(out.event, inn.event))
         assertEquals(1, TransactionMatcher.findMutuallyUniquePairs(listOf(out, inn)).size)
     }

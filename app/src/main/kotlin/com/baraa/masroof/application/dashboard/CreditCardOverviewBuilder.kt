@@ -161,7 +161,7 @@ object CreditCardOverviewBuilder {
         }.sortedBy { it.last4 }
 
         val latestStatement = snapshotCandidates
-            .filter { it.isStatement && it.updatedAt.isBefore(periodEndExclusive) }
+            .filter { it.isStatement && it.updatedAt.isBefore(periodEndExclusive) && !it.updatedAt.isBefore(staleFloor) }
             .maxByOrNull { it.updatedAt }
 
         val aggregateStatementLabel = latestStatement?.updatedAt?.let {
