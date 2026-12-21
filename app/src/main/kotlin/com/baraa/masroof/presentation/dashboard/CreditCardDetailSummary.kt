@@ -40,7 +40,7 @@ fun CreditCardDetailSummaryCard(
     val dueDate = statement?.dueDate
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         val bankName = com.baraa.masroof.application.locale.AppDigits.display(com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank))
-        val shownDue = facility?.companionDue?.amount ?: due
+        val shownDue = facility?.companionDue?.amount?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) }
         GlanceCardFace(
             bankId = row.bank.id,
             initial = bankInitial(bankName),
@@ -51,7 +51,7 @@ fun CreditCardDetailSummaryCard(
                 ?: row.snapshot?.availableBalance?.let { formatLocalizedMoney(it) } ?: unavailable,
             stats = listOfNotNull(
                 GlanceCardStat(stringResource(R.string.home_card_spent_cycle), formatLocalizedMoney(row.statementSpendingNet)),
-                GlanceCardStat(stringResource(R.string.home_card_amount_due), shownDue?.let { formatLocalizedMoney(it) } ?: unavailable,
+                GlanceCardStat(stringResource(R.string.home_card_amount_due), shownDue ?: unavailable,
                     dueDate?.let { com.baraa.masroof.application.locale.AppDigits.display(date.format(it)) }),
                 facility?.currentOwed?.takeIf { it.amount.signum() > 0 }?.let {
                     GlanceCardStat(stringResource(R.string.card_face_owed_now), formatLocalizedMoney(it), stringResource(R.string.home_card_estimate))

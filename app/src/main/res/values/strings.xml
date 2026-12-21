@@ -325,7 +325,7 @@
         <item quantity="many">%1$d حساب</item>
         <item quantity="other">%1$d حساب</item>
     </plurals>
-    <string name="dashboard_balances_hint">مجموع الفلوس اللي في حساباتك الحين. الحساب اللي بالسالب ما ينخصم هنا، يطلع في الالتزامات عشان تسدده. والحساب بدون رصيد في الإعدادات ما ينحسب.</string>
+    <string name="dashboard_balances_hint">مجموع أرصدة حساباتك الآن. الحساب المكشوف ما ينخصم هنا، يظهر في الالتزامات كمستحق متأخر. والحساب بدون رصيد في الإعدادات ما ينحسب.</string>
     <string name="dashboard_balances_none_hint">عيّن رصيد حساباتك من الإعدادات ← البنك ← الحسابات</string>
     <string name="dashboard_balances_open">الحسابات ‹</string>
     <string name="dashboard_account_remaining_calculated_hint">وارد − منصرف (تحويلات خارجية، سداد البطاقة الائتمانية، سحب نقدي، فواتير، أقساط تمويل، مدى، رسوم)</string>
@@ -613,7 +613,7 @@
     <string name="approved_balance_date">تاريخ آخر معلومة</string>
     <string name="approved_linked_primary">البطاقة الأساسية المرتبطة</string>
     <string name="approved_shared_due">المبلغ المستحق يخص التسهيل المشترك ويُحتسب مرة واحدة.</string>
-    <string name="credit_current_owed">عليك الآن (تقديري)</string>
+    <string name="credit_current_owed">المستحق الآن (تقديري)</string>
     <string name="credit_current_owed_guidance">مستحق آخر كشف + مشتريات البطاقة بعده − السداد المسجل بعده. وتزيد دقته كلما قلّت رسائل المراجعة.</string>
     <string name="app_lock_title">المصروف مقفل</string>
     <string name="app_lock_subtitle">افتح بالبصمة أو قفل الجوال لعرض بياناتك المالية.</string>
@@ -741,10 +741,10 @@
     <string name="cc_card_description">متاح %1$s من %2$s</string>
     <string name="cc_available_of">متاح من %1$s</string>
     <string name="cc_used_of">مستخدم من %1$s</string>
-    <string name="cc_available_no_limit">متاح • أدخل الحد لمعرفة ما عليك</string>
+    <string name="cc_available_no_limit">متاح • أدخل الحد لمعرفة المستحق</string>
     <string name="cc_estimated">تقديري</string>
     <string name="cc_waiting_balance">بانتظار رسالة رصيد من البنك</string>
-    <string name="cc_nothing_to_pay">ما عليك سداد الحين</string>
+    <string name="cc_nothing_to_pay">لا يوجد مبلغ مستحق</string>
     <string name="cc_pay_before">ادفع %1$s قبل %2$s</string>
     <string name="cc_tap_for_details">اضغط للتفاصيل</string>
     <string name="cc_days_left">بعد %1$d يوم</string>
@@ -766,8 +766,8 @@
     <string name="cc_last_installment">آخر قسط %1$s</string>
     <string name="cc_billed">انفوترت</string>
     <string name="cc_billed_verified">انفوترت ✓</string>
-    <string name="cc_left">باقية</string>
-    <string name="cc_left_principal">باقي من الأصل</string>
+    <string name="cc_left">المتبقي</string>
+    <string name="cc_left_principal">المتبقي من الأصل</string>
     <string name="cc_month_billed">القسط %1$d: %2$s • انفوتر في كشف %3$s</string>
     <string name="cc_month_current">القسط %1$d: %2$s • القادم في كشف %3$s</string>
     <string name="cc_month_future">القسط %1$d: %2$s • لم يُفوتر بعد (%3$s)</string>
@@ -781,16 +781,16 @@
     <string name="cc_soon">قريبًا</string>
     <string name="cc_statement_invite">قريبًا: ترفع كشف البطاقة PDF فيطابق التطبيق الأرقام مع البنك ثم يحذف الملف.</string>
     <string name="cc_limit_title">الحد الائتماني</string>
-    <string name="cc_limit_hint">أدخل حد البطاقة مرة واحدة ليحسب التطبيق كم عليك وكم متوفر.</string>
+    <string name="cc_limit_hint">أدخل حد البطاقة مرة واحدة ليحسب التطبيق المستحق والمتاح.</string>
     <string name="cc_limit_save">حفظ</string>
     <string name="cc_limit_invalid">أدخل مبلغًا صحيحًا</string>
     <string name="cc_settings">إعدادات البطاقة</string>
     <string name="cc_close_day">يوم إقفال الكشف</string>
     <string name="cc_setup_title">حد البطاقة وتاريخ الكشف</string>
-    <string name="cc_setup_hint">أدخلها مرة وحدة لهالبطاقة: الحد عشان يحسب كم عليك، ويوم إقفال الكشف عشان يذكّرك تسدد قبله بيوم.</string>
-    <string name="cc_nothing_to_pay_credit">ما عليك شي • لك %1$s زيادة</string>
+    <string name="cc_setup_hint">أدخلها مرة وحدة لهالبطاقة: الحد عشان يحسب المستحق، ويوم إقفال الكشف عشان يذكّرك تسدد قبله بيوم.</string>
+    <string name="cc_nothing_to_pay_credit">لا يوجد مستحق • لك %1$s رصيد زائد</string>
     <string name="dashboard_account_main">الحساب الرئيسي</string>
-    <string name="commitment_overdraft_label">حساب ••%1$s بالسالب</string>
+    <string name="commitment_overdraft_label">مستحق متأخر • حساب ••%1$s</string>
     <string name="cc_reminder_channel">تذكير سداد البطاقات</string>
     <string name="cc_reminder_title">سداد البطاقة الائتمانية</string>
     <string name="cc_reminder_tomorrow">كشف البطاقة %2$s ينقفل بكرة. سدّد %1$s ر.س اليوم.</string>

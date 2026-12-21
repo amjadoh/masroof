@@ -778,7 +778,7 @@
     <string name="cc_setup_hint">Enter them once for this card: the limit to work out what you owe, and the statement closing day so you are reminded to pay the day before.</string>
     <string name="cc_nothing_to_pay_credit">Nothing to pay • %1$s in your favour</string>
     <string name="dashboard_account_main">Main account</string>
-    <string name="commitment_overdraft_label">Account ••%1$s overdrawn</string>
+    <string name="commitment_overdraft_label">Overdue • account ••%1$s</string>
     <string name="cc_reminder_channel">Card payment reminders</string>
     <string name="cc_reminder_title">Credit card payment</string>
     <string name="cc_reminder_tomorrow">Card %2$s statement closes tomorrow. Pay SAR %1$s today.</string>
