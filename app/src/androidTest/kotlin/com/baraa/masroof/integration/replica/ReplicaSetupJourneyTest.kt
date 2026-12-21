@@ -41,6 +41,8 @@ class ReplicaSetupJourneyTest {
         shell("rm -rf /sdcard/beta-dashboard-screenshots")
         runBlocking { TestRuntime.reset(host) }
         val container = AppContainer(TestStorageContext(host),smsDataSourceOverride = ReferenceHistory.source(host))
+        // This journey checks the review screen itself; the automatic pass would set its unread income aside.
+        container.autoReviewEnabled = false
         container.appLocaleRepository.setLanguageTag("en")
         container.runStartupMaintenance()
         runBlocking { container.awaitStartupMaintenance() }
