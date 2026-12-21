@@ -96,7 +96,7 @@ class AutoReviewWorkflowTest {
             assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
 
             val report = c.autoReviewWorkflow.runPass()
-            assertEquals(1, report.approvedPatterns)
+            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), 1, report.approvedPatterns)
             assertEquals(PatternApprovalStatus.APPROVED, status(c, "stc-internal-out"))
             val approved = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.PATTERN_APPROVED }
             assertEquals("7788", approved.accountLast4)

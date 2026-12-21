@@ -29,7 +29,7 @@ class CommitmentDueRemindersTest {
             row("undated", null),
             row("zero", today, amount = "0"),
             // Card statements have their own reminder.
-            row("card", today.plusDays(1), CommitmentDashboardSource.CREDIT_CARD),
+            row("card", today.plusDays(1), CommitmentDashboardSource.CREDIT_CARD, amount = "1800"),
         ), today)
         assertEquals(listOf("loan", "tomorrow", "in-three"), reminders.map { it.key.substringBefore(':') })
         assertEquals(listOf(0L, 1L, 3L), reminders.map { it.daysLeft })

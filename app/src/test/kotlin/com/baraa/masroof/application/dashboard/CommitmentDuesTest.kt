@@ -25,7 +25,7 @@ class CommitmentDuesTest {
         MoneyAtAGlance.from(emptyList(), emptyList(), null, rows, today, monthEnd).owedThisMonth
 
     @Test fun overdrawnAccountAndTheDueInstallmentThatCausedItAreOneDebt() {
-        val rows = listOf(overdraft("BANK_A", "800"), loan("BANK_A", "1291", today))
+        val rows = listOf(overdraft("BANK_A", "800"), loan("BANK_A", "1291", today.minusDays(1)))
         val dues = CommitmentDues.unique(rows, today)
         val single = dues.single()
         assertEquals(CommitmentDashboardSource.ACCOUNT_OVERDRAFT, single.source)
@@ -41,10 +41,27 @@ class CommitmentDuesTest {
         assertEquals(Money.of("800", Currency.SAR), owed(rows))
     }
 
-    @Test fun anInstallmentStillAheadOrOfAnotherBankIsNotTheOverdraft() {
+    @Test fun anInstallmentDueTodayOrAheadOrUndatedOrOfAnotherBankIsNotTheOverdraft() {
+        // Due today keeps its own row so its morning reminder still fires.
+        val today1 = listOf(overdraft("BANK_A", "800"), loan("BANK_A", "1291", today))
+        assertEquals(2, CommitmentDues.unique(today1, today).size)
         val rows = listOf(overdraft("BANK_A", "800"), loan("BANK_A", "1291", today.plusDays(10)), loan("BANK_B", "900", today))
         assertEquals(3, CommitmentDues.unique(rows, today).size)
         assertEquals(Money.of("2991", Currency.SAR), owed(rows))
+        assertEquals(2, CommitmentDues.unique(listOf(overdraft("BANK_A", "800"), loan("BANK_A", "1291", null)), today).size)
+    }
+
+    @Test fun aLoanAndACardStatementWithTheSameAmountAreTwoDebts() {
+        val rows = listOf(loan("BANK_E", "2150", today.plusDays(2)),
+            row("credit:BANK_C:4321", CommitmentDashboardSource.CREDIT_CARD, "2140", today.plusDays(5)))
+        assertEquals(2, CommitmentDues.unique(rows, today).size)
+        assertEquals(Money.of("4290", Currency.SAR), owed(rows))
+    }
+
+    @Test fun thePaidCopyFromThisPeriodNeverHidesTheUnpaidOneFromTheNext() {
+        val paid = loan("BANK_A", "1291", null, CommitmentPaymentStatus.PAID)
+        val next = loan("BANK_A", "1291", today.plusDays(2))
+        assertEquals(Money.of("1291", Currency.SAR), owed(listOf(paid, next)))
     }
 
     @Test fun payLaterInstallmentTakenFromACardCountsOnlyOnTheCardStatement() {

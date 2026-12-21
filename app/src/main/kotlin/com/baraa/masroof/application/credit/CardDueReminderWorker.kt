@@ -44,8 +44,8 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
             val period = FinancialPeriodPolicy.periodContaining(today)
             val overview = container.dashboardService.loadOverview(period)
             CardDueReminders.publish(applicationContext, overview.creditFacilities.facilities, today)
-            // Tomorrow may open the next salary period; its commitments are read from that period.
-            val nextPeriod = FinancialPeriodPolicy.periodContaining(today.plusDays(1))
+            // The reminder window may reach into the next salary period; its commitments are read from that period.
+            val nextPeriod = FinancialPeriodPolicy.periodContaining(today.plusDays(CommitmentDueReminders.DAYS_BEFORE))
             val rows = overview.commitmentsOverview.rows + if (nextPeriod == period) emptyList()
                 else container.dashboardService.loadOverview(nextPeriod).commitmentsOverview.rows
             CommitmentDueReminders.publish(applicationContext, rows, today)
@@ -150,7 +150,6 @@ object CommitmentDueReminders {
     private const val CHANNEL = "masroof_commitment_due"
     private const val TAG = "masroof-commitment-due"
     private const val PREFS = "commitment_due_reminders"
-    private const val GROUP_ID = 1
     const val DAYS_BEFORE = 3L
 
     data class Reminder(val key: String, val name: String, val amount: java.math.BigDecimal, val currency: String,
@@ -203,7 +202,8 @@ object CommitmentDueReminders {
             .setAutoCancel(true)
             .build()
         try {
-            manager.notify(TAG, GROUP_ID, notification)
+            // One notification per morning: a second run the same day adds a new one instead of replacing the first.
+            manager.notify(TAG, today.toEpochDay().toInt(), notification)
         } catch (_: SecurityException) {
             return
         }

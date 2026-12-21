@@ -118,12 +118,20 @@ class AutoPatternApproval(
         val generation = gate.withAccess { store.load() }.generation
         val examples = pending.approvalExamples(bankId, generation, pattern.id)
         if (examples.isEmpty()) return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
+        // A reference the format reads (STC's "Acc:876") names the other side, as the user marks it when approving by hand.
+        // When its digits could be the linked account itself, the app cannot tell the sides apart and asks.
+        val references = pattern.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.FieldSlot>()
+            .filter { !it.ignored && it.field == "account_reference" }.mapTo(linkedSetOf()) { it.field }
         val previews = examples.map { example ->
+            val reference = example.fields["account_reference"]?.text?.filter(Char::isDigit)
+            if (account != null && !reference.isNullOrEmpty() && account.last4.endsWith(reference.takeLast(4))) {
+                return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
+            }
             val cardId = example.fields["card"]?.text?.let { text ->
                 cards.singleOrNull { it.last4 == cardSuffix(text) }?.id ?: return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
             }
             val preview = try {
-                approval.preview(generation, bankId, pattern.id, operation, account?.id, example.body, null, emptySet(), null, cardId)
+                approval.preview(generation, bankId, pattern.id, operation, account?.id, example.body, null, references, null, cardId)
             } catch (e: CancellationException) { throw e } catch (_: Exception) {
                 return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
             }

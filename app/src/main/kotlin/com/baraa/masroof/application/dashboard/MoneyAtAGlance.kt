@@ -156,9 +156,9 @@ data class CommitmentDue(
  * Turns commitment rows into what is owed, counting each debt once even when it shows up from two sources:
  * - paid rows never count (an installment or pay-later charge already taken from an account or a card is done; the
  *   card's own statement carries it from then on);
- * - an overdrawn account is an overdue commitment for its shortfall; when an installment of the same bank is due or
- *   was just paid and covers the shortfall, the shortfall is that installment's, so the unpaid row is not counted again;
- * - two unpaid rows from different sources with the same amount (within 1%) and dates within 5 days are one debt
+ * - an overdrawn account is an overdue commitment for its shortfall; when an installment of the same bank is past its
+ *   date (unpaid or just paid) and covers the shortfall, the shortfall is that installment's, so the unpaid row is not counted again;
+ * - the user's own entry and a bank row with the same amount (within 1%) and dates within 5 days are one debt
  *   (a loan message and a bank bill for the same installment); the bank-backed row is kept;
  * - the same row from two periods counts once.
  */
@@ -167,7 +167,8 @@ object CommitmentDues {
     private const val SAME_DATE_DAYS = 5L
 
     fun unique(rows: List<CommitmentDashboardRow>, today: LocalDate): List<CommitmentDue> {
-        val distinct = rows.distinctBy { it.key }
+        // The unpaid copy of a row wins over a paid copy from another period with the same key.
+        val distinct = rows.sortedBy { it.status != CommitmentPaymentStatus.UNPAID }.distinctBy { it.key }
         val unpaid = distinct.filter { it.status == CommitmentPaymentStatus.UNPAID && it.amount.amount.signum() > 0 }
         val merged = hashMapOf<String, MutableList<String>>()
         val causedBy = hashMapOf<String, String>()
@@ -178,7 +179,7 @@ object CommitmentDues {
             val loans = distinct.filter { it.source == CommitmentDashboardSource.LOAN && it.loanKey?.substringBefore(':') == bankId }
             val dueLoan = loans.firstOrNull { loan ->
                 loan.status == CommitmentPaymentStatus.UNPAID && loan.key !in dropped &&
-                    (loan.expectedDate == null || !loan.expectedDate.isAfter(today)) && covers(loan.amount, overdraft.amount)
+                    loan.expectedDate != null && loan.expectedDate.isBefore(today) && covers(loan.amount, overdraft.amount)
             }
             if (dueLoan != null) {
                 dropped += dueLoan.key
@@ -194,6 +195,8 @@ object CommitmentDues {
         for (i in dated.indices) for (j in i + 1 until dated.size) {
             val a = dated[i]
             val b = dated[j]
+            // Only the user's own entry can repeat a bank debt; a loan and a card statement are never the same debt.
+            if (a.source != CommitmentDashboardSource.USER && b.source != CommitmentDashboardSource.USER) continue
             if (a.key in dropped || b.key in dropped || a.source == b.source) continue
             if (!sameAmount(a.amount, b.amount)) continue
             if (kotlin.math.abs(ChronoUnit.DAYS.between(a.expectedDate!!, b.expectedDate!!)) > SAME_DATE_DAYS) continue
