@@ -622,6 +622,16 @@
     <string name="app_lock_setting_title">قفل التطبيق بالبصمة</string>
     <string name="app_lock_setting_body">يطلب البصمة أو رمز الجوال عند فتح التطبيق وبعد غيابه 30 ثانية.</string>
     <string name="app_lock_setting_unavailable">فعّل البصمة أو رمز قفل في إعدادات الجوال أولًا.</string>
+    <string name="finance_sync_title">إرسال المصاريف لتطبيق مستقبِل</string>
+    <string name="finance_sync_body">اختياري. يومياً ومع كل رسالة جديدة: المبالغ والتواريخ وأسماء المحلات وآخر 4 أرقام والأرصدة والالتزامات فقط، بدون نص الرسائل أو أرقام البطاقات والحسابات.</string>
+    <string name="finance_sync_pick">اختر التطبيق المستقبِل</string>
+    <string name="finance_sync_receiver">المستقبِل: %1$s • بصمة %2$s</string>
+    <string name="finance_sync_fingerprint">بصمة الشهادة %1$s</string>
+    <string name="finance_sync_none">ما فيه تطبيق على الجوال يستقبل.</string>
+    <string name="finance_sync_send_now">أرسل الحين</string>
+    <string name="finance_sync_last_ok">أُرسل %1$s • %2$s عملية</string>
+    <string name="finance_sync_last_failed">تعذّر الإرسال %1$s</string>
+    <string name="finance_sync_unlink">إلغاء الربط</string>
     <string name="approved_card_daily">المصاريف اليومية للبطاقة</string>
     <string name="approved_account_daily">المصاريف اليومية للحساب</string>
     <string name="approved_accounts_daily">المصاريف اليومية لجميع الحسابات</string>

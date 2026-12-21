@@ -36,6 +36,7 @@ class MasroofApplication : Application(), Configuration.Provider {
             container.runStartupMaintenance()
             UpdateCheckScheduler.schedule(this)
             com.baraa.masroof.application.credit.CardDueReminderWorker.schedule(this)
+            com.baraa.masroof.application.export.FinanceSync.schedule(this)
         }
     }
 

@@ -139,6 +139,13 @@ interface ParsedEventDao {
     @Query("SELECT * FROM parsed_event WHERE cardSmsChannel = 'STATEMENT' ORDER BY id")
     suspend fun listCardStatementFacts(): List<ParsedEventEntity>
 
+    /** Rows that report a balance (for the optional export): oldest first, so the last one per card or account wins. */
+    @Query(
+        "SELECT * FROM parsed_event WHERE (availableBalanceDecimal IS NOT NULL OR outstandingBalanceDecimal IS NOT NULL) " +
+            "AND occurredAtEpochMillis IS NOT NULL ORDER BY occurredAtEpochMillis, id",
+    )
+    suspend fun listBalanceFacts(): List<ParsedEventEntity>
+
     /**
      * Newest credit/statement row per card bank + last4.
      *

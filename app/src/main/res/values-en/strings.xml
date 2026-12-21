@@ -610,6 +610,16 @@
     <string name="app_lock_setting_title">Biometric app lock</string>
     <string name="app_lock_setting_body">Asks for your fingerprint or screen lock on open and after 30 seconds away.</string>
     <string name="app_lock_setting_unavailable">Set up a fingerprint or screen lock in phone settings first.</string>
+    <string name="finance_sync_title">Send spending to a receiver app</string>
+    <string name="finance_sync_body">Optional. Daily and with each new message: amounts, dates, merchant names, last 4 digits, balances and commitments only. No message text, card or account numbers.</string>
+    <string name="finance_sync_pick">Choose the receiver app</string>
+    <string name="finance_sync_receiver">Receiver: %1$s • fingerprint %2$s</string>
+    <string name="finance_sync_fingerprint">Certificate fingerprint %1$s</string>
+    <string name="finance_sync_none">No app on this phone can receive.</string>
+    <string name="finance_sync_send_now">Send now</string>
+    <string name="finance_sync_last_ok">Sent %1$s • %2$s transactions</string>
+    <string name="finance_sync_last_failed">Sending failed %1$s</string>
+    <string name="finance_sync_unlink">Unlink</string>
     <string name="approved_card_daily">Daily card expenses</string>
     <string name="approved_account_daily">Daily account expenses</string>
     <string name="approved_accounts_daily">Daily expenses across accounts</string>

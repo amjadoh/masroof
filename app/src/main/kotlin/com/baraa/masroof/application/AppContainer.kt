@@ -764,7 +764,10 @@ class AppContainer(
                     appLogService = appLogService,
                     startupReady = ::startupFinancialReady,
                     isRestartRequired = { it is com.baraa.masroof.data.room.DatabaseRestartRequiredException },
-                ) { maintenanceCompletionSignal.notifyCompleted() },
+                ) {
+                    maintenanceCompletionSignal.notifyCompleted()
+                    com.baraa.masroof.application.export.FinanceSync.onNewRecord(appContext)
+                },
             )
             addFactory(
                 ExchangeRateEnrichmentWorker.Factory {

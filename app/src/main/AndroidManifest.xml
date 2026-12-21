@@ -13,6 +13,13 @@
     <!-- Telephony is optional so the app remains installable on devices without SMS hardware. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- Optional export: apps that declare a receiver provider (the user picks one and its certificate is pinned). -->
+    <queries>
+        <intent>
+            <action android:name="com.baraa.masroof.action.FINANCE_RECEIVER" />
+        </intent>
+    </queries>
+
     <!--
         Local-first financial data. allowBackup is false so structured financial
         state is not uploaded to cloud backup or transferred without an explicit
