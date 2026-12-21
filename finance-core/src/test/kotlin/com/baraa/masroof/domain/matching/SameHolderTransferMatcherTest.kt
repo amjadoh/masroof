@@ -98,6 +98,15 @@ class SameHolderTransferMatcherTest {
         assertFalse(TransactionMatcher.compatiblePair(out, intra))
     }
 
+    /** Our fork accepts a sending fee inside the debit only with a reference or suffix bridge, never by the name alone. */
+    @Test
+    fun aDebitWithAnIncludedFeeNeverPairsByTheNameAlone() {
+        val out = outgoing("FIRST PERS**", reference = "A1")
+        val inn = incoming("FIRST PERSON", reference = "B2", amount = Money.of("199.42", com.baraa.masroof.core.money.Currency.SAR))
+        assertFalse(TransactionMatcher.compatiblePair(out, inn))
+        assertTrue(TransactionMatcher.findMutuallyUniquePairs(listOf(out, inn)).isEmpty())
+    }
+
     /** An account-suffix bridge outranks the name, even when only the named leg has the same minute. */
     @Test
     fun everyOtherBridgeWinsOverTheHoldersName() {
