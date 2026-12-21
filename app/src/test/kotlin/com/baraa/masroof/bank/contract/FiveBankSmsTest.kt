@@ -122,6 +122,36 @@ class FiveBankSmsTest {
         assertEquals("300.00", transaction.amount.amount.toPlainString())
     }
 
+    /** The Arabic wording of the same case («عبر: البنك العربي الوطني»), small and large, minutes apart. Invented values. */
+    @Test fun transferToOwnBarqWalletNamedInArabicPairsForSmallAndLargeAmountsMinutesApart() {
+        for ((sent, received) in listOf("200.25" to "200.00", "3000.25" to "3000.00")) {
+            val outAt = Instant.parse("2026-09-15T09:30:00Z")
+            val inAt = Instant.parse("2026-09-15T09:33:00Z")
+            val out = configuredAdapter("BANK_SNB").parse(SmsParseInput("host-out-$sent", "SNB-AlAhli",
+                "حوالة صادرة محلية\nمن:1234*\nإلى:TEST W. AND\nعبر:البنك العربي الوطني\nآيبان:*1234\nمبلغ:$sent SAR\nفي:15/09/26 12:30", outAt))
+            val incoming = configuredAdapter("BANK_BARQ").parse(SmsParseInput("host-in-$sent", "barq app",
+                "حوالة واردة محلية\n$received SAR\nمن:**1234\nبنك:NCBKSARI\n2026-09-15 12:33", inAt))
+            assertTrue(out.toString(), out is ParseResult.Success)
+            assertTrue(incoming.toString(), incoming is ParseResult.Success)
+            out as ParseResult.Success
+            incoming as ParseResult.Success
+            assertEquals(out.toString(), Bank("BANK_ANB"), out.event.destinationAccountRef?.bank)
+            val owned = com.baraa.masroof.domain.model.OwnershipStatus.OWNED
+            val unknown = com.baraa.masroof.domain.model.OwnershipStatus.UNKNOWN
+            val outgoing = com.baraa.masroof.domain.matching.TransferMatchCandidate(out.event, null, out.details.occurredAtLocal, outAt, owned, unknown,
+                effectiveOccurredAt = outAt)
+            val receivedLeg = com.baraa.masroof.domain.matching.TransferMatchCandidate(incoming.event, null, incoming.details.occurredAtLocal, inAt, unknown, owned,
+                effectiveOccurredAt = inAt)
+            assertTrue("$out\n$incoming", com.baraa.masroof.domain.matching.TransactionMatcher.compatiblePair(outgoing, receivedLeg))
+            val paired = com.baraa.masroof.domain.assembly.TransactionAssembler.assembleMatchedPair(
+                com.baraa.masroof.domain.matching.TransferMatchPair(outgoing, receivedLeg), owned, owned)
+            val transaction = (paired as com.baraa.masroof.domain.assembly.TransactionAssembler.Outcome.Assembled).transaction
+            // One own transfer: neither spending nor income.
+            assertEquals(com.baraa.masroof.domain.model.FinancialTransactionType.SELF_TRANSFER, transaction.type)
+            assertEquals(received, transaction.amount.amount.toPlainString().let { if ('.' in it) it else "$it.00" })
+        }
+    }
+
     @Test fun confirmedSetup_readsChangingValuesAndNeverOverridesExplicitCreditCardOrAccount() {
         val barq = configuredAdapter("BANK_BARQ")
         for (amount in listOf("9.75", "4321", "12500.50")) {

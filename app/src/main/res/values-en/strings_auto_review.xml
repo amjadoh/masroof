@@ -18,4 +18,10 @@
     <string name="auto_review_quiet_like_before">Same as a message you set aside before</string>
     <string name="auto_review_needs_you">%1$d need you</string>
     <string name="auto_review_pattern_needs_account">%1$s format: which account?</string>
+    <string name="auto_review_quiet_large">Large amount not fully read, marked expected</string>
+    <string name="auto_review_quiet_no_amount_movement">Money movement without a clear amount</string>
+    <string name="auto_review_quiet_like_counted">Like a message you counted before, not fully read</string>
+    <string name="auto_review_quiet_large_code">Code for a large operation whose message never came</string>
+    <string name="auto_review_doubtful_mark">Worth a look</string>
+    <string name="auto_review_doubtful_count">%1$d decisions worth a look</string>
 </resources>

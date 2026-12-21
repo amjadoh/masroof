@@ -213,7 +213,8 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             Regex("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).forEach { secondaryRanges += it.range }
         }
         val primary = PrimaryFieldExtractor(source, ::labels, currency, secondaryRanges, evidence, ::problem, defaults?.currency?.name,
-            matching.any { it.observations["balance.signed"].orEmpty().isNotEmpty() }, inlineAmountRoles = AMOUNT_ROLES)
+            matching.any { it.observations["balance.signed"].orEmpty().isNotEmpty() }, inlineAmountRoles = AMOUNT_ROLES,
+            receivedOn = input.receivedAt.atZone(java.time.ZoneId.of("Asia/Riyadh")).toLocalDate())
         val negativeBalance = primary.negativeBalance()
         val balance = primary.money(ExtractionField.AVAILABLE_BALANCE) ?: negativeBalance?.takeIf { it.amount.signum() == 0 }
         if (balance != null && negativeBalance != null && negativeBalance.amount.signum() > 0)

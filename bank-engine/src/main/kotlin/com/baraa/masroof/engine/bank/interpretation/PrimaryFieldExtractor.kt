@@ -18,6 +18,8 @@ internal class PrimaryFieldExtractor(
     private val suffixLabels: Boolean = false,
     /** Amount roles also read inside a line (`تم شراء بقيمة100ريال`); a currency is always required. */
     private val inlineAmountRoles: List<String> = emptyList(),
+    /** The day the message arrived, used only to tell 12-05 day-first from month-first ([DateGrammar.time]). */
+    private val receivedOn: java.time.LocalDate? = null,
 ) {
     var usedAccountCurrencyForAmount: Boolean = false
         private set
@@ -190,7 +192,7 @@ internal class PrimaryFieldExtractor(
                 return@mapNotNull null
             }
             evidence += source.evidence("extract.time", "occurredAtLocal", match.range)
-            DateGrammar.time(match.value).also { if (it == null) problem("INVALID_TIME", Blocker.VALIDATION_ERROR) }
+            DateGrammar.time(match.value, receivedOn).also { if (it == null) problem("INVALID_TIME", Blocker.VALIDATION_ERROR) }
         }.distinct().toList()
         if (times.size > 1) problem("CONFLICTING_TIME", Blocker.CONFLICTING_FACTS)
         return times

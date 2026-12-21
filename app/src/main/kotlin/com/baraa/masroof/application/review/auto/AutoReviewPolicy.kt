@@ -10,8 +10,12 @@ import com.baraa.masroof.domain.model.MessageFamily
 import com.baraa.masroof.parsing.normalizer.MessageNormalizer
 import java.math.BigDecimal
 
-/** Why a waiting message no longer asks the user. Stored by name in the decision log. */
-enum class QuietReason {
+/**
+ * Why a waiting message no longer asks the user. Stored by name in the decision log.
+ * [doubtful] reasons are money the app could not settle: kept out of the queue (the owner's decision of
+ * 21 Dec: no messages under review), shown with a small mark in the log and undoable from there.
+ */
+enum class QuietReason(val doubtful: Boolean = false) {
     /** Unreadable message with no amount at all: a notice, an offer, a security message. */
     NO_AMOUNT,
     /** It names an amount but no movement words (limits, offers, points). */
@@ -24,16 +28,18 @@ enum class QuietReason {
     SMALL_CODE_WITHOUT_MESSAGE,
     /** The user set aside a message with the same structure from the same sender before. */
     YOU_IGNORED_SIMILAR,
+    /** Large and unreadable: spending or an own transfer cannot be told apart. */
+    LARGE_UNREADABLE(doubtful = true),
+    /** A known movement type whose amount cannot be read. */
+    MOVEMENT_WITHOUT_AMOUNT(doubtful = true),
+    /** The user counted a message with the same structure before; this one could not be read. */
+    LIKE_ONE_YOU_COUNTED(doubtful = true),
+    /** A one-time code for a large operation whose bank message never came. */
+    LARGE_CODE_WITHOUT_MESSAGE(doubtful = true),
 }
 
-/** Why a waiting message still asks the user. */
+/** Why a waiting message still shows to the user: only when he asked to see it himself. */
 enum class AskReason {
-    /** Large amount and the app cannot tell spending from a transfer between own accounts. */
-    LARGE_AMOUNT,
-    /** The message is a known movement type but no amount can be read. */
-    MOVEMENT_WITHOUT_AMOUNT,
-    /** The user counted a message with the same structure before; never hide its siblings. */
-    YOU_COUNTED_SIMILAR,
     /** The user undid an automatic decision for this message or structure. */
     YOU_ASKED_TO_SEE,
 }
@@ -60,9 +66,9 @@ data class WaitingMessage(
 )
 
 /**
- * Decides which waiting messages need the user. Asks only when no amount can be read for a known movement,
- * or when the amount is large and the app cannot tell what it was. Everything else is set aside quietly and
- * written to the decision log, where it can be undone. Setting aside never posts, deletes or resolves anything:
+ * Decides waiting messages without the user. Nothing asks unless the user undid a decision himself; what the
+ * app could not settle is set aside as doubtful ([QuietReason.doubtful]). Everything is written to the
+ * decision log, where it can be undone. Setting aside never posts, deletes or resolves anything:
  * the message stays in the queue, so a later rule that reads it still posts it once.
  */
 object AutoReviewPolicy {
@@ -93,29 +99,30 @@ object AutoReviewPolicy {
         if (reasons.size != message.reasons.size) return AutoReviewDecision.NotMine
         if (reasons.isEmpty() || reasons.any { it !in READING_REASONS }) return AutoReviewDecision.NotMine
         if (message.askAgain) return AutoReviewDecision.Ask(AskReason.YOU_ASKED_TO_SEE)
-        if (message.countedSimilar) return AutoReviewDecision.Ask(AskReason.YOU_COUNTED_SIMILAR)
 
         if (UnconfirmedOtpFinder.REASON in reasons) {
             val coded = UnconfirmedOtpFinder.operation(message.body)?.amount
                 ?: return AutoReviewDecision.NotMine
-            return if (isLarge(coded)) AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT)
+            return if (isLarge(coded)) AutoReviewDecision.Quiet(QuietReason.LARGE_CODE_WITHOUT_MESSAGE, coded)
             else AutoReviewDecision.Quiet(QuietReason.SMALL_CODE_WITHOUT_MESSAGE, coded)
         }
 
         val folded = fold(message.body)
         val amount = message.amount?.takeIf { it.amount.signum() > 0 } ?: amountIn(folded)
         val knownMovement = message.family != null && message.family in MOVEMENT_FAMILIES
+        // A structure the user counted before is money: never set aside as plain noise.
+        if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, amount)
         if (message.ignoredSimilar && !knownMovement) return AutoReviewDecision.Quiet(QuietReason.YOU_IGNORED_SIMILAR, amount)
         if (amount == null) {
-            return if (knownMovement) AutoReviewDecision.Ask(AskReason.MOVEMENT_WITHOUT_AMOUNT)
+            return if (knownMovement) AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null)
             else AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null)
         }
-        // Many banks end real transfers with "if this was not done by you"; a large amount always asks.
+        // Many banks end real transfers with "if this was not done by you"; a large amount stays doubtful.
         if (!isLarge(amount) && NOT_EXECUTED.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
         if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) }) {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
-        return if (isLarge(amount)) AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT)
+        return if (isLarge(amount)) AutoReviewDecision.Quiet(QuietReason.LARGE_UNREADABLE, amount)
         else AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, amount)
     }
 

@@ -26,37 +26,41 @@ class AutoReviewPolicyTest {
         assertEquals(Money.of("50000", Currency.SAR), decision.amount)
     }
 
-    @Test fun smallDeclinedOperationIsSetAsideButALargeOneAlwaysAsks() {
+    private fun reason(d: AutoReviewDecision) = (d as AutoReviewDecision.Quiet).reason
+
+    @Test fun smallDeclinedOperationIsSetAsideButALargeOneStaysDoubtful() {
         assertEquals(QuietReason.NOT_EXECUTED,
             (decide("عملية شراء مرفوضة\nالمبلغ: 90 SAR\nلدى متجر تجريبي") as AutoReviewDecision.Quiet).reason)
         // Real transfers often end with "if this was not done by you": a large one is never hidden by that wording.
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT),
-            decide("تحويل مبلغ\nالمبلغ: 9000 SAR\nاذا لم تتم العملية من قبلك اتصل بنا"))
+        assertEquals(QuietReason.LARGE_UNREADABLE,
+            reason(decide("تحويل مبلغ\nالمبلغ: 9000 SAR\nاذا لم تتم العملية من قبلك اتصل بنا")))
+        org.junit.Assert.assertTrue(QuietReason.LARGE_UNREADABLE.doubtful)
+        org.junit.Assert.assertFalse(QuietReason.NOT_EXECUTED.doubtful)
     }
 
     @Test fun theLargestAmountCountsAndALabelledBareNumberIsRiyals() {
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT),
-            decide("تحويل مبلغ\nالرصيد: 150 SAR\nتحويل 3,000 SAR الى حساب تجريبي"))
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT), decide("Transfer\nAmount: 5,000.00\nTo: TEST PERSON"))
+        assertEquals(QuietReason.LARGE_UNREADABLE,
+            reason(decide("تحويل مبلغ\nالرصيد: 150 SAR\nتحويل 3,000 SAR الى حساب تجريبي")))
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("Transfer\nAmount: 5,000.00\nTo: TEST PERSON")))
         assertEquals(QuietReason.SMALL_UNREADABLE, (decide("Transfer\nAmount: 45.50\nTo: TEST PERSON") as AutoReviewDecision.Quiet).reason)
     }
 
-    @Test fun smallUnreadableMovementIsSetAsideAndLargeOneAsks() {
+    @Test fun smallUnreadableMovementIsSetAsideAndLargeOneIsDoubtful() {
         assertEquals(QuietReason.SMALL_UNREADABLE,
             (decide("تحويل مبلغ\nالمبلغ: 120 SAR\nالى: حساب تجريبي") as AutoReviewDecision.Quiet).reason)
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT), decide("تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي"))
-        // The threshold itself asks.
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT), decide("تحويل مبلغ\nالمبلغ: 2000 SAR"))
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي")))
+        // The threshold itself is doubtful.
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("تحويل مبلغ\nالمبلغ: 2000 SAR")))
         assertEquals(QuietReason.SMALL_UNREADABLE, (decide("تحويل مبلغ\nالمبلغ: 1999.99 SAR") as AutoReviewDecision.Quiet).reason)
     }
 
     @Test fun foreignAmountUsesTheLowerForeignThreshold() {
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT), decide("Transfer\nAmount: USD 600"))
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("Transfer\nAmount: USD 600")))
         assertEquals(QuietReason.SMALL_UNREADABLE, (decide("Transfer\nAmount: USD 40") as AutoReviewDecision.Quiet).reason)
     }
 
-    @Test fun knownMovementWithoutAmountAsks() {
-        assertEquals(AutoReviewDecision.Ask(AskReason.MOVEMENT_WITHOUT_AMOUNT),
+    @Test fun knownMovementWithoutAmountIsDoubtfulNotAQuestion() {
+        assertEquals(AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null),
             decide("حوالة صادرة\nالى: شخص تجريبي", family = MessageFamily.TRANSFER_OUT))
     }
 
@@ -68,11 +72,11 @@ class AutoReviewPolicyTest {
     @Test fun humanPrecedentAndUndoWin() {
         val large = "تحويل مبلغ\nالمبلغ: 7500 SAR"
         assertEquals(QuietReason.YOU_IGNORED_SIMILAR, (decide(large, ignored = true) as AutoReviewDecision.Quiet).reason)
-        assertEquals(AutoReviewDecision.Ask(AskReason.YOU_COUNTED_SIMILAR), decide("تحديث بيانات", counted = true))
+        assertEquals(QuietReason.LIKE_ONE_YOU_COUNTED, reason(decide("تحديث بيانات", counted = true)))
         assertEquals(AutoReviewDecision.Ask(AskReason.YOU_ASKED_TO_SEE), decide("تحديث بيانات", again = true))
         // An ignored sibling never hides a message the bank rules already read as a movement.
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT),
-            decide(large, family = MessageFamily.TRANSFER_OUT, amount = Money.of("7500", Currency.SAR), ignored = true))
+        assertEquals(QuietReason.LARGE_UNREADABLE,
+            reason(decide(large, family = MessageFamily.TRANSFER_OUT, amount = Money.of("7500", Currency.SAR), ignored = true)))
     }
 
     @Test fun ownershipPairingBankChoiceAndRetriesAreNotThisPolicys() {
@@ -84,13 +88,13 @@ class AutoReviewPolicyTest {
         }
     }
 
-    @Test fun oneTimeCodeWithoutBankMessageAsksOnlyWhenLarge() {
+    @Test fun oneTimeCodeWithoutBankMessageIsDoubtfulOnlyWhenLarge() {
         val reasons = listOf(UnconfirmedOtpFinder.REASON)
         val small = "لا تشارك رمز التفعيل 1111\nتحويل لبنك محلي | مبلغ SAR 84"
         val large = "لا تشارك رمز التفعيل 2222\nتحويل لبنك محلي | مبلغ SAR 3,500"
         assertEquals(AutoReviewDecision.Quiet(QuietReason.SMALL_CODE_WITHOUT_MESSAGE, Money.of("84.0", Currency.SAR)),
             decide(small, family = MessageFamily.OTP, reasons = reasons))
-        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT), decide(large, family = MessageFamily.OTP, reasons = reasons))
+        assertEquals(QuietReason.LARGE_CODE_WITHOUT_MESSAGE, reason(decide(large, family = MessageFamily.OTP, reasons = reasons)))
     }
 
     @Test fun structureKeyIgnoresValuesButNotWording() {
