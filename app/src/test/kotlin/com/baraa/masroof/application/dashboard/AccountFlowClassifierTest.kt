@@ -195,13 +195,13 @@ class AccountFlowClassifierTest {
         val debitCardId = "card:bank_aljazira:2210"
         val tx = tx("mada-refund", FinancialTransactionType.REFUND, "20", dest = debitCardId, linked = listOf("evt-mada"))
         val context = AccountFlowClassifier.buildContext(
+            transactions = listOf(tx),
             parsedRecords = listOf(
                 parsedRecord(
                     "evt-mada",
                     MessageFamily.REFUND,
                     cardLast4 = "2210",
                     cardSmsChannel = CardSmsChannel.DEBIT,
-                    direction = MoneyDirection.INCOMING,
                 ),
             ),
             primaryCurrency = Currency.SAR,
