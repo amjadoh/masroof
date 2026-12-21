@@ -340,7 +340,7 @@ private fun MasroofContent(
                 onOpenDebitDetail = { debit -> openCards(debit = CardOwnershipKey.of(debit)) },
                 onRequestSmsPermission = onRequestPermissions,
                 onOpenAppSettings = onOpenAppSettings,
-                pendingApprovals = com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog),
+                pendingApprovals = com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog) + reviewCount,
                 onOpenPendingApprovals = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.PendingApprovals)) },
             )
                 if (labOverlayDetail) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {

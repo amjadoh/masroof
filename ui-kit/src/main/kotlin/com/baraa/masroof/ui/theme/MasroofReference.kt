@@ -89,8 +89,8 @@ object MasroofReference {
     val borderDark = Color(0xFF4D4437)
     val navLight = Color(0xFFD4EEE5)
     val navDark = Color(0xFF17382F)
-    val accountChartDark = Color(0xFFA9C8FF)
-    val accountChartLight = Color(0xFF2447A8)
+    val accountChartDark = Color(0xFF9DB4D6)
+    val accountChartLight = Color(0xFF3F5F8F)
     val creditChartLight = Color(0xFF6638C4)
     val creditChartDark = Color(0xFFCDB8FF)
 

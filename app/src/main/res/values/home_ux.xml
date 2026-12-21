@@ -7,18 +7,10 @@
         <item quantity="many">%d نمطًا ينتظر اعتمادك</item>
         <item quantity="other">%d نمط ينتظر اعتمادك</item>
     </plurals>
-    <string name="home_pending_hint">يتعلّق بها تسجيل رسائل بنك جديدة</string>
-    <string name="home_spent_this_month">صرفت هالشهر</string>
-    <string name="home_spent_in_period">صرفت في هذه الفترة</string>
     <string name="home_income_label">دخل</string>
     <string name="home_outflow_label">خرج</string>
-    <string name="home_daily_average">المتوسط اليومي</string>
     <string name="home_cash_title">الكاش عندي</string>
-    <string name="home_cash_total_hint">مجموع أرصدة حساباتك في كل البنوك</string>
     <string name="home_cash_unset">حدّد رصيد حساباتك مرة وحدة وبيظهر مجموعها هنا</string>
-    <string name="home_cash_open">عرض الحسابات</string>
-    <string name="home_dues_title">الالتزامات والأقساط القادمة</string>
-    <string name="home_dues_empty">ما فيه التزامات قادمة في هذه الفترة</string>
     <string name="home_due_today">اليوم</string>
     <string name="home_due_tomorrow">بكرة</string>
     <string name="home_due_in_days">بعد %d يوم</string>
@@ -29,7 +21,6 @@
     <string name="home_card_available">المتاح</string>
     <string name="home_card_due">السداد</string>
     <string name="home_card_no_data">ينتظر أول رسالة من البنك</string>
-    <string name="home_customize_hint">رتّب الرئيسية على كيفك</string>
     <string name="undo_action">تراجع</string>
     <string name="undo_type_changed">تغيّر نوع الحركة</string>
     <string name="undo_ignored">تم تجاهل الرسالة</string>
@@ -66,4 +57,28 @@
     <string name="pending_list_open">افتح واعتمد</string>
     <string name="pending_list_empty">ما فيه شي ينتظر اعتمادك</string>
     <string name="review_ignore_one_touch">ليست عملية مالية</string>
+    <plurals name="home_needs_you">
+        <item quantity="one">شي ينتظرك</item>
+        <item quantity="two">شيئان ينتظرانك</item>
+        <item quantity="few">%d أشياء تنتظرك</item>
+        <item quantity="many">%d شيء ينتظرك</item>
+        <item quantity="other">%d شيء ينتظرك</item>
+    </plurals>
+    <string name="home_sentence_week">هالأسبوع عليك %1$s لـ%2$s يوم %3$s</string>
+    <string name="home_sentence_calm">ما عليك شي قريب، كل شي هادي</string>
+    <string name="home_left_for_you">بعد التزامات الشهر يبقى لك</string>
+    <string name="home_estimate_tag">(تقديري)</string>
+    <string name="home_balance_unknown">الرصيد غير محدد</string>
+    <string name="home_balance_age_today">رصيد اليوم</string>
+    <string name="home_balance_age_days">قبل %d يوم</string>
+    <string name="home_net_label">الصافي</string>
+    <string name="home_vs_last_same">نفس خرج الشهر الماضي</string>
+    <string name="home_vs_last_less">أقل من الشهر الماضي بـ%1$s</string>
+    <string name="home_vs_last_more">أكثر من الشهر الماضي بـ%1$s</string>
+    <string name="home_upcoming_title">الجاي عليك</string>
+    <string name="home_upcoming_week">هالأسبوع</string>
+    <string name="home_upcoming_month">خلال 30 يوم</string>
+    <string name="data_state_confirmed">مؤكد</string>
+    <string name="data_state_expected">متوقع</string>
+    <string name="data_state_doubtful">مشكوك</string>
 </resources>

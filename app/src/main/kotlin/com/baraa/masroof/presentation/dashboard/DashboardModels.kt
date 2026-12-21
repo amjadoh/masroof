@@ -93,6 +93,10 @@ data class DashboardUiState(
     val searchPool: List<TransactionPreviewUi> = emptyList(),
     val searchPoolLoading: Boolean = false,
     val searchPoolMonths: Int = 0,
+    /** Cash, banks, in/out and the next dues, computed by the data layer ([MoneyAtAGlance]). */
+    val glance: com.baraa.masroof.application.dashboard.MoneyAtAGlance? = null,
+    /** In and out of the month before the one shown; null until loaded. */
+    val previousTotals: PeriodTotals? = null,
     /** The last reclassify, kept so the screen can offer "undo" for a few seconds. */
     val lastReclassify: ReclassifyUndo? = null,
     val loading: Boolean = true,
@@ -214,3 +218,8 @@ object ExchangeRateSourcePresentation {
             ExchangeRateSource.MARKET -> R.string.exchange_rate_source_market
         }
 }
+
+data class PeriodTotals(
+    val inflow: com.baraa.masroof.core.money.Money?,
+    val outflow: com.baraa.masroof.core.money.Money?,
+)

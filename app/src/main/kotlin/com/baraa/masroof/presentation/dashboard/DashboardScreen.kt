@@ -319,44 +319,33 @@ private fun DashboardCustomizableSections(
         ) {
             when (entry.id) {
                 DashboardSectionId.HERO -> {
-                    // In and out at a glance, then all the cash across banks: the first two answers Home gives.
-                    HomeSpendCard(
+                    // One sentence, then all the cash, then in and out against last month.
+                    HomeSentence(state.glance)
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    HomeCashCard(state.glance, onOpenAccountsSummary, onOpenAllTransactions)
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    HomeInOutCard(
                         state = state,
                         onOpenExpense = onOpenExpenseDetails,
                         onOpenIncome = onOpenIncomeDetails,
                         modifier = Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY),
                     )
-                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
-                    HomeCashCard(state.ownedAccounts, onOpenAccountsSummary)
                 }
 
-                DashboardSectionId.QUICK -> {
-                    DashboardQuickSummaryRow(
-                        trend = state.spendingTrends?.overall,
-                        showExpense = layout.quickExpenseVisible,
-                        showIncome = layout.quickIncomeVisible,
-                    )
-                    if (state.isCurrentPeriod) {
-                        androidx.compose.foundation.layout.Spacer(Modifier.height(MasroofSpacing.sectionGap))
-                        com.baraa.masroof.presentation.analytics.ForecastCard(onOpenAnalytics)
-                    }
-                }
+                // The daily average and the forecast moved to analysis; Home stays quiet.
+                DashboardSectionId.QUICK -> Unit
 
                 DashboardSectionId.ACCOUNTS -> {
+                    HomeUpcoming(state.glance, onOpenCommitments)
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
                     HomeCardsStrip(
                         cards = state.followedCreditFacilities()?.facilities.orEmpty().flatMap { it.allCards },
                         onOpenCard = onOpenCardDetail,
                         onOpenAll = onOpenCardsSummary,
                     )
-                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
-                    DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
                 }
-                // Entity cards now live in their unified summary screens.
-                DashboardSectionId.CARDS, DashboardSectionId.LOANS -> Unit
-
-                DashboardSectionId.COMMITMENTS -> {
-                    HomeDuesCard(state.commitmentsOverview, onOpenCommitments)
-                }
+                // Entity cards now live in their unified summary screens; commitments are in "coming up".
+                DashboardSectionId.CARDS, DashboardSectionId.LOANS, DashboardSectionId.COMMITMENTS -> Unit
 
                 DashboardSectionId.MERCHANTS -> {
                     state.spendingTrends?.let { trends ->

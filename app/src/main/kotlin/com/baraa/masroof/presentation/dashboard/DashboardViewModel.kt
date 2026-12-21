@@ -162,7 +162,7 @@ class DashboardViewModel(
         AppLocaleContext.wrap(appContext, languageTag)
 
     companion object {
-        const val RECENT_TRANSACTION_LIMIT: Int = 5
+        const val RECENT_TRANSACTION_LIMIT: Int = 3
         const val SEARCH_MONTHS_LIMIT: Int = 36
         const val SEARCH_EMPTY_MONTHS_STOP: Int = 3
     }
@@ -587,6 +587,8 @@ class DashboardViewModel(
                         spendingTrends = overview.spendingTrends,
                         bankHierarchy = overview.bankHierarchy,
                         accountsFleet = overview.accountsFleet,
+                        glance = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(overview, java.time.LocalDate.now(zoneId)),
+                        previousTotals = null,
                         recentTransactions = previews.take(RECENT_TRANSACTION_LIMIT),
                         allTransactions = previews,
                         flowDetailGrouping = overview.flowDetailGrouping,
@@ -604,6 +606,7 @@ class DashboardViewModel(
                     ).withTransactionListProjection()
                 }
                 _uiState.value.selectedTransactionId?.let(::loadSelectedTransactionSms)
+                loadPreviousTotals(overview.period)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -620,6 +623,20 @@ class DashboardViewModel(
                         periodAdjustmentHint = periodAdjustmentHint,
                     )
                 }
+            }
+        }
+    }
+
+    /** Last month's in and out, for the comparison line on Home. A failure only hides that line. */
+    private fun loadPreviousTotals(period: DashboardSalaryPeriod) {
+        viewModelScope.launch {
+            try {
+                val fleet = overviewLoader.loadOverview(dashboardPeriodWorkflow.previous(period)).accountsFleet
+                _uiState.update { it.copy(previousTotals = PeriodTotals(fleet?.totalInflow, fleet?.totalOutflow)) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                appLogService?.failure(AppLogCategories.DASHBOARD, "Dashboard previous totals", e)
             }
         }
     }

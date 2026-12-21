@@ -4,18 +4,10 @@
         <item quantity="one">1 pattern waits for your approval</item>
         <item quantity="other">%d patterns wait for your approval</item>
     </plurals>
-    <string name="home_pending_hint">New bank messages cannot be recorded until approved</string>
-    <string name="home_spent_this_month">Spent this month</string>
-    <string name="home_spent_in_period">Spent this period</string>
     <string name="home_income_label">In</string>
     <string name="home_outflow_label">Out</string>
-    <string name="home_daily_average">Daily average</string>
     <string name="home_cash_title">Cash I have</string>
-    <string name="home_cash_total_hint">Total of your account balances across all banks</string>
     <string name="home_cash_unset">Set your account balances once and the total shows here</string>
-    <string name="home_cash_open">View accounts</string>
-    <string name="home_dues_title">Upcoming commitments and instalments</string>
-    <string name="home_dues_empty">No upcoming commitments this period</string>
     <string name="home_due_today">Today</string>
     <string name="home_due_tomorrow">Tomorrow</string>
     <string name="home_due_in_days">In %d days</string>
@@ -26,7 +18,6 @@
     <string name="home_card_available">Available</string>
     <string name="home_card_due">Pay by</string>
     <string name="home_card_no_data">Waiting for the first bank message</string>
-    <string name="home_customize_hint">Arrange Home your way</string>
     <string name="undo_action">Undo</string>
     <string name="undo_type_changed">Transaction type changed</string>
     <string name="undo_ignored">Message ignored</string>
@@ -63,4 +54,25 @@
     <string name="pending_list_open">Open and approve</string>
     <string name="pending_list_empty">Nothing is waiting for your approval</string>
     <string name="review_ignore_one_touch">Not a financial message</string>
+    <plurals name="home_needs_you">
+        <item quantity="one">%d thing waits for you</item>
+        <item quantity="other">%d things wait for you</item>
+    </plurals>
+    <string name="home_sentence_week">This week you owe %1$s for %2$s on %3$s</string>
+    <string name="home_sentence_calm">Nothing due soon, all quiet</string>
+    <string name="home_left_for_you">After this month\'s commitments you keep</string>
+    <string name="home_estimate_tag">(estimate)</string>
+    <string name="home_balance_unknown">Balance not set</string>
+    <string name="home_balance_age_today">Balance as of today</string>
+    <string name="home_balance_age_days">%d days ago</string>
+    <string name="home_net_label">Net</string>
+    <string name="home_vs_last_same">Same outflow as last month</string>
+    <string name="home_vs_last_less">%1$s less than last month</string>
+    <string name="home_vs_last_more">%1$s more than last month</string>
+    <string name="home_upcoming_title">Coming up</string>
+    <string name="home_upcoming_week">This week</string>
+    <string name="home_upcoming_month">Next 30 days</string>
+    <string name="data_state_confirmed">Confirmed</string>
+    <string name="data_state_expected">Expected</string>
+    <string name="data_state_doubtful">Doubtful</string>
 </resources>
