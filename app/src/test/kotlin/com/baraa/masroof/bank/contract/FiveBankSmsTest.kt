@@ -138,8 +138,10 @@ class FiveBankSmsTest {
             assertEquals(out.toString(), Bank("BANK_ANB"), out.event.destinationAccountRef?.bank)
             val owned = com.baraa.masroof.domain.model.OwnershipStatus.OWNED
             val unknown = com.baraa.masroof.domain.model.OwnershipStatus.UNKNOWN
-            val outgoing = com.baraa.masroof.domain.matching.TransferMatchCandidate(out.event, null, out.details.occurredAtLocal, outAt, owned, unknown)
-            val receivedLeg = com.baraa.masroof.domain.matching.TransferMatchCandidate(incoming.event, null, incoming.details.occurredAtLocal, inAt, unknown, owned)
+            val outgoing = com.baraa.masroof.domain.matching.TransferMatchCandidate(out.event, null, out.details.occurredAtLocal, outAt, owned, unknown,
+                effectiveOccurredAt = outAt)
+            val receivedLeg = com.baraa.masroof.domain.matching.TransferMatchCandidate(incoming.event, null, incoming.details.occurredAtLocal, inAt, unknown, owned,
+                effectiveOccurredAt = inAt)
             assertTrue("$out\n$incoming", com.baraa.masroof.domain.matching.TransactionMatcher.compatiblePair(outgoing, receivedLeg))
             val paired = com.baraa.masroof.domain.assembly.TransactionAssembler.assembleMatchedPair(
                 com.baraa.masroof.domain.matching.TransferMatchPair(outgoing, receivedLeg), owned, owned)
