@@ -4,7 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,7 +57,9 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
 
 private class HubEntry(val group: Int, val title: String, val subtitle: String, val icon: ImageVector,
-    val keywords: String, val onClick: () -> Unit, val tag: String? = null)
+    val keywords: String, val onClick: () -> Unit, val tag: String? = null,
+    /** Reached from its parent page; listed here only while searching, so search still finds it. */
+    val searchOnly: Boolean = false)
 
 /**
  * Settings home. From the top: what waits for approval, a search with suggestion chips, four quick switches,
@@ -102,7 +108,7 @@ internal fun SettingsHubScreen(
             HubEntry(0, stringResource(R.string.settings_purchase_limit_title), stringResource(R.string.settings_purchase_limit_subtitle),
                 MasroofIcons.analysis, "limit alert budget حد تنبيه", onOpenPurchaseLimit),
             HubEntry(0, stringResource(R.string.settings_statement_reconciliation_title), stringResource(R.string.settings_banks_subtitle),
-                MasroofIcons.sms, "statement كشف مطابقة", onOpenStatement),
+                MasroofIcons.sms, "statement كشف مطابقة", onOpenStatement, searchOnly = true),
             HubEntry(0, stringResource(R.string.analysis_learning_settings), stringResource(R.string.analysis_learning_settings_hint),
                 MasroofIcons.analysis, "learning teach تعليم رسائل", onOpenLearning),
             HubEntry(0, stringResource(R.string.settings_send_expenses_title), stringResource(R.string.settings_send_expenses_subtitle),
@@ -128,13 +134,14 @@ internal fun SettingsHubScreen(
         )
         val groupTitles = listOf(R.string.settings_my_money_title, R.string.settings_group_app, R.string.settings_group_data)
         val needle = query.trim().lowercase()
-        val shown = if (needle.isEmpty()) entries else entries.filter {
+        val shown = if (needle.isEmpty()) entries.filterNot { it.searchOnly } else entries.filter {
             (it.title + " " + it.subtitle + " " + it.keywords).lowercase().contains(needle)
         }
         Column(contentModifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap)) {
             if (pending > 0) PendingApprovalRow(pending, onOpenPendingApprovals)
             MasroofFormField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                leadingIcon = { Icon(MasroofOutlineIcons.Search, null, Modifier.size(MasroofReference.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 placeholder = { Text(stringResource(R.string.settings_search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant) })
             if (needle.isEmpty()) {
                 MasroofChipRow {
@@ -200,17 +207,17 @@ private fun QuickTiles(state: SettingsUiState, onSelectTheme: (ThemeMode) -> Uni
     })
     val english = AppLocale.isEnglish(state.languageTag)
     Text(stringResource(R.string.settings_quick_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         QuickTile(Modifier.weight(1f).testTag("settings-tile-lock"), MasroofIcons.ownership, stringResource(R.string.settings_tile_lock),
             if (lock?.enabled == true) on else off, checked = lock?.enabled, enabled = lock != null && (lock.available || lock.enabled),
             onClick = { lock?.requestEnabled(!lock.enabled) })
         QuickTile(Modifier.weight(1f).testTag("settings-tile-hide"), if (hidden) MasroofOutlineIcons.EyeOff else MasroofOutlineIcons.Eye,
             stringResource(R.string.settings_tile_hide), if (hidden) on else off, checked = hidden, onClick = { privacyToggle(!hidden) })
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         QuickTile(Modifier.weight(1f).testTag("settings-tile-theme"), MasroofIcons.theme, stringResource(R.string.settings_tile_theme), themeLabel, checked = null,
             onClick = { onSelectTheme(when (state.themeMode) { ThemeMode.LIGHT -> ThemeMode.DARK; ThemeMode.DARK -> ThemeMode.SYSTEM; ThemeMode.SYSTEM -> ThemeMode.LIGHT }) })
-        QuickTile(Modifier.weight(1f).testTag("settings-tile-language"), MasroofIcons.periodHint, stringResource(R.string.settings_tile_language),
+        QuickTile(Modifier.weight(1f).testTag("settings-tile-language"), MasroofOutlineIcons.Languages, stringResource(R.string.settings_tile_language),
             stringResource(if (english) R.string.settings_language_english else R.string.settings_language_arabic), checked = null,
             onClick = { onSelectLanguage(if (english) AppLocale.TAG_AR else AppLocale.TAG_EN) })
     }
@@ -218,10 +225,10 @@ private fun QuickTiles(state: SettingsUiState, onSelectTheme: (ThemeMode) -> Uni
 
 @Composable
 private fun QuickTile(modifier: Modifier, icon: ImageVector, title: String, stateText: String, checked: Boolean?, onClick: () -> Unit, enabled: Boolean = true) {
-    Surface(onClick = onClick, enabled = enabled, modifier = modifier, shape = MasroofShapes.large,
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxHeight(), shape = MasroofShapes.large,
         color = MasroofThemeExtras.extendedColors.cardSurface, border = BorderStroke(MasroofSpacing.borderWidth, MasroofThemeExtras.extendedColors.cardBorder)) {
         Column(Modifier.padding(MasroofSpacing.cardInnerPadding), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = MasroofReference.iconBox), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(MasroofReference.icon), tint = MaterialTheme.colorScheme.primary)
                 if (checked != null) Switch(checked = checked, onCheckedChange = null, enabled = enabled)
             }

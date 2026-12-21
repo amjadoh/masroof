@@ -95,6 +95,11 @@ data class DashboardUiState(
     val searchPoolMonths: Int = 0,
     /** Cash, banks, in/out and the next dues, computed by the data layer ([MoneyAtAGlance]). */
     val glance: com.baraa.masroof.application.dashboard.MoneyAtAGlance? = null,
+    /**
+     * Money whose reading the app is not sure of ("فيه X ريال قراءتها مشكوكة"). Filled by the logic layer; while null
+     * or zero the home line is not drawn.
+     */
+    val doubtfulReading: Money? = null,
     /** In and out of the month before the one shown; null until loaded. */
     val previousTotals: PeriodTotals? = null,
     /** The last reclassify, kept so the screen can offer "undo" for a few seconds. */

@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ApprovedFidelityMatrixTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments")
+    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail")
 
     @Test fun captureProductionPages_ar_light() = captureProductionPages("ar", false)
     @Test fun captureProductionPages_ar_dark() = captureProductionPages("ar", true)
@@ -54,7 +54,8 @@ class ApprovedFidelityMatrixTest {
         val dark = mutableStateOf(false)
         compose.setContent {
             val localized = AppLocaleContext.wrap(LocalContext.current, language.value)
-            CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides localized.resources.configuration) {
+            CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides localized.resources.configuration,
+                LocalSettingsBankNames provides mapOf("BANK_ALRAJHI" to "مصرف الراجحي", "BANK_SNB" to "البنك الأهلي")) {
                 MasroofTheme(darkTheme = dark.value) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         key(screen.value, language.value, dark.value) {
@@ -194,10 +195,18 @@ class ApprovedFidelityMatrixTest {
                 cardNetworksByLast4 = financial.ownedCards.associate { CardOwnershipKey.of(it) to it.cardNetwork }
             )
             "cardDetail" -> CardDetailScreen(
-                row = financial.creditFacilities!!.facilities.first().supplementaries.first(),
+                row = financial.creditFacilities!!.facilities.first().primary,
                 state = financial,
                 onBack = {},
                 onOpenTransaction = {}
+            )
+            "transactionDetail" -> TransactionDetailScreen(
+                transaction = financial.allTransactions.first { it.title == "TAMIMI" },
+                smsEvidence = listOf(TransactionSmsEvidenceUi("شراء عبر مدى بمبلغ 200 ر.س من TAMIMI", "BankSample",
+                    com.baraa.masroof.application.interpretation.InterpretationProvenance(
+                        com.baraa.masroof.application.interpretation.InterpretationOrigin.RULES, com.baraa.masroof.domain.model.MessageFamily.PURCHASE, false))),
+                smsLoading = false, reclassifying = false, reclassifySuccess = false, ignoring = false, error = null,
+                onBack = {}, onReclassify = {}, onIgnore = {}, ownedCards = financial.ownedCards,
             )
             "loans" -> LoansSummaryScreen(
                 state = financial,

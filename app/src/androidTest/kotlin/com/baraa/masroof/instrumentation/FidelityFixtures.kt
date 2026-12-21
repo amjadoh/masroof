@@ -109,7 +109,27 @@ internal object FidelityFixtures {
             MerchantSpendingRow("noon","NOON",signed("1400"),2,setOf("ref-10","ref-11")),
             MerchantSpendingRow("amazon","AMAZON",signed("1250"),2,setOf("ref-5","ref-6","ref-7")),
             MerchantSpendingRow("tamimi","TAMIMI",signed("400"),2,setOf("ref-8","ref-9"))))
-        return DashboardUiState(loading=false, period=period,
+        // The home's own figures: three banks, in and out against last month, and dues spread over the next weeks.
+        val today = LocalDate.now()
+        val rajhi = Bank("BANK_ALRAJHI")
+        val snb = Bank("BANK_SNB")
+        fun balance(owner: Bank, number: String, amount: String, daysOld: Long) =
+            AccountBalance(owner, number, signed(amount), today.minusDays(daysOld), signed("0"))
+        fun due(key: String, source: CommitmentDashboardSource, name: String, amount: String, inDays: Long) =
+            CommitmentDashboardRow(key, source, name, money(amount), today.plusDays(inDays), CommitmentPaymentStatus.UNPAID)
+        val glance = MoneyAtAGlance.from(
+            balances = listOf(balance(rajhi, "1188", "14320.50", 0), balance(snb, "2244", "6150", 2),
+                balance(bank, "3001", "3975.25", 1), balance(bank, "5002", "1000", 1)),
+            owned = listOf(rajhi to "1188", snb to "2244", bank to "3001", bank to "5002"),
+            month = MonthFlow(money("13000"), money("8350")),
+            commitments = listOf(
+                due("glance-card", CommitmentDashboardSource.CREDIT_CARD, "سداد البطاقة •• 7271", "2200", 2),
+                due("glance-loan", CommitmentDashboardSource.LOAN, "قسط القرض الشخصي", "1800", 9),
+                due("glance-net", CommitmentDashboardSource.USER, "الإنترنت", "200", 16),
+                due("glance-gym", CommitmentDashboardSource.USER, "اشتراك النادي", "350", 24)),
+            today = today, monthEnd = today.plusDays(12), cards = MoneyAtAGlance.cards(allCards))
+        return DashboardUiState(loading=false, period=period, glance=glance,
+            previousTotals=PeriodTotals(period, money("12400"), money("9100")),
             summary=MonthlyFinancialSummary(period,Currency.SAR,money("3850"),money("150"),signed("3700"),money("12000"),money("1000"),money("500"),money("2200"),money("400"),money("1000"),17,2),
             flowDetailGrouping=CurrentAccountFlowDetailGrouper.group(transactions,emptyList(),Currency.SAR,emptyMap(),
                 setOf(account("3001"),account("5002")),setOf("3001","5002")),

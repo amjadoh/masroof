@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,8 @@ import com.baraa.masroof.presentation.common.ShareActionIcon
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
 import com.baraa.masroof.presentation.review.ReviewReasonLabels
+import com.baraa.masroof.application.interpretation.InterpretationOrigin
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofIconSizes
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
@@ -293,6 +296,40 @@ fun TransactionDetailScreen(
                     },
                     modifier = Modifier.padding(top = MasroofSpacing.sectionHeaderGap),
                 )
+                // The type the app settled on, who settled it, and the way to change it, all in one place.
+                val origin = smsEvidence.firstOrNull()?.provenance?.origin
+                Row(Modifier.fillMaxWidth().padding(vertical = MasroofSpacing.sectionGap), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
+                    androidx.compose.material3.Surface(shape = com.baraa.masroof.ui.theme.MasroofBadgeShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+                        Row(Modifier.padding(horizontal = MasroofSpacing.sectionGap, vertical = MasroofSpacing.smallGap),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
+                            Icon(MasroofIcons.transactionType(transaction.typeLabelResHint), null, Modifier.size(MasroofIconSizes.sm))
+                            Text(transactionTypeLabel(transaction.typeLabelResHint), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                    if (origin != null && origin != InterpretationOrigin.UNAVAILABLE && origin != InterpretationOrigin.UNRESOLVED) {
+                        Text(stringResource(if (origin == InterpretationOrigin.MANUAL) R.string.detail_decided_you else R.string.detail_decided_auto),
+                            Modifier.weight(1f).testTag("transaction-decided-mark"), style = MasroofGlance.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        pendingType = null
+                        showReclassifySheet = true
+                    },
+                    enabled = !actionInProgress,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget).testTag("transaction-change-type"),
+                ) {
+                    Icon(
+                        imageVector = MasroofIcons.reviewQueue,
+                        contentDescription = null,
+                        modifier = Modifier.size(MasroofIconSizes.md),
+                    )
+                    Spacer(Modifier.width(MasroofSpacing.sectionHeaderGap))
+                    Text(stringResource(R.string.transaction_detail_edit_category))
+                }
             }
 
             MasroofSectionHeader(
@@ -398,23 +435,6 @@ fun TransactionDetailScreen(
                         )
                     }
                 }
-            }
-
-            OutlinedButton(
-                onClick = {
-                    pendingType = null
-                    showReclassifySheet = true
-                },
-                enabled = !actionInProgress,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(
-                    imageVector = MasroofIcons.reviewQueue,
-                    contentDescription = null,
-                    modifier = Modifier.size(MasroofIconSizes.md),
-                )
-                Spacer(Modifier.width(MasroofSpacing.sectionHeaderGap))
-                Text(stringResource(R.string.transaction_detail_edit_category))
             }
 
             if (!isCommitted && CommitmentFromTransactionService.canMarkAsCommitment(transaction.type)) {

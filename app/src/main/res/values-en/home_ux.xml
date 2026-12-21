@@ -83,4 +83,14 @@
     <string name="home_due_caused_by">After the %1$s installment</string>
     <string name="home_card_amount_due">Amount due</string>
     <string name="home_card_estimate">estimate</string>
+    <string name="home_doubt_line">%1$s was read with doubt</string>
+    <string name="home_doubt_open">Review</string>
+    <string name="home_flow_last_month">Last month</string>
+    <string name="home_upcoming_day30">In 30 days</string>
+    <string name="home_upcoming_more">%1$d more, view all</string>
+    <string name="commitments_next_30_title">Due in the next 30 days</string>
+    <string name="commitments_all_clear">Nothing due in the next 30 days</string>
+    <string name="detail_decided_auto">Masroof chose the type</string>
+    <string name="detail_decided_you">You chose the type</string>
+    <string name="card_face_owed_now">Owed now</string>
 </resources>

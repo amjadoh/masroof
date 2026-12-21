@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CommitmentDashboardRow
@@ -31,6 +32,9 @@ import com.baraa.masroof.presentation.common.MasroofReferenceMoney
 import com.baraa.masroof.presentation.common.MasroofText
 import com.baraa.masroof.presentation.common.MasroofTextButton
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
+import com.baraa.masroof.ui.glance.GlanceDueRuler
+import com.baraa.masroof.ui.glance.GlanceDueTimeline
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.ui.theme.MasroofReference
 import com.baraa.masroof.ui.theme.MasroofShapes
@@ -49,6 +53,21 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
         MasroofHeroCard(stringResource(R.string.dashboard_commitments_remaining), formatLocalizedMoney(overview.remaining),
             stringResource(R.string.dashboard_commitments_total) + " " + formatLocalizedMoney(overview.total) + " · " +
                 stringResource(R.string.dashboard_commitments_paid) + " " + formatLocalizedMoney(overview.paid), role = MasroofHeroRole.Liability)
+        state.glance?.let { glance ->
+            val coming = glance.dueWithin()
+            MasroofCard(Modifier.testTag("commitments-ahead")) {
+                MasroofText(stringResource(R.string.commitments_next_30_title), style = MaterialTheme.typography.titleSmall)
+                if (coming.isEmpty()) {
+                    MasroofText(stringResource(R.string.commitments_all_clear), Modifier.padding(top = MasroofSpacing.smallGap),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val shapes = coming.map { dueShape(it) }
+                    GlanceDueRuler(shapes, stringResource(R.string.home_due_today), stringResource(R.string.home_upcoming_day30))
+                    HorizontalDivider(Modifier.padding(vertical = MasroofGlance.innerGap), color = colors.cardBorder)
+                    GlanceDueTimeline(shapes, onOpen = { due -> overview.rows.firstOrNull { it.key == due.key }?.let(onOpenCommitment) })
+                }
+            }
+        }
         MasroofCard {
             overview.rows.forEach { row ->
                 val paid = row.status == CommitmentPaymentStatus.PAID
