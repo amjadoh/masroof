@@ -44,8 +44,8 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
             val period = FinancialPeriodPolicy.periodContaining(today)
             val overview = container.dashboardService.loadOverview(period)
             CardDueReminders.publish(applicationContext, overview.creditFacilities.facilities, today)
-            // Tomorrow may open the next salary period; its commitments are read from that period.
-            val nextPeriod = FinancialPeriodPolicy.periodContaining(today.plusDays(1))
+            // The reminder window may reach into the next salary period; its commitments are read from that period.
+            val nextPeriod = FinancialPeriodPolicy.periodContaining(today.plusDays(CommitmentDueReminders.DAYS_BEFORE))
             val rows = overview.commitmentsOverview.rows + if (nextPeriod == period) emptyList()
                 else container.dashboardService.loadOverview(nextPeriod).commitmentsOverview.rows
             CommitmentDueReminders.publish(applicationContext, rows, today)
@@ -140,29 +140,40 @@ object CardDueReminders {
  * user commitments, loan installments, and each card statement's payment date (which moves with the cycle,
  * unlike a loan). Each commitment and date is notified once per day kind.
  */
+/**
+ * Reminds before every commitment except credit card statements (those have [CardDueReminders]): once in the three
+ * days before the date and once on the morning of it. Each debt is reminded once even when it shows up from two
+ * sources ([com.baraa.masroof.application.dashboard.CommitmentDues]). Several reminders on one morning come as one
+ * notification.
+ */
 object CommitmentDueReminders {
     private const val CHANNEL = "masroof_commitment_due"
     private const val TAG = "masroof-commitment-due"
     private const val PREFS = "commitment_due_reminders"
+    const val DAYS_BEFORE = 3L
 
-    data class Reminder(val key: String, val name: String, val amount: BigDecimal, val payBy: LocalDate, val today: Boolean)
+    data class Reminder(val key: String, val name: String, val amount: java.math.BigDecimal, val currency: String,
+        val payBy: LocalDate, val daysLeft: Long) {
+        val today: Boolean get() = daysLeft == 0L
+    }
 
     fun due(rows: List<com.baraa.masroof.application.dashboard.CommitmentDashboardRow>, today: LocalDate): List<Reminder> =
-        rows.asSequence()
-            .filter { it.status == com.baraa.masroof.application.dashboard.CommitmentPaymentStatus.UNPAID }
-            .filter { it.amount.amount.signum() > 0 }
-            .mapNotNull { row ->
-                val date = row.expectedDate ?: return@mapNotNull null
-                if (date != today && date != today.plusDays(1)) return@mapNotNull null
-                val onDay = date == today
-                Reminder("${row.key}:$date:${if (onDay) "day" else "eve"}", row.displayName, row.amount.amount, date, onDay)
+        com.baraa.masroof.application.dashboard.CommitmentDues.unique(rows, today).asSequence()
+            .filter { it.source != com.baraa.masroof.application.dashboard.CommitmentDashboardSource.CREDIT_CARD }
+            .filter { it.state == com.baraa.masroof.application.dashboard.DueState.UPCOMING }
+            .mapNotNull { due ->
+                val date = due.dueDate ?: return@mapNotNull null
+                val left = due.daysUntil ?: return@mapNotNull null
+                if (left !in 0..DAYS_BEFORE) return@mapNotNull null
+                Reminder("${due.key}:$date:${if (left == 0L) "day" else "soon"}", due.name, due.amount.amount,
+                    due.amount.currency.name, date, left)
             }
-            .distinctBy { it.key }
             .toList()
 
     fun publish(context: Context, rows: List<com.baraa.masroof.application.dashboard.CommitmentDashboardRow>, today: LocalDate) {
-        val reminders = due(rows, today)
-        if (reminders.isEmpty()) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val fresh = due(rows, today).filterNot { prefs.getBoolean(it.key, false) }
+        if (fresh.isEmpty()) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -171,32 +182,38 @@ object CommitmentDueReminders {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.commitment_reminder_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        for (reminder in reminders) {
-            if (prefs.getBoolean(reminder.key, false)) continue
-            val intent = Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pending = PendingIntent.getActivity(context, reminder.key.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val text = context.getString(
-                if (reminder.today) R.string.commitment_reminder_today else R.string.commitment_reminder_tomorrow,
-                reminder.name,
-                reminder.amount.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString(),
-            )
-            val notification = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(context.getString(R.string.commitment_reminder_title))
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .build()
-            try {
-                manager.notify(TAG, reminder.key.hashCode(), notification)
-            } catch (_: SecurityException) {
-                continue
-            }
-            prefs.edit().putBoolean(reminder.key, true).apply()
+        val lines = fresh.map { reminder ->
+            val amount = "${reminder.amount.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString()} ${reminder.currency}"
+            if (reminder.today) context.getString(R.string.commitment_reminder_today, reminder.name, amount)
+            else context.getString(R.string.commitment_reminder_soon, reminder.name, amount, reminder.daysLeft.toInt())
         }
+        val text = lines.joinToString("\n")
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(context, TAG.hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(if (fresh.size == 1) context.getString(R.string.commitment_reminder_title)
+                else context.getString(R.string.commitment_reminder_many, fresh.size))
+            .setContentText(lines.first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        try {
+            // One notification per morning: a second run the same day adds a new one instead of replacing the first.
+            manager.notify(TAG, today.toEpochDay().toInt(), notification)
+        } catch (_: SecurityException) {
+            return
+        }
+        // Only the reminders still ahead are remembered; older keys are dropped so the store stays small.
+        val keep = due(rows, today).mapTo(hashSetOf()) { it.key } + fresh.map { it.key }
+        prefs.edit().apply {
+            prefs.all.keys.filter { it !in keep && it.substringAfterLast(':') in setOf("day", "soon", "eve") &&
+                runCatching { LocalDate.parse(it.split(':').dropLast(1).last()) }.getOrNull()?.isBefore(today.minusDays(1)) == true
+            }.forEach(::remove)
+            fresh.forEach { putBoolean(it.key, true) }
+        }.apply()
     }
 }

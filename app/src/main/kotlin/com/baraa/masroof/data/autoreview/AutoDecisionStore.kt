@@ -29,7 +29,12 @@ data class AutoDecisionRecord(
     val amount: String? = null,
     val currency: String? = null,
     val undoneAtEpochMillis: Long? = null,
+    /** Set when a set-aside message stopped needing the decision: it left the queue, or the rules now ask about it. */
+    val settledAtEpochMillis: Long? = null,
 ) {
+    /** A set-aside that still hides a waiting message. */
+    val activeQuiet: Boolean get() = kind == KIND_MESSAGE_QUIETED && undoneAtEpochMillis == null && settledAtEpochMillis == null
+
     companion object {
         const val KIND_PATTERN_APPROVED = "PATTERN_APPROVED"
         const val KIND_MESSAGE_QUIETED = "MESSAGE_QUIETED"
@@ -65,7 +70,7 @@ class AutoDecisionStore(private val file: File) {
 
     /** Applies [change] to the current log and writes it atomically; returns the stored log. */
     fun update(change: (AutoDecisionLog) -> AutoDecisionLog): AutoDecisionLog = synchronized(lock) {
-        val next = change(load()).let { it.copy(records = it.records.takeLast(MAX_RECORDS)) }
+        val next = change(load()).let { it.copy(records = bounded(it.records)) }
         write(next)
         cached = next
         next
@@ -73,7 +78,7 @@ class AutoDecisionStore(private val file: File) {
 
     /** Review ids currently set aside (not undone). */
     fun quietReviewIds(): Set<String> = load().records.asSequence()
-        .filter { it.kind == AutoDecisionRecord.KIND_MESSAGE_QUIETED && it.undoneAtEpochMillis == null }
+        .filter { it.activeQuiet }
         .mapNotNull { it.reviewId }.toSet()
 
     fun clear(): Unit = synchronized(lock) {
@@ -107,7 +112,19 @@ class AutoDecisionStore(private val file: File) {
 
     companion object {
         const val MAX_RECORDS = 1_000
-        private const val MAX_BYTES = 2L * 1024 * 1024
+        private const val MAX_BYTES = 8L * 1024 * 1024
+
+        /**
+         * Keeps the newest history within [MAX_RECORDS], but never drops an active set-aside: dropping one would
+         * show its message again, the next pass would hide it again, and the passes would never settle.
+         */
+        internal fun bounded(records: List<AutoDecisionRecord>): List<AutoDecisionRecord> {
+            var excess = records.size - MAX_RECORDS
+            if (excess <= 0) return records
+            return records.filter { record ->
+                if (excess > 0 && !record.activeQuiet) { excess--; false } else true
+            }
+        }
         private val lock = Any()
     }
 }

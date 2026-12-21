@@ -65,17 +65,26 @@ class AutoReviewWorkflowTest {
         }
     }
 
-    @Test fun aStructureTheUserSetAsideOnceIsSetAsideByItselfNextTime() = runBlocking {
+    @Test fun aStructureBecomesARuleOnlyAfterTwoMatchingAnswers() = runBlocking {
         fixture { c ->
             c.processRawSmsUseCase.ingest(sms("first", SNB, largeMove))
             c.autoReviewWorkflow.runPass()
-            val first = c.reviewRepository.findByRawSmsId("first")!!
-            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
-            c.reviewWorkflowService.resolveAsNonFinancial(first.id)
+            c.reviewWorkflowService.resolveAsNonFinancial(c.reviewRepository.findByRawSmsId("first")!!.id)
+            // One answer is not a rule yet.
             c.processRawSmsUseCase.ingest(sms("second", SNB, largeMove.replace("7500", "8100")))
+            assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
+            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
+            // The second matching answer makes it one.
+            c.reviewWorkflowService.resolveAsNonFinancial(c.reviewRepository.findByRawSmsId("second")!!.id)
+            c.processRawSmsUseCase.ingest(sms("third", SNB, largeMove.replace("7500", "6300")))
             assertEquals(1, c.autoReviewWorkflow.runPass().quietedMessages)
             assertEquals(QuietReason.YOU_IGNORED_SIMILAR, c.autoReviewWorkflow.decisions().single().quietReason)
             assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+            // Undo cancels the rule: the message comes back and the next sibling asks too.
+            assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(c.autoReviewWorkflow.decisions().single().id))
+            c.processRawSmsUseCase.ingest(sms("fourth", SNB, largeMove.replace("7500", "6900")))
+            assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
+            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
         }
     }
 
@@ -87,7 +96,7 @@ class AutoReviewWorkflowTest {
             assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
 
             val report = c.autoReviewWorkflow.runPass()
-            assertEquals(1, report.approvedPatterns)
+            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), 1, report.approvedPatterns)
             assertEquals(PatternApprovalStatus.APPROVED, status(c, "stc-internal-out"))
             val approved = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.PATTERN_APPROVED }
             assertEquals("7788", approved.accountLast4)
@@ -118,13 +127,17 @@ class AutoReviewWorkflowTest {
             val w = c.messagePatternsWorkflow
             w.confirmPatternAccount(STC, "7788")
             w.confirmPatternAccount(STC, "9900")
+            // A small one too: it must not be set aside while its format still needs the account answer.
             c.processRawSmsUseCase.ingest(sms("stc-big", "STC Bank", stcOut.replace("54SR", "5400SR")))
+            c.processRawSmsUseCase.ingest(sms("stc-small", "STC Bank", stcOut.replace("54SR", "35SR").replace("18:06", "19:10")))
             assertEquals(0, c.autoReviewWorkflow.runPass().approvedPatterns)
             assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
             val asks = c.autoReviewWorkflow.needsYou()
             assertEquals(PatternStillAsksReason.ACCOUNT_CHOICE, asks.patterns.single().reason)
-            // The format question covers its message: one question, not two.
+            // The format question covers its messages: one question, not two, and nothing set aside behind it.
             assertEquals(1, asks.total)
+            assertEquals(2, asks.patterns.single().waiting)
+            assertTrue(c.autoReviewWorkflow.decisions().none { it.kind == AutoDecisionKind.MESSAGE_QUIETED })
             assertTrue(c.financialTransactionRepository.listAll().isEmpty())
             val review = c.reviewRepository.findByRawSmsId("stc-big")
             assertNotNull(review)

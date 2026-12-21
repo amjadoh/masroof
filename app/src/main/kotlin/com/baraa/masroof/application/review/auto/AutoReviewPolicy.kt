@@ -39,7 +39,7 @@ enum class AskReason {
 }
 
 sealed interface AutoReviewDecision {
-    data class Quiet(val reason: QuietReason, val amount: Money?) : AutoReviewDecision
+    data class Quiet(val reason: QuietReason, val amount: Money?, val bankId: String? = null) : AutoReviewDecision
     data class Ask(val reason: AskReason) : AutoReviewDecision
     /** Not a reading question (ownership, pairing, bank choice, retries): left exactly as it is. */
     data object NotMine : AutoReviewDecision
@@ -110,7 +110,8 @@ object AutoReviewPolicy {
             return if (knownMovement) AutoReviewDecision.Ask(AskReason.MOVEMENT_WITHOUT_AMOUNT)
             else AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null)
         }
-        if (NOT_EXECUTED.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
+        // Many banks end real transfers with "if this was not done by you"; a large amount always asks.
+        if (!isLarge(amount) && NOT_EXECUTED.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
         if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) }) {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
@@ -121,13 +122,18 @@ object AutoReviewPolicy {
     fun isLarge(amount: Money): Boolean =
         amount.amount >= if (amount.currency == Currency.SAR) LARGE_SAR else LARGE_FOREIGN
 
-    /** First amount written next to a currency, or null. Comparison text only; never displayed. */
+    /**
+     * The largest amount the text names, so a small balance line never hides a large movement. An amount label with a
+     * bare number ("Amount: 5,000.00") counts as riyals. Comparison text only; never displayed.
+     */
     internal fun amountIn(folded: String): Money? {
-        val match = AMOUNT_AFTER.find(folded)?.let { it.groupValues[2] to it.groupValues[1] }
-            ?: AMOUNT_BEFORE.find(folded)?.let { it.groupValues[1] to it.groupValues[2] }
-            ?: return null
-        val value = match.first.replace(",", "").toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return null
-        return runCatching { Money.of(value.toPlainString(), currencyOf(match.second)) }.getOrNull()
+        val found = AMOUNT_AFTER.findAll(folded).map { it.groupValues[2] to it.groupValues[1] } +
+            AMOUNT_BEFORE.findAll(folded).map { it.groupValues[1] to it.groupValues[2] } +
+            AMOUNT_LABELLED.findAll(folded).map { it.groupValues[2] to "sar" }
+        return found.mapNotNull { (number, currency) ->
+            val value = number.replace(",", "").toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return@mapNotNull null
+            runCatching { Money.of(value.toPlainString(), currencyOf(currency)) }.getOrNull()
+        }.maxByOrNull { if (it.currency == Currency.SAR) it.amount else it.amount.multiply(FOREIGN_TO_SAR_FLOOR) }
     }
 
     private fun currencyOf(token: String): Currency = when (token.lowercase()) {
@@ -149,6 +155,11 @@ object AutoReviewPolicy {
     private const val CURRENCY = "(sar|usd|eur|gbp|sr|ر\\.?س\\.?|ريال|رس)"
     private val AMOUNT_AFTER = Regex("(?<![\\p{L}])$CURRENCY\\s*:?\\s*$NUMBER")
     private val AMOUNT_BEFORE = Regex("$NUMBER\\s*$CURRENCY(?![\\p{L}])")
+    private val AMOUNT_LABELLED by lazy {
+        val labels = words("المبلغ", "بمبلغ", "مبلغ", "amount").joinToString("|") { Regex.escape(it) }
+        Regex("($labels)\\s*:?\\s*$NUMBER(?![\\d%])")
+    }
+    private val FOREIGN_TO_SAR_FLOOR = BigDecimal("3.75")
 
     private fun words(vararg values: String) = values.map { ArabicTextFolding.foldForComparison(it) }
 

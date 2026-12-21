@@ -2,6 +2,7 @@ package com.baraa.masroof.application.review.auto
 
 import com.baraa.masroof.application.patterns.AutoPatternApproval
 import com.baraa.masroof.application.patterns.PatternStillAsks
+import com.baraa.masroof.application.patterns.PatternStillAsksReason
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.data.autoreview.AutoDecisionRecord
@@ -37,6 +38,8 @@ data class AutoDecisionView(
     val messageCount: Int,
     val postedCount: Int,
     val undone: Boolean,
+    /** A set-aside that still hides its message (false once undone, posted or asked about again). */
+    val stillHidden: Boolean = false,
 )
 
 enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED }
@@ -58,11 +61,16 @@ interface AutoReviewReader {
     suspend fun needsYou(): NeedsYouSummary
     suspend fun decisions(limit: Int = 200): List<AutoDecisionView>
     suspend fun undo(decisionId: String): AutoUndoResult
+    /** Last seven days, not undone. */
+    suspend fun weeklySummary(): AutoWeeklySummary
 }
 
-data class AutoReviewPassReport(val approvedPatterns: Int, val quietedMessages: Int) {
-    val changed: Boolean get() = approvedPatterns > 0 || quietedMessages > 0
+data class AutoReviewPassReport(val approvedPatterns: Int, val quietedMessages: Int, val shownAgain: Int = 0) {
+    val changed: Boolean get() = approvedPatterns > 0 || quietedMessages > 0 || shownAgain > 0
 }
+
+/** The weekly line instead of a log to open: "I decided N times by myself; here are the three largest, right?". */
+data class AutoWeeklySummary(val decided: Int, val formatsApproved: Int, val largest: List<AutoDecisionView>)
 
 /**
  * Runs after processing: approves known formats that read consistently, then sets aside waiting messages
@@ -85,8 +93,8 @@ class AutoReviewWorkflow(
 
     suspend fun runPass(): AutoReviewPassReport = mutex.withLock {
         val approved = patterns?.run()?.also { lastStillAsks = it.stillAsks }?.approved.orEmpty()
-        val quieted = quietWaitingMessages()
-        AutoReviewPassReport(approved.size, quieted).also { if (it.changed) onChanged() }
+        val changes = reconcile()
+        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed).also { if (it.changed) onChanged() }
     }
 
     override suspend fun needsYou(): NeedsYouSummary {
@@ -100,6 +108,13 @@ class AutoReviewWorkflow(
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
         decisions.load().records.asReversed().take(limit).map { it.toView() }
+
+    override suspend fun weeklySummary(): AutoWeeklySummary {
+        val since = now().minus(java.time.Duration.ofDays(7)).toEpochMilli()
+        val week = decisions.load().records.filter { it.atEpochMillis >= since && it.undoneAtEpochMillis == null }.map { it.toView() }
+        val largest = week.filter { it.amount?.currency == Currency.SAR }.sortedByDescending { it.amount!!.amount }.take(3)
+        return AutoWeeklySummary(week.size, week.count { it.kind == AutoDecisionKind.PATTERN_APPROVED }, largest)
+    }
 
     override suspend fun undo(decisionId: String): AutoUndoResult = mutex.withLock {
         val record = decisions.load().records.singleOrNull { it.id == decisionId } ?: return@withLock AutoUndoResult.NOT_FOUND
@@ -121,71 +136,101 @@ class AutoReviewWorkflow(
                 askAgainStructures = log.askAgainStructures + listOfNotNull(structure),
             )
         }
+        // Undo cancels the rule, not just one line: siblings set aside for the same structure come back now.
+        reconcile()
         onChanged()
         AutoUndoResult.UNDONE
     }
 
-    private suspend fun quietWaitingMessages(): Int {
+    private data class Changes(val quieted: Int, val revealed: Int)
+
+    /**
+     * Decides every waiting message again, so a set-aside follows the latest facts: a new one is logged, one the rules
+     * now ask about (the user counted a sibling, undid the rule, a format question needs it) comes back, and one that
+     * left the queue is closed. Deterministic for the same data, so repeated passes settle.
+     */
+    private suspend fun reconcile(): Changes {
         val log = decisions.load()
-        val alreadyQuiet = decisions.quietReviewIds()
-        val waiting = reviews.listRequired().filter {
-            it.status == ReviewStatus.REQUIRED && it.resolutionKind == null && it.kind == ReviewKind.NEEDS_REVIEW &&
-                it.id !in alreadyQuiet
+        val active = log.records.filter { it.activeQuiet }.associateBy { it.reviewId }
+        val required = reviews.listRequired()
+        val requiredIds = required.mapTo(hashSetOf()) { it.id }
+        // Messages behind a format question that needs the user (which account, which card, you blocked it) stay visible.
+        val behindQuestion = lastStillAsks.filter { it.reason != PatternStillAsksReason.INCONSISTENT_READING }
+            .flatMapTo(hashSetOf()) { it.reviewIds }
+        val waiting = required.filter {
+            it.status == ReviewStatus.REQUIRED && it.resolutionKind == null && it.kind == ReviewKind.NEEDS_REVIEW
         }
-        if (waiting.isEmpty()) return 0
-        val precedent = humanPrecedent()
+        val precedent = if (waiting.isEmpty()) Precedent(emptySet(), emptySet()) else humanPrecedent()
         val added = mutableListOf<AutoDecisionRecord>()
+        val reveal = hashSetOf<String>()
+        active.values.filter { it.reviewId !in requiredIds }.forEach { reveal += it.id }
         for (batch in waiting.chunked(BATCH)) {
             val ids = batch.map { it.rawSmsId }
             val raw = rawMessages.getByIds(ids).associateBy { it.id }
             val events = parsedEvents.listByRawSmsIds(ids).associateBy { it.event.rawSmsId }
             val corrected = corrections.listForRawSmsIds(ids).mapTo(hashSetOf()) { it.targetRawSmsId }
             for (review in batch) {
-                val message = raw[review.rawSmsId] ?: continue
-                // A message the user corrected, or one already posted, is theirs or finished.
-                if (review.rawSmsId in corrected || transactions.isRawSmsLinked(review.rawSmsId)) continue
-                val event = events[review.rawSmsId]?.event
-                val structure = structureKey(message.sender, message.body)
-                val decision = AutoReviewPolicy.decide(WaitingMessage(
-                    reasons = review.reasons,
-                    family = event?.messageFamily,
-                    amount = event?.amount,
-                    body = message.body,
-                    countedSimilar = structure != null && structure in precedent.counted,
-                    ignoredSimilar = structure != null && structure in precedent.ignored,
-                    askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
-                ))
-                if (decision is AutoReviewDecision.Quiet) added += quietRecord(review, event?.bank?.id, decision)
+                val current = active[review.id]
+                val message = raw[review.rawSmsId]
+                // A message the user corrected, or one already posted, is theirs or finished: never hidden.
+                val decision = if (message == null || review.rawSmsId in corrected || transactions.isRawSmsLinked(review.rawSmsId) ||
+                    review.id in behindQuestion) AutoReviewDecision.NotMine
+                else {
+                    val event = events[review.rawSmsId]?.event
+                    val structure = structureKey(message.sender, message.body)
+                    AutoReviewPolicy.decide(WaitingMessage(
+                        reasons = review.reasons,
+                        family = event?.messageFamily,
+                        amount = event?.amount,
+                        body = message.body,
+                        countedSimilar = structure != null && structure in precedent.counted,
+                        ignoredSimilar = structure != null && structure in precedent.ignored,
+                        askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
+                    )).let { if (it is AutoReviewDecision.Quiet) it.copy(bankId = event?.bank?.id) else it }
+                }
+                when {
+                    decision is AutoReviewDecision.Quiet && current == null -> added += quietRecord(review, decision)
+                    decision !is AutoReviewDecision.Quiet && current != null -> reveal += current.id
+                }
             }
         }
-        if (added.isNotEmpty()) decisions.update { it.copy(records = it.records + added) }
-        return added.size
+        if (added.isEmpty() && reveal.isEmpty()) return Changes(0, 0)
+        val at = now().toEpochMilli()
+        decisions.update { current ->
+            current.copy(records = current.records.map { if (it.id in reveal) it.copy(settledAtEpochMillis = at) else it } + added)
+        }
+        val shownAgain = reveal.count { id -> active.values.any { it.id == id && it.reviewId in requiredIds } }
+        return Changes(added.size, shownAgain)
     }
 
-    private fun quietRecord(review: ReviewItem, bankId: String?, decision: AutoReviewDecision.Quiet) = AutoDecisionRecord(
+    private fun quietRecord(review: ReviewItem, decision: AutoReviewDecision.Quiet) = AutoDecisionRecord(
         id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_MESSAGE_QUIETED,
-        atEpochMillis = now().toEpochMilli(), bankId = bankId?.takeUnless { it == "UNKNOWN" }, reason = decision.reason.name,
+        atEpochMillis = now().toEpochMilli(), bankId = decision.bankId?.takeUnless { it == "UNKNOWN" }, reason = decision.reason.name,
         reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
         amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
     )
 
     private data class Precedent(val counted: Set<String>, val ignored: Set<String>)
 
-    /** Structures the user explicitly set aside, and structures they explicitly counted as money. Counting wins. */
+    /**
+     * Structures the user explicitly counted as money (one is enough to keep asking), and structures the user set aside
+     * at least [IGNORE_RULE_MIN] times without ever counting one: a rule is never generalised from a single answer.
+     */
     private suspend fun humanPrecedent(): Precedent {
         val resolved = reviews.listAll().filter { it.status == ReviewStatus.RESOLVED && it.resolutionKind in HUMAN_KINDS }
+        if (resolved.isEmpty()) return Precedent(emptySet(), emptySet())
         val typed = corrections.listForRawSmsIds(resolved.map { it.rawSmsId }).filter { it.correctedType != null }
             .mapTo(hashSetOf()) { it.targetRawSmsId }
         val raw = rawMessages.getByIds(resolved.map { it.rawSmsId }).associateBy { it.id }
         val counted = hashSetOf<String>()
-        val ignored = hashSetOf<String>()
+        val ignored = hashMapOf<String, Int>()
         for (review in resolved) {
             val message = raw[review.rawSmsId] ?: continue
             val key = structureKey(message.sender, message.body) ?: continue
-            if (review.resolutionKind == ReviewResolutionKind.USER_NON_FINANCIAL && review.rawSmsId !in typed) ignored += key
+            if (review.resolutionKind == ReviewResolutionKind.USER_NON_FINANCIAL && review.rawSmsId !in typed) ignored.merge(key, 1, Int::plus)
             else counted += key
         }
-        return Precedent(counted, ignored - counted)
+        return Precedent(counted, ignored.filterValues { it >= IGNORE_RULE_MIN }.keys - counted)
     }
 
     private fun AutoDecisionRecord.toView() = AutoDecisionView(
@@ -201,10 +246,13 @@ class AutoReviewWorkflow(
         messageCount = messageCount,
         postedCount = postedCount,
         undone = undoneAtEpochMillis != null,
+        stillHidden = activeQuiet,
     )
 
     companion object {
         private const val BATCH = 200
+        /** Matching human answers needed before one becomes a rule for its siblings. */
+        const val IGNORE_RULE_MIN = 2
         private val HUMAN_KINDS = setOf(
             ReviewResolutionKind.USER_NON_FINANCIAL, ReviewResolutionKind.USER_FINANCIAL_TYPE,
             ReviewResolutionKind.USER_EXTERNAL_TRANSFER, ReviewResolutionKind.USER_SELF_TRANSFER_PAIR,

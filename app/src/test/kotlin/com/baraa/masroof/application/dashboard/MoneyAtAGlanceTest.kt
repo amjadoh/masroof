@@ -7,6 +7,7 @@ import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.domain.period.FinancialPeriod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.Instant
@@ -23,32 +24,57 @@ class MoneyAtAGlanceTest {
         source: CommitmentDashboardSource = CommitmentDashboardSource.USER) =
         CommitmentDashboardRow(key, source, key, Money.of("100", Currency.SAR), date, status)
 
-    @Test fun cashIsSummedPerBankAndAcrossBanksInRiyalsOnly() {
-        val glance = MoneyAtAGlance.from(
-            balances = listOf(balance("BANK_A", "1111", "1000", "-250.50"), balance("BANK_A", "2222", "300", "0"),
-                balance("BANK_B", "3333", "-40", "0"), balance("BANK_C", "4444", "500", "0", Currency.USD)),
-            owned = listOf(Bank("BANK_A") to "1111", Bank("BANK_B") to "5555", Bank("BANK_D") to "6666"),
-            inflow = Money.of("9000", Currency.SAR), outflow = Money.of("4000", Currency.SAR),
-            commitments = emptyList(), today = today)
-        assertEquals(signed("1009.50"), glance.cashTotal)
-        val a = glance.banks.single { it.bank.id == "BANK_A" }
-        assertEquals(signed("1049.50"), a.total)
-        assertEquals(listOf("1111", "2222"), a.accounts.map { it.maskedNumber })
+    private val monthEnd = LocalDate.parse("2026-11-26")
+
+    @Test fun cashAddsOnlyAccountsAboveZeroAndAnOverdrawnAccountIsOwedOnce() {
+        val balances = listOf(balance("BANK_A", "1111", "3000", "0"), balance("BANK_B", "3333", "200", "-1700"),
+            balance("BANK_A", "2222", "500", "-120.50"), balance("BANK_C", "4444", "500", "0", Currency.USD))
+        val overdraft = CommitmentsOverviewBuilder.buildOverdraftRows(balances, Currency.SAR)
+        val glance = MoneyAtAGlance.from(balances, owned = listOf(Bank("BANK_A") to "1111", Bank("BANK_B") to "5555",
+            Bank("BANK_D") to "6666"), month = null, commitments = overdraft, today = today, monthEnd = monthEnd)
+        // 3000 + 379.50; the -1500 account is not subtracted.
+        assertEquals(Money.of("3379.50", Currency.SAR), glance.cashTotal)
+        assertEquals(Money.of("0", Currency.SAR), glance.banks.single { it.bank.id == "BANK_B" }.total)
+        assertTrue(glance.banks.single { it.bank.id == "BANK_B" }.accounts.single().overdrawn)
+        assertEquals(Money.of("3379.50", Currency.SAR), glance.banks.first().total)
         assertEquals(listOf("5555"), glance.banks.single { it.bank.id == "BANK_B" }.accountsWithoutBalance)
-        // A foreign account is listed with its bank and never added to riyals.
         assertNull(glance.banks.single { it.bank.id == "BANK_C" }.total)
         assertEquals(listOf("6666"), glance.banks.single { it.bank.id == "BANK_D" }.accountsWithoutBalance)
-        assertEquals("BANK_A", glance.banks.first().bank.id)
-        assertEquals(Money.of("9000", Currency.SAR), glance.inflow)
+        // The shortfall shows once, as overdue, and is owed this month.
+        val owed = glance.upcoming.single()
+        assertEquals(DueState.OVERDUE, owed.state)
+        assertEquals(Money.of("1500", Currency.SAR), owed.amount)
+        assertEquals(Money.of("1500", Currency.SAR), glance.owedThisMonth)
     }
 
-    @Test fun upcomingListsUnpaidNearestFirstWithDaysLeft() {
-        val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, null, listOf(
+    @Test fun cashIsNeverNegativeEvenWhenEveryAccountIs() {
+        val glance = MoneyAtAGlance.from(listOf(balance("BANK_A", "1111", "-40", "0")), emptyList(), null, emptyList(), today, monthEnd)
+        assertEquals(Money.of("0", Currency.SAR), glance.cashTotal)
+    }
+
+    @Test fun upcomingListsOverdueThenNearestWithDaysLeftAndOwedThisMonthStopsAtMonthEnd() {
+        val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, listOf(
             row("paid", today.plusDays(1), CommitmentPaymentStatus.PAID), row("undated", null),
-            row("later", today.plusDays(9)), row("tomorrow", today.plusDays(1), source = CommitmentDashboardSource.CREDIT_CARD)), today)
-        assertEquals(listOf("tomorrow", "later", "undated"), glance.upcoming.map { it.key })
+            row("late", today.minusDays(2)), row("next-month", monthEnd.plusDays(3)),
+            row("tomorrow", today.plusDays(1), source = CommitmentDashboardSource.CREDIT_CARD)), today, monthEnd)
+        assertEquals(listOf("late", "tomorrow", "next-month", "undated"), glance.upcoming.map { it.key })
         assertEquals(1L, glance.nextDue?.daysUntil)
+        assertEquals(DueCertainty.CONFIRMED, glance.nextDue?.certainty)
+        assertEquals(Money.of("200", Currency.SAR), glance.owedThisMonth)
+        assertEquals(listOf("late", "tomorrow", "next-month"), glance.dueWithin(30).map { it.key })
         assertNull(glance.cashTotal)
+    }
+
+    @Test fun monthInAndOutLeaveOutOwnTransfersCardRepaymentsAndWalletTopUps() {
+        fun m(v: String) = Money.of(v, Currency.SAR)
+        val flow = AccountFlow(Currency.SAR, salary = m("15000"), otherIncome = m("100"), externalTransfersIn = m("400"),
+            accountRefunds = m("50"), internalTransfersIn = m("3000"), externalTransfersOut = m("1200"), creditCardPayments = m("2500"),
+            cashWithdrawals = m("300"), billPayments = m("450"), posPurchases = m("900"), fees = m("10"),
+            internalTransfersOut = m("3000"), loan = m("1800"), prepaidCardTopUps = m("700"))
+        val month = MoneyAtAGlance.monthFlow(flow, CreditFacilitiesOverview(emptyList(), emptyList(), Currency.SAR))!!
+        assertEquals(m("15500"), month.inflow)
+        assertEquals(m("4610"), month.outflow)
+        assertEquals(BigDecimal("10890.00"), month.net.amount)
     }
 
     @Test fun unpaidLoanTakesTheSameDayNextMonthAfterItsLastInstallment() {

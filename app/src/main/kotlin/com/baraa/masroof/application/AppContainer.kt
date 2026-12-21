@@ -932,6 +932,8 @@ class AppContainer(
         shutdownStage = "LEARNING_DRAINING"
         interpretationService?.close()
         shutdownStage = "APPLICATION_DRAINING"
+        // The automatic review listens for completions forever; it must stop or the drain below never ends.
+        autoReviewJob?.cancel()
         runBlocking(Dispatchers.IO) {
             applicationJob.complete()
             applicationJob.join()
@@ -1106,10 +1108,14 @@ class AppContainer(
 
     private val autoReviewStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** Instrumented journeys that seed their own review queue turn the background pass off before startup. */
+    @Volatile var autoReviewEnabled: Boolean = true
+    @Volatile private var autoReviewJob: kotlinx.coroutines.Job? = null
+
     /** One pass now, then one after each batch of processing or maintenance that changed stored data. */
     private fun startAutoReview() {
-        if (!autoReviewStarted.compareAndSet(false, true)) return
-        applicationScope.launch {
+        if (!autoReviewEnabled || !autoReviewStarted.compareAndSet(false, true)) return
+        autoReviewJob = applicationScope.launch {
             runAutoReviewBestEffort()
             maintenanceCompletionSignal.completions.conflate().collect {
                 kotlinx.coroutines.delay(AUTO_REVIEW_SETTLE_MS)

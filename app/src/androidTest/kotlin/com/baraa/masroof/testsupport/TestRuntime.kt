@@ -21,6 +21,8 @@ object TestRuntime {
         val result = AppContainer(this.context(context), restartAfterRestore = { close(); container(context) })
         MasroofApplication::class.java.getDeclaredField("container").apply { isAccessible = true }.set(app, result)
         current = result
+        // Journeys seed small waiting messages and open them from the list; the automatic pass would set them aside.
+        result.autoReviewEnabled = false
         result.runStartupMaintenance()
         return result
     }
