@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -45,8 +46,19 @@ fun TransactionListScreen(
     onOpenTransaction: (String) -> Unit,
     ownedCards: List<OwnedCardUi> = emptyList(),
     ownedAccounts: List<OwnedAccountUi> = emptyList(),
+    /** Searching every month (set by the chip, or automatically while a search text is typed). */
+    onAllMonthsChange: (Boolean) -> Unit = {},
+    poolLoading: Boolean = false,
+    poolMonths: Int = 0,
+    /** Messages that need fixing; shown on the second segment, which opens the review list. */
+    reviewCount: Int = 0,
+    onOpenReview: () -> Unit = {},
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var allMonthsChip by rememberSaveable { mutableStateOf(false) }
+    val allMonths = allMonthsChip || searchQuery.isNotBlank()
+    LaunchedEffect(allMonths) { onAllMonthsChange(allMonths) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onAllMonthsChange(false) } }
     var selectedTypeNames by rememberSaveable { mutableStateOf(listOf<String>()) }
     var selectedCardKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
     var selectedAccountContainerIds by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -81,6 +93,7 @@ fun TransactionListScreen(
 
     val clearFilters = {
         searchQuery = ""
+        allMonthsChip = false
         selectedTypeNames = emptyList()
         selectedCardKeys = emptyList()
         selectedAccountContainerIds = emptyList()
@@ -113,24 +126,6 @@ fun TransactionListScreen(
             )
         },
     ) { contentModifier ->
-        if (transactions.isEmpty()) {
-            Column(
-                modifier = contentModifier
-                    .fillMaxSize()
-                    .padding(MasroofSpacing.screenPaddingLarge),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    stringResource(R.string.dashboard_empty_period),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            return@MasroofSecondaryScaffold
-        }
-
         val compactHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat() < com.baraa.masroof.ui.theme.MasroofReference.compactScreenHeight.value
         val header = remember { CollapsingHeader() }
         header.enabled = compactHeight
@@ -140,18 +135,23 @@ fun TransactionListScreen(
             modifier = contentModifier.fillMaxSize().then(if (compactHeight) Modifier.nestedScroll(header) else Modifier),
         ) {
             Column(header.layoutModifier) {
-                TransactionListToolbar(
-                    periodLabel = periodLabel,
+                TransactionListHeader(
+                    allMonths = allMonths,
+                    onToggleAllMonths = { allMonthsChip = !allMonthsChip },
+                    poolLoading = poolLoading,
+                    poolMonths = poolMonths,
+                    reviewCount = reviewCount,
+                    onOpenReview = onOpenReview,
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
                     onOpenFilters = { filtersSheetOpen = true },
                     onClearFilters = clearFilters,
                     filteredCount = filterResult.transactions.size,
-                    filterActive = filterState.isActive,
+                    filterActive = filterState.isActive || allMonthsChip,
                     typeChoices = availableTypes.map { it.name to transactionTypeLabel(it) },
                     selectedType = selectedTypeNames.singleOrNull(),
                     onSelectType = { name -> selectedTypeNames = if (name.isEmpty()) emptyList() else listOf(name) },
-                    sourceChoices = availableAccounts.map { "account:$it" to (accountDisplayLabel(ownedAccounts, it) ?: it) } +
+                    sourceChoices = (if (allMonths) emptyList() else availableAccounts.map { "account:$it" to (accountDisplayLabel(ownedAccounts, it) ?: it) }) +
                         availableCards.map { "card:$it" to cardKeyDisplayLabel(ownedCards, it) },
                     selectedSource = selectedAccountContainerIds.singleOrNull()?.let { "account:$it" }
                         ?: selectedCardKeys.singleOrNull()?.let { "card:$it" },
@@ -174,7 +174,8 @@ fun TransactionListScreen(
                 if (filterResult.transactions.isEmpty()) {
                     item {
                         Text(
-                            stringResource(R.string.transaction_list_no_filter_results),
+                            stringResource(if (transactions.isEmpty() && !allMonths) R.string.dashboard_empty_period
+                                else if (poolLoading) R.string.tx_scope_loading else R.string.transaction_list_no_filter_results),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -249,4 +250,52 @@ private class CollapsingHeader : androidx.compose.ui.input.nestedscroll.NestedSc
     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset,
         source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) =
         if (available.y > 0) consume(available.y) else androidx.compose.ui.geometry.Offset.Zero
+}
+
+@Composable
+private fun TransactionListHeader(
+    allMonths: Boolean, onToggleAllMonths: () -> Unit, poolLoading: Boolean, poolMonths: Int,
+    reviewCount: Int, onOpenReview: () -> Unit,
+    searchQuery: String, onSearchQueryChange: (String) -> Unit, onOpenFilters: () -> Unit, onClearFilters: () -> Unit,
+    filteredCount: Int, filterActive: Boolean,
+    typeChoices: List<Pair<String, String>>, selectedType: String?, onSelectType: (String) -> Unit,
+    sourceChoices: List<Pair<String, String>>, selectedSource: String?, onSelectSource: (String) -> Unit,
+) {
+    val all = stringResource(R.string.reference_all_types)
+    val allSources = stringResource(R.string.reference_all_sources)
+    val types = listOf("" to all) + typeChoices
+    val sources = listOf("" to allSources) + sourceChoices
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.cardInnerGap)) {
+        com.baraa.masroof.presentation.common.MasroofSegmentedSwitch(
+            listOf(
+                com.baraa.masroof.presentation.common.MasroofSegment(stringResource(R.string.tx_segment_all)),
+                com.baraa.masroof.presentation.common.MasroofSegment(stringResource(R.string.approved_nav_review), reviewCount),
+            ),
+            selectedIndex = 0,
+            onSelect = { if (it == 1) onOpenReview() },
+        )
+        com.baraa.masroof.presentation.common.MasroofFormField(searchQuery, onSearchQueryChange, Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.tx_search_all_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) }, singleLine = true)
+        com.baraa.masroof.presentation.common.MasroofChipRow {
+            com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.tx_scope_all_months), allMonths, onToggleAllMonths)
+            com.baraa.masroof.presentation.common.MasroofMenuChoice(
+                stringResource(R.string.tx_filter_type), types.map { it.second },
+                types.indexOfFirst { it.first == (selectedType ?: "") }.coerceAtLeast(0),
+                { index -> onSelectType(types[index].first) })
+            if (sourceChoices.isNotEmpty()) com.baraa.masroof.presentation.common.MasroofMenuChoice(
+                stringResource(R.string.tx_filter_card), sources.map { it.second },
+                sources.indexOfFirst { it.first == (selectedSource ?: "") }.coerceAtLeast(0),
+                { index -> onSelectSource(sources[index].first) })
+            com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.transaction_list_filter_sheet_title), false, onOpenFilters)
+        }
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                if (allMonths) stringResource(R.string.tx_scope_hint_all_months, poolMonths).let { hint ->
+                    if (poolLoading) hint + " · " + stringResource(R.string.tx_scope_loading) else hint + " · " + stringResource(R.string.dashboard_summary_transactions_title, filteredCount)
+                } else stringResource(R.string.dashboard_summary_transactions_title, filteredCount),
+                Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (filterActive) com.baraa.masroof.presentation.common.MasroofTextButton(onClearFilters) { Text(stringResource(R.string.tx_filter_clear)) }
+        }
+    }
 }

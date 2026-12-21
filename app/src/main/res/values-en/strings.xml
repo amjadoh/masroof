@@ -443,7 +443,7 @@
     <string name="transaction_list_clear_filters">Clear filters</string>
     <string name="transaction_detail_title">Transaction details</string>
     <string name="transaction_detail_info_section">Transaction info</string>
-    <string name="transaction_detail_type">Category</string>
+    <string name="transaction_detail_type">Transaction type</string>
     <string name="transaction_detail_date">Date</string>
     <string name="transaction_detail_direction">Direction</string>
     <string name="transaction_detail_card">Card</string>
@@ -457,7 +457,7 @@
     <string name="exchange_rate_source_market">Market rate (from internet)</string>
     <string name="transaction_detail_sms_section">Message text</string>
     <string name="transaction_detail_sms_index">Message %1$d of %2$d</string>
-    <string name="transaction_detail_edit_category">Edit category</string>
+    <string name="transaction_detail_edit_category">Wrong? Change the type</string>
     <string name="transaction_detail_ignore_confirm_title">Ignore transaction?</string>
     <string name="transaction_detail_ignore_confirm_body">This removes the transaction from your dashboard totals. You can bring it back later by rescanning SMS if needed.</string>
     <string name="transaction_detail_ignore_confirm_action">Ignore</string>
@@ -472,7 +472,7 @@
     <string name="transaction_share_accounts">Account</string>
     <string name="transaction_share_count">Count</string>
     <string name="transaction_share_total">Total</string>
-    <string name="transaction_reclassify_sheet_title">Choose new category</string>
+    <string name="transaction_reclassify_sheet_title">What type is this transaction?</string>
     <string name="transaction_reclassify_sheet_save">Save</string>
     <string name="transaction_reclassify_current_badge">Current</string>
     <string name="transaction_reclassify_preview">From %1$s to %2$s</string>
@@ -630,7 +630,7 @@
     <string name="approved_installment_date">Last installment date</string>
     <string name="approved_nav_home">Home</string>
     <string name="approved_nav_transactions">Transactions</string>
-    <string name="approved_nav_review">Review</string>
+    <string name="approved_nav_review">Needs fixing</string>
     <string name="approved_nav_settings">Settings</string>
     <string name="approved_commitments">Commitments</string>
     <string name="approved_total_expenses">Total expenses</string>
@@ -691,9 +691,7 @@
     <string name="tour_period_title">Salary period</string>
     <string name="tour_period_body">Use the arrows to move between salary periods, and Customize to choose what Home shows.</string>
     <string name="tour_transactions_title">All transactions</string>
-    <string name="tour_transactions_body">Every transaction Masroof recorded from your bank messages, with search and filters.</string>
-    <string name="tour_review_title">Review and teaching</string>
-    <string name="tour_review_body">Messages Masroof did not understand wait here. Open one and choose “Teach Masroof this message”; once you approve the pattern, similar messages are understood automatically.</string>
+    <string name="tour_transactions_body">Every transaction Masroof recorded, searchable across all months. «Needs fixing» at the top holds messages Masroof did not understand.</string>
     <string name="tour_settings_title">Settings</string>
     <string name="tour_settings_body">Banks, cards and backup. You can replay this tour from About.</string>
     <string name="tour_next">Next</string>

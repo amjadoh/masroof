@@ -38,9 +38,16 @@ internal fun popHome(stack: HomeBackStack): HomeBackStack? =
 /** Home clears history and reopens a fresh dashboard; the current tab restarts fresh; another tab is pushed like any link. */
 internal fun switchHomeTab(stack: HomeBackStack, tab: HomeDestination): HomeBackStack = when {
     tab == HomeDestination.Dashboard -> HomeBackStack(listOf(HomeBackStackEntry(stack.nextId, tab)), stack.nextId + 1)
-    stack.top().destination == tab -> withVisit(stack.copy(entries = stack.entries.dropLast(1)), tab)
+    stack.top().destination.tab() == tab -> withVisit(stack.copy(entries = stack.entries.dropLast(1)), tab)
     else -> withVisit(stack, tab)
 }
+
+/** Review lives inside the Transactions tab, so both light up the same bottom item. */
+internal fun HomeDestination.tab(): HomeDestination = if (this == HomeDestination.Review) HomeDestination.AllTransactions else this
+
+/** Swaps the visible visit for [destination] (the segmented switch inside the Transactions tab), so Back does not bounce between its two halves. */
+internal fun replaceTopHome(stack: HomeBackStack, destination: HomeDestination): HomeBackStack =
+    if (stack.top().destination == destination) stack else withVisit(stack.copy(entries = stack.entries.dropLast(1)), destination)
 
 /** Saved state for every visit lives in one bundle with a size limit, so only the newest visits are kept behind the root. */
 internal const val MAX_HOME_VISITS = 30

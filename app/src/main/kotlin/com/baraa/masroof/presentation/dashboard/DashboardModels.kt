@@ -81,9 +81,20 @@ data class TransactionPreviewUi(
     val exchangeRateSource: ExchangeRateSource? = null,
 )
 
+/** What a one-touch type change replaced, so it can be put back. [token] changes with every change so the undo bar shows again. */
+data class ReclassifyUndo(val transactionId: String, val previousType: FinancialTransactionType, val newType: FinancialTransactionType, val token: Long)
+
 data class DashboardUiState(
     val transactionListQuery: TransactionListFilterState = TransactionListFilterState(),
     val transactionListProjection: TransactionListProjectionUi = TransactionListProjectionUi(),
+    /** True while the Transactions list searches every month, not just the open period. */
+    val transactionListAllMonths: Boolean = false,
+    /** Every month's rows (newest first), filled month by month after the user asks for all months. */
+    val searchPool: List<TransactionPreviewUi> = emptyList(),
+    val searchPoolLoading: Boolean = false,
+    val searchPoolMonths: Int = 0,
+    /** The last reclassify, kept so the screen can offer "undo" for a few seconds. */
+    val lastReclassify: ReclassifyUndo? = null,
     val loading: Boolean = true,
     val period: FinancialPeriod? = null,
     val periodLabel: String = "",

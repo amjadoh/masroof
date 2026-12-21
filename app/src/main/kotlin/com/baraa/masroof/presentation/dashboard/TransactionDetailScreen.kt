@@ -22,6 +22,9 @@ import com.baraa.masroof.presentation.common.MasroofText as Text
 import com.baraa.masroof.presentation.common.MasroofTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -66,6 +69,8 @@ fun TransactionDetailScreen(
     onIgnore: () -> Unit,
     onMarkAsCommitment: () -> Unit = {},
     ownedCards: List<OwnedCardUi> = emptyList(),
+    undo: ReclassifyUndo? = null,
+    onUndo: () -> Unit = {},
 ) {
     var showReclassifySheet by rememberSaveable { mutableStateOf(false) }
     var pendingType by rememberSaveable { mutableStateOf<String?>(null) }
@@ -437,10 +442,21 @@ fun TransactionDetailScreen(
             )
 
             if (reclassifySuccess) {
-                Text(
-                    stringResource(R.string.transaction_detail_reclassify_success),
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                // A change is never final in one tap: "undo" stays for a few seconds right under the result.
+                var undoShown by remember(undo?.token) { mutableStateOf(true) }
+                LaunchedEffect(undo?.token) { if (undo != null) { kotlinx.coroutines.delay(UNDO_VISIBLE_MILLIS); undoShown = false } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        stringResource(R.string.transaction_detail_reclassify_success),
+                        Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (undo != null && undo.transactionId == transaction.id && undoShown) {
+                        TextButton(onClick = onUndo, enabled = !actionInProgress, modifier = Modifier.testTag("transaction-undo")) {
+                            Text(stringResource(R.string.undo_action))
+                        }
+                    }
+                }
             }
             if (markCommitmentSuccess) {
                 Text(
@@ -483,6 +499,8 @@ fun TransactionDetailScreen(
         }
     }
 }
+
+internal const val UNDO_VISIBLE_MILLIS = 8_000L
 
 private val IGNORE_ERROR_REASONS = setOf(
     "delete_failed",

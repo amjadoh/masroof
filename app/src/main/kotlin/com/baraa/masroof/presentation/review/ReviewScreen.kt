@@ -59,6 +59,7 @@ import com.baraa.masroof.presentation.review.ReviewReasonLabels
 fun ReviewRoute(
     viewModel: ReviewViewModel,
     onBack: () -> Unit,
+    onShowAllTransactions: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     // Every Review visit shares this ViewModel, so each visit saves the message it shows (and whether it is teaching it)
@@ -129,6 +130,9 @@ fun ReviewRoute(
             onOpen = ::open,
             onDismissAllInformational = viewModel::dismissAllInformational,
             onListModeChange = viewModel::setListMode,
+            onShowAllTransactions = onShowAllTransactions,
+            onIgnoreOne = viewModel::ignoreFromList,
+            onUndoIgnore = viewModel::undoIgnoreFromList,
         )
     }
 }
@@ -142,13 +146,35 @@ internal fun ReviewListScreen(
     onOpen: (String) -> Unit,
     onDismissAllInformational: () -> Unit,
     onListModeChange: (ReviewListMode) -> Unit,
+    onShowAllTransactions: () -> Unit = {},
+    onIgnoreOne: (ReviewListItemUi) -> Unit = {},
+    onUndoIgnore: () -> Unit = {},
 ) {
+    val snackbarHost = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+    val undoMessage = stringResource(R.string.undo_ignored)
+    val undoLabel = stringResource(R.string.undo_action)
+    LaunchedEffect(state.undo?.token) {
+        if (state.undo == null) return@LaunchedEffect
+        val result = snackbarHost.showSnackbar(undoMessage, undoLabel, duration = androidx.compose.material3.SnackbarDuration.Long)
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoIgnore()
+    }
     MasroofSecondaryScaffold(
         title = stringResource(R.string.review_title),
         onBack = onBack,
         backContentDescription = stringResource(R.string.review_back),
     ) { contentModifier ->
-        Column(modifier = contentModifier.fillMaxSize()) {
+        androidx.compose.foundation.layout.Box(contentModifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            com.baraa.masroof.presentation.common.MasroofSegmentedSwitch(
+                listOf(
+                    com.baraa.masroof.presentation.common.MasroofSegment(stringResource(R.string.tx_segment_all)),
+                    com.baraa.masroof.presentation.common.MasroofSegment(stringResource(R.string.approved_nav_review),
+                        if (state.listMode == ReviewListMode.PENDING) state.items.size else 0),
+                ),
+                selectedIndex = 1,
+                onSelect = { if (it == 0) onShowAllTransactions() },
+                modifier = Modifier.padding(bottom = MasroofSpacing.sectionGap),
+            )
             androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -271,18 +297,21 @@ internal fun ReviewListScreen(
                         }
                     }
                     items(state.items, key = { it.id }) { item ->
-                        ReviewListCard(item = item, onClick = { onOpen(item.id) })
+                        ReviewListCard(item = item, onClick = { onOpen(item.id) },
+                            onIgnore = if (item.dismissibleAsNonFinancial && !item.ignored && !state.resolving) ({ onIgnoreOne(item) }) else null)
                     }
                     item { Spacer(Modifier.height(MasroofSpacing.screenVertical)) }
                 }
             }
             }
         }
+        androidx.compose.material3.SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 
 @Composable
-internal fun ReviewListCard(item: ReviewListItemUi, onClick: () -> Unit) {
+internal fun ReviewListCard(item: ReviewListItemUi, onClick: () -> Unit, onIgnore: (() -> Unit)? = null) {
     MasroofCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -300,6 +329,12 @@ internal fun ReviewListCard(item: ReviewListItemUi, onClick: () -> Unit) {
         Spacer(Modifier.height(MasroofSpacing.sectionGap))
         com.baraa.masroof.presentation.common.MasroofButton(onClick, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.reference_review_evidence))
+        }
+        // One touch, never final: the list shows "undo" right after.
+        onIgnore?.let { ignore ->
+            com.baraa.masroof.presentation.common.MasroofOutlinedButton(ignore, Modifier.fillMaxWidth().testTag("review-ignore-one-touch")) {
+                Text(stringResource(R.string.review_ignore_one_touch))
+            }
         }
     }
 }

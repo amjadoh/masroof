@@ -100,9 +100,49 @@ class DashboardViewModel(
         _uiState.update { it.copy(transactionListQuery = query).withTransactionListProjection() }
     }
 
+    private var searchPoolJob: Job? = null
+
+    /** Switches the Transactions list between the open period and every month; the months load one by one. */
+    fun setTransactionListAllMonths(allMonths: Boolean) {
+        if (_uiState.value.transactionListAllMonths == allMonths) return
+        _uiState.update { it.copy(transactionListAllMonths = allMonths).withTransactionListProjection() }
+        if (allMonths) loadSearchPool() else searchPoolJob?.cancel()
+    }
+
+    private fun loadSearchPool() {
+        searchPoolJob?.cancel()
+        searchPoolJob = viewModelScope.launch {
+            _uiState.update { it.copy(searchPoolLoading = true) }
+            val tag = languageTag
+            val formatter = dateFormatter
+            val seen = LinkedHashMap<String, TransactionPreviewUi>()
+            var period = dashboardPeriodWorkflow.currentPeriod()
+            var emptyMonths = 0
+            var months = 0
+            try {
+                while (months < SEARCH_MONTHS_LIMIT && emptyMonths < SEARCH_EMPTY_MONTHS_STOP) {
+                    val overview = overviewLoader.loadOverview(period)
+                    val previews = overview.transactions.map { tx -> toPreview(tx, overview.transactionFacts[tx.id], tag, formatter) }
+                    if (previews.isEmpty()) emptyMonths++ else emptyMonths = 0
+                    previews.forEach { seen.putIfAbsent(it.id, it) }
+                    months++
+                    val pool = seen.values.sortedByDescending { it.localDate }
+                    _uiState.update { it.copy(searchPool = pool, searchPoolMonths = months).withTransactionListProjection() }
+                    period = dashboardPeriodWorkflow.previous(period)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                appLogService?.failure(AppLogCategories.DASHBOARD, "Dashboard loadSearchPool", e)
+            } finally {
+                _uiState.update { it.copy(searchPoolLoading = false) }
+            }
+        }
+    }
+
     private fun DashboardUiState.withTransactionListProjection(): DashboardUiState = copy(
         transactionListProjection = TransactionListPresentationMapper.project(
-            allTransactions, transactionListQuery, CardOwnershipKey.ownedKeys(ownedCards),
+            if (transactionListAllMonths && searchPool.isNotEmpty()) searchPool else allTransactions, transactionListQuery, CardOwnershipKey.ownedKeys(ownedCards),
             ownedAccountContainerIds, transactionAccountInvolvement, workflow = transactionListWorkflow,
         ),
     )
@@ -123,6 +163,8 @@ class DashboardViewModel(
 
     companion object {
         const val RECENT_TRANSACTION_LIMIT: Int = 5
+        const val SEARCH_MONTHS_LIMIT: Int = 36
+        const val SEARCH_EMPTY_MONTHS_STOP: Int = 3
     }
 
     init {
@@ -208,6 +250,7 @@ class DashboardViewModel(
     }
 
     fun refresh() {
+        if (_uiState.value.transactionListAllMonths) loadSearchPool()
         syncSmsPermissionState()
         if (followCurrentPeriod) {
             val current = dashboardPeriodWorkflow.currentPeriod()
@@ -323,6 +366,9 @@ class DashboardViewModel(
 
     fun reclassifySelectedTransaction(newType: FinancialTransactionType) {
         val transactionId = _uiState.value.selectedTransactionId ?: return
+        val previousType = _uiState.value.let { state ->
+            (state.allTransactions + state.recentTransactions + state.searchPool).firstOrNull { it.id == transactionId }?.type
+        }
         launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard reclassifySelectedTransaction", onError = {
             _uiState.update { it.copy(reclassifying = false, reclassifyError = "update_failed") }
         }) {
@@ -335,6 +381,8 @@ class DashboardViewModel(
                             reclassifying = false,
                             reclassifySuccess = true,
                             reclassifyError = null,
+                            lastReclassify = previousType?.takeIf { old -> old != newType }
+                                ?.let { old -> ReclassifyUndo(transactionId, old, newType, System.nanoTime()) },
                         )
                     }
                 }
@@ -346,6 +394,24 @@ class DashboardViewModel(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    /** Puts the type back to what it was before the last one-touch change. The same reclassify path, so every rule applies again. */
+    fun undoLastReclassify() {
+        val undo = _uiState.value.lastReclassify ?: return
+        _uiState.update { it.copy(lastReclassify = null) }
+        launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard undoLastReclassify", onError = {
+            _uiState.update { it.copy(reclassifying = false, reclassifyError = "update_failed") }
+        }) {
+            _uiState.update { it.copy(reclassifying = true, reclassifySuccess = false, reclassifyError = null) }
+            when (val result = reclassificationService.reclassify(undo.transactionId, undo.previousType)) {
+                is ReclassificationResult.Success -> {
+                    refresh()
+                    _uiState.update { it.copy(reclassifying = false, reclassifyError = null) }
+                }
+                is ReclassificationResult.Rejected -> _uiState.update { it.copy(reclassifying = false, reclassifyError = result.reason) }
             }
         }
     }

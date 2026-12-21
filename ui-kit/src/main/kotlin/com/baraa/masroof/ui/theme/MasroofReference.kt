@@ -86,13 +86,13 @@ object MasroofReference {
     val selectedAmount = metricValue
     val chartLabel = TextStyle(fontFamily = MasroofFontFamily, fontSize = 11.sp,
         lineHeight = 17.6.sp, textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr)
-    val borderDark = Color(0xFF323232)
-    val navLight = Color(0xFFE6F3F1)
-    val navDark = Color(0xFF14312E)
-    val accountChartDark = Color(0xFFA8CEFF)
-    val accountChartLight = Color(0xFF1743A3)
-    val creditChartLight = Color(0xFF7C3AED)
-    val creditChartDark = Color(0xFFC4B5FD)
+    val borderDark = Color(0xFF4D4437)
+    val navLight = Color(0xFFD4EEE5)
+    val navDark = Color(0xFF17382F)
+    val accountChartDark = Color(0xFFA9C8FF)
+    val accountChartLight = Color(0xFF2447A8)
+    val creditChartLight = Color(0xFF6638C4)
+    val creditChartDark = Color(0xFFCDB8FF)
 
     @Composable
     fun chartColor(role: MasroofHeroRole): Color {

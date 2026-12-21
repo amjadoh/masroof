@@ -453,7 +453,7 @@
     <string name="transaction_list_clear_filters">مسح الفلاتر</string>
     <string name="transaction_detail_title">تفاصيل الحركة</string>
     <string name="transaction_detail_info_section">معلومات الحركة</string>
-    <string name="transaction_detail_type">التصنيف</string>
+    <string name="transaction_detail_type">نوع الحركة</string>
     <string name="transaction_detail_date">التاريخ</string>
     <string name="transaction_detail_direction">الاتجاه</string>
     <string name="transaction_detail_card">البطاقة</string>
@@ -467,9 +467,9 @@
     <string name="exchange_rate_source_market">سعر السوق (من الإنترنت)</string>
     <string name="transaction_detail_sms_section">نص الرسالة</string>
     <string name="transaction_detail_sms_index">رسالة %1$d من %2$d</string>
-<string name="transaction_detail_reclassify_success">تم تحديث التصنيف</string>
-    <string name="transaction_detail_reclassify_failed">تعذر تحديث التصنيف</string>
-    <string name="transaction_detail_edit_category">تعديل التصنيف</string>
+<string name="transaction_detail_reclassify_success">تم تغيير نوع الحركة</string>
+    <string name="transaction_detail_reclassify_failed">تعذر تغيير نوع الحركة</string>
+    <string name="transaction_detail_edit_category">غلط؟ غيّر نوع الحركة</string>
     <string name="transaction_detail_ignore_confirm_title">تجاهل الحركة؟</string>
     <string name="transaction_detail_ignore_confirm_body">سيتم حذف الحركة من الرئيسية ولن تُحسب ضمن إجمالياتك. يمكنك إعادة استيرادها لاحقاً بإعادة مسح الرسائل إذا لزم.</string>
     <string name="transaction_detail_ignore_confirm_action">تجاهل</string>
@@ -484,12 +484,12 @@
     <string name="transaction_share_accounts">الحساب</string>
     <string name="transaction_share_count">العدد</string>
     <string name="transaction_share_total">المجموع</string>
-    <string name="transaction_reclassify_sheet_title">اختر التصنيف الجديد</string>
+    <string name="transaction_reclassify_sheet_title">وش نوع هالحركة؟</string>
     <string name="transaction_reclassify_sheet_save">حفظ</string>
     <string name="transaction_reclassify_current_badge">الحالي</string>
     <string name="transaction_reclassify_preview">من %1$s إلى %2$s</string>
-    <string name="transaction_reclassify_confirm_title">تأكيد تغيير التصنيف</string>
-    <string name="transaction_reclassify_confirm_body">سيتم تغيير التصنيف من «%1$s» إلى «%2$s».</string>
+    <string name="transaction_reclassify_confirm_title">تأكيد تغيير نوع الحركة</string>
+    <string name="transaction_reclassify_confirm_body">سيتغيّر نوع الحركة من «%1$s» إلى «%2$s».</string>
     <string name="transaction_reclassify_confirm_action">تأكيد</string>
     <string name="review_reason_paired_transaction_not_supported">حركة مربوطة بحوالتين — لا يمكن إعادة تصنيفها حالياً</string>
     <string name="dashboard_empty_period">لا توجد حركات في هذه الفترة</string>
@@ -642,7 +642,7 @@
     <string name="approved_installment_date">تاريخ آخر قسط</string>
     <string name="approved_nav_home">الرئيسية</string>
     <string name="approved_nav_transactions">الحركات</string>
-    <string name="approved_nav_review">المراجعة</string>
+    <string name="approved_nav_review">تحتاج تصحيح</string>
     <string name="approved_nav_settings">الإعدادات</string>
     <string name="approved_commitments">الالتزامات</string>
     <string name="approved_total_expenses">إجمالي المصاريف</string>
@@ -703,9 +703,7 @@
     <string name="tour_period_title">فترة الراتب</string>
     <string name="tour_period_body">انتقل بين فترات الرواتب بالأسهم، وغيّر ما يظهر في الرئيسية من زر التخصيص.</string>
     <string name="tour_transactions_title">كل العمليات</string>
-    <string name="tour_transactions_body">كل عملية سجّلها مصروف من رسائل البنك، مع البحث والتصفية.</string>
-    <string name="tour_review_title">المراجعة والتعليم</string>
-    <string name="tour_review_body">الرسائل التي لم يفهمها مصروف تنتظرك هنا. افتح رسالة واختر «علّم مصروف هذه الرسالة»، وبعد اعتماد النمط يفهم الرسائل المشابهة وحده.</string>
+    <string name="tour_transactions_body">كل عملية سجّلها مصروف، مع بحث في كل الشهور. وفوق «تحتاج تصحيح» للرسائل التي لم يفهمها مصروف.</string>
     <string name="tour_settings_title">الإعدادات</string>
     <string name="tour_settings_body">البنوك والبطاقات والنسخ الاحتياطي. ويمكنك إعادة هذه الجولة من «حول».</string>
     <string name="tour_next">التالي</string>

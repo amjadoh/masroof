@@ -256,6 +256,42 @@ class ReviewViewModel(
         }
     }
 
+    /** One touch from the list: ignore a message that is not a financial one. The screen offers "undo" afterwards. */
+    fun ignoreFromList(item: ReviewListItemUi) {
+        val rawSmsId = item.rawSmsId ?: return
+        launchLogged(appLogService, AppLogCategories.REVIEW, "Review ignoreFromList", onError = {
+            _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED, actionErrorDetail = null) }
+        }) {
+            _uiState.update { it.copy(resolving = true, error = null, message = null, actionErrorDetail = null) }
+            when (reviewWorkflowService.resolveAsNonFinancial(item.id)) {
+                is ReviewWorkflowResult.Success -> {
+                    applySummaries(loadCurrentSummaries())
+                    _uiState.update { it.copy(resolving = false, undo = ReviewUndo(rawSmsId, System.nanoTime())) }
+                }
+                is ReviewWorkflowResult.Rejected ->
+                    _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED) }
+            }
+        }
+    }
+
+    fun undoIgnoreFromList() {
+        val undo = _uiState.value.undo ?: return
+        _uiState.update { it.copy(undo = null) }
+        launchLogged(appLogService, AppLogCategories.REVIEW, "Review undoIgnoreFromList", onError = {
+            _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED, actionErrorDetail = null) }
+        }) {
+            _uiState.update { it.copy(resolving = true, error = null, message = null, actionErrorDetail = null) }
+            when (val result = transactionRestoreService.restore(undo.rawSmsId, null)) {
+                is RestoreResult.Success, RestoreResult.AwaitingReview -> {
+                    applySummaries(loadCurrentSummaries())
+                    _uiState.update { it.copy(resolving = false, message = ReviewMessage.RESTORED) }
+                }
+                is RestoreResult.Rejected ->
+                    _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED, actionErrorDetail = result.reason) }
+            }
+        }
+    }
+
     fun restoreIgnoredMessage(newType: FinancialTransactionType? = null) {
         val rawSmsId = _uiState.value.selectedDetail?.rawSmsId ?: return
         launchLogged(appLogService, AppLogCategories.REVIEW, "Review restoreIgnoredMessage", onError = {
@@ -479,6 +515,7 @@ class ReviewViewModel(
             reasonLabel = if (coded != null) UnconfirmedOtpFinder.REASON else review.reasons.firstOrNull().orEmpty(),
             dismissibleAsNonFinancial = dismissible,
             ignored = isIgnoredReview(review),
+            rawSmsId = review.rawSmsId,
         )
     }
 
