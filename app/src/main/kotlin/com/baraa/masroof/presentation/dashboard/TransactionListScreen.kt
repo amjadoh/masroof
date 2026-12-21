@@ -275,7 +275,7 @@ private fun TransactionListHeader(
             onSelect = { if (it == 1) onOpenReview() },
         )
         com.baraa.masroof.presentation.common.MasroofFormField(searchQuery, onSearchQueryChange, Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.tx_search_all_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) }, singleLine = true)
+            placeholder = { Text(stringResource(R.string.tx_search_all_note), color = MaterialTheme.colorScheme.onSurfaceVariant) }, singleLine = true)
         com.baraa.masroof.presentation.common.MasroofChipRow {
             com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.tx_scope_all_months), allMonths, onToggleAllMonths)
             com.baraa.masroof.presentation.common.MasroofMenuChoice(

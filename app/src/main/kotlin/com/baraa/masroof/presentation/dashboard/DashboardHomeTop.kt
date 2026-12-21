@@ -33,9 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.BankCash
 import com.baraa.masroof.application.dashboard.CardGlance
@@ -85,7 +83,7 @@ internal fun PendingApprovalStrip(count: Int, onClick: () -> Unit, modifier: Mod
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.cardInnerGap)) {
             Icon(MasroofIcons.warning, null, Modifier.size(MasroofSpacing.largeGap))
             Text(pluralStringResource(R.plurals.home_needs_you, count, count), Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.bodyMedium, fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.bold)
         }
     }
 }
@@ -98,7 +96,7 @@ internal fun moneyAnnotated(text: String): AnnotatedString {
     if (suffix.isEmpty() || suffix.any { it.isDigit() }) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text.substring(0, cut))
-        withStyle(SpanStyle(fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Normal,
+        withStyle(SpanStyle(fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(suffix) }
     }
 }
@@ -285,7 +283,7 @@ private fun UpcomingRow(due: CommitmentDue) {
         horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         Box(Modifier.size(MasroofSpacing.sectionHeaderGap).background(tone, CircleShape))
         Column(Modifier.weight(1f)) {
-            Text(due.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(due.name, style = MaterialTheme.typography.bodyLarge, fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.medium)
             Text(listOfNotNull(due.dueDate?.let { formatLocalizedTransactionDate(it) }, whenText, state).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = tone)
             due.causedBy?.let { Text(stringResource(R.string.home_due_caused_by, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -310,10 +308,10 @@ internal fun HomeCardsStrip(cards: List<CreditCardDashboardRow>, glance: List<Ca
 private fun HomeCardTile(card: CreditCardDashboardRow, glance: CardGlance?, onClick: () -> Unit) {
     val colors = MasroofThemeExtras.extendedColors
     val snapshot = card.snapshot
-    Surface(onClick = onClick, modifier = Modifier.width(HOME_CARD_TILE_WIDTH), shape = MasroofShapes.large, color = colors.cardSurface,
+    Surface(onClick = onClick, modifier = Modifier.width(MasroofSpacing.cardTileWidth), shape = MasroofShapes.large, color = colors.cardSurface,
         border = BorderStroke(MasroofSpacing.borderWidth, colors.cardBorder)) {
         Column(Modifier.padding(MasroofSpacing.cardInnerPadding), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
-            Text(settingsBankLabel(card.bank) + " ••" + card.last4, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(settingsBankLabel(card.bank) + " ••" + card.last4, style = MaterialTheme.typography.titleSmall, fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.bold)
             Text(stringResource(R.string.home_card_spent_cycle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             MoneyText(card.statementSpendingNet, MaterialTheme.typography.titleMedium)
             snapshot?.availableBalance?.let {
@@ -337,4 +335,3 @@ private fun HomeCardTile(card: CreditCardDashboardRow, glance: CardGlance?, onCl
     }
 }
 
-private val HOME_CARD_TILE_WIDTH = 230.dp

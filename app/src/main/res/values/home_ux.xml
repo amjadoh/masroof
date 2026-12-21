@@ -32,11 +32,11 @@
     <string name="tx_filter_type">نوع الحركة</string>
     <string name="tx_filter_card">البطاقة</string>
     <string name="tx_filter_clear">مسح</string>
-    <string name="tx_search_all_hint">ابحث: تاجر، مبلغ، بطاقة</string>
+    <string name="tx_search_all_note">ابحث: تاجر، مبلغ، بطاقة</string>
     <string name="detail_type_title">نوع الحركة</string>
     <string name="detail_wrong_change_it">غلط؟ غيّره</string>
     <string name="settings_pending_title">تحتاج اعتماد</string>
-    <string name="settings_search_hint">ابحث عن أي إعداد</string>
+    <string name="settings_search_placeholder">ابحث عن أي إعداد</string>
     <string name="settings_quick_title">مفاتيح سريعة</string>
     <string name="settings_tile_lock">قفل بالبصمة</string>
     <string name="settings_tile_hide">إخفاء المبالغ</string>
@@ -53,7 +53,7 @@
     <string name="settings_group_data">البيانات</string>
     <string name="settings_no_results">ما لقيت إعداد بهالاسم</string>
     <string name="pending_list_title">تحتاج اعتماد</string>
-    <string name="pending_list_hint">اعتمد النمط مرة وحدة، وكل رسائله بعدها تنسجّل لوحدها.</string>
+    <string name="pending_list_note">اعتمد النمط مرة وحدة، وكل رسائله بعدها تنسجّل لوحدها.</string>
     <string name="pending_list_open">افتح واعتمد</string>
     <string name="pending_list_empty">ما فيه شي ينتظر اعتمادك</string>
     <string name="review_ignore_one_touch">ليست عملية مالية</string>

@@ -27,7 +27,7 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 internal fun PendingApprovalsScreen(items: List<PendingApprovalItem>, onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     MasroofSecondaryScaffold(stringResource(R.string.pending_list_title), onBack, stringResource(R.string.settings_back)) { modifier ->
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-            Text(stringResource(R.string.pending_list_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.pending_list_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (items.isEmpty()) Text(stringResource(R.string.pending_list_empty))
             items.forEach { item ->
                 MasroofCard(Modifier.testTag("pending-item")) {

@@ -29,11 +29,11 @@
     <string name="tx_filter_type">Type</string>
     <string name="tx_filter_card">Card</string>
     <string name="tx_filter_clear">Clear</string>
-    <string name="tx_search_all_hint">Search: merchant, amount, card</string>
+    <string name="tx_search_all_note">Search: merchant, amount, card</string>
     <string name="detail_type_title">Transaction type</string>
     <string name="detail_wrong_change_it">Wrong? Change it</string>
     <string name="settings_pending_title">Needs approval</string>
-    <string name="settings_search_hint">Search any setting</string>
+    <string name="settings_search_placeholder">Search any setting</string>
     <string name="settings_quick_title">Quick switches</string>
     <string name="settings_tile_lock">Fingerprint lock</string>
     <string name="settings_tile_hide">Hide amounts</string>
@@ -50,7 +50,7 @@
     <string name="settings_group_data">Data</string>
     <string name="settings_no_results">No setting with that name</string>
     <string name="pending_list_title">Needs approval</string>
-    <string name="pending_list_hint">Approve a pattern once and all its messages are recorded by themselves.</string>
+    <string name="pending_list_note">Approve a pattern once and all its messages are recorded by themselves.</string>
     <string name="pending_list_open">Open and approve</string>
     <string name="pending_list_empty">Nothing is waiting for your approval</string>
     <string name="review_ignore_one_touch">Not a financial message</string>

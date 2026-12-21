@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import com.baraa.masroof.BuildConfig
 import com.baraa.masroof.R
 import com.baraa.masroof.application.locale.AppLocale
@@ -136,7 +135,7 @@ internal fun SettingsHubScreen(
             verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap)) {
             if (pending > 0) PendingApprovalRow(pending, onOpenPendingApprovals)
             MasroofFormField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(stringResource(R.string.settings_search_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) })
+                placeholder = { Text(stringResource(R.string.settings_search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant) })
             if (needle.isEmpty()) {
                 MasroofChipRow {
                     listOf(R.string.settings_chip_lock, R.string.settings_chip_theme, R.string.settings_chip_backup,
@@ -175,7 +174,7 @@ private fun PendingApprovalRow(count: Int, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             Icon(MasroofIcons.warning, null, Modifier.size(MasroofReference.icon))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_pending_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_pending_title), style = MaterialTheme.typography.titleSmall, fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.bold)
                 Text(pluralStringResource(R.plurals.home_pending_patterns, count, count), style = MaterialTheme.typography.bodySmall)
             }
             Surface(shape = com.baraa.masroof.ui.theme.MasroofBadgeShape, color = colors.badge) {
@@ -226,7 +225,7 @@ private fun QuickTile(modifier: Modifier, icon: ImageVector, title: String, stat
                 Icon(icon, null, Modifier.size(MasroofReference.icon), tint = MaterialTheme.colorScheme.primary)
                 if (checked != null) Switch(checked = checked, onCheckedChange = null, enabled = enabled)
             }
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.bold)
             Text(stateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
