@@ -96,7 +96,9 @@ class ApprovedFidelityMatrixTest {
             assertTrue("Production page $page must render content", texts.size > 4)
             assertTrue("No Eastern digits on $page/$lang/$night", texts.none { Regex("[\u0660-\u0669\u06F0-\u06F9]").containsMatchIn(it) })
             if (page == "home") {
-                val cells = (0..3).map { compose.onNodeWithTag("dashboard-shortcut-$it").fetchSemanticsNode().boundsInRoot }
+                // The shortcuts sit below the fold now; unclipped bounds keep their real place in the page.
+                val cells = (0..3).map { compose.onNodeWithTag("dashboard-shortcut-$it").fetchSemanticsNode().let { node ->
+                    androidx.compose.ui.geometry.Rect(node.positionInRoot, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())) } }
                 fun sameRow(a: Int, b: Int) = kotlin.math.abs(cells[a].center.y - cells[b].center.y) < 1f
                 // Small phones wrap the strip into two rows of two; wider windows keep one row.
                 assertTrue("Shortcuts form one row or two rows of two",

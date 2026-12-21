@@ -27,7 +27,7 @@ object MasroofGlance {
     val vaultRippleStroke = 1.dp
     val vaultPadding = 22.dp
     val vaultNumber = TextStyle(fontFamily = MasroofFontFamily, fontSize = 44.sp, lineHeight = 54.sp,
-        letterSpacing = (-0.8).sp, fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val vaultUnit = TextStyle(fontFamily = MasroofFontFamily, fontSize = 15.sp, lineHeight = 22.sp,
         fontWeight = MasroofFontWeights.medium)
     val eyebrow = TextStyle(fontFamily = MasroofFontFamily, fontSize = 13.sp, lineHeight = 20.sp,
@@ -35,7 +35,7 @@ object MasroofGlance {
 
     // Shared numbers.
     val figureLarge = TextStyle(fontFamily = MasroofFontFamily, fontSize = 26.sp, lineHeight = 34.sp,
-        letterSpacing = (-0.3).sp, fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val figure = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 26.sp,
         fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val figureSmall = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 22.sp,
