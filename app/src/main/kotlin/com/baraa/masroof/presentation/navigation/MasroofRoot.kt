@@ -1,8 +1,6 @@
 package com.baraa.masroof.presentation.navigation
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.res.stringResource
@@ -14,6 +12,8 @@ import com.baraa.masroof.presentation.common.MasroofIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -341,7 +341,12 @@ private fun MasroofContent(
                 onRequestSmsPermission = onRequestPermissions,
                 onOpenAppSettings = onOpenAppSettings,
                 pendingApprovals = com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog) + reviewCount,
-                onOpenPendingApprovals = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.PendingApprovals)) },
+                onOpenPendingApprovals = {
+                    // The strip counts patterns and review items; open whichever one actually has something.
+                    if (com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog) > 0)
+                        openSettings(launch = SettingsLaunchRequest(SettingsDestination.PendingApprovals))
+                    else onStackChange(replaceTopHome(stack, HomeDestination.Review))
+                },
             )
                 if (labOverlayDetail) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {
                     BackHandler(onBack = closeTransactionDetail)

@@ -2,8 +2,6 @@ package com.baraa.masroof.presentation.dashboard
 
 import com.baraa.masroof.presentation.navigation.AnalyticsNavigation
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +17,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofText as Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,6 +74,9 @@ fun DashboardRoute(
         viewModel.refresh()
     }
     val state by viewModel.uiState.collectAsState()
+    LaunchedEffect(state.period, state.loading) {
+        if (!state.loading && state.summary != null) viewModel.loadPreviousTotals()
+    }
     DashboardScreen(
         state = state,
         onPrevious = viewModel::goToPreviousPeriod,
@@ -340,6 +343,7 @@ private fun DashboardCustomizableSections(
                     Spacer(Modifier.height(MasroofSpacing.sectionGap))
                     HomeCardsStrip(
                         cards = state.followedCreditFacilities()?.facilities.orEmpty().flatMap { it.allCards },
+                        glance = state.glance?.cards.orEmpty(),
                         onOpenCard = onOpenCardDetail,
                         onOpenAll = onOpenCardsSummary,
                     )

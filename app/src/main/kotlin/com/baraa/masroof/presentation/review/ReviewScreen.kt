@@ -1,9 +1,6 @@
 
 package com.baraa.masroof.presentation.review
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +20,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofText as Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import com.baraa.masroof.application.review.ExternalTransferDirection
 import com.baraa.masroof.R
 import com.baraa.masroof.presentation.common.toUiLabelRes
@@ -133,6 +131,7 @@ fun ReviewRoute(
             onShowAllTransactions = onShowAllTransactions,
             onIgnoreOne = viewModel::ignoreFromList,
             onUndoIgnore = viewModel::undoIgnoreFromList,
+            onClearUndo = viewModel::clearUndo,
         )
     }
 }
@@ -149,6 +148,7 @@ internal fun ReviewListScreen(
     onShowAllTransactions: () -> Unit = {},
     onIgnoreOne: (ReviewListItemUi) -> Unit = {},
     onUndoIgnore: () -> Unit = {},
+    onClearUndo: () -> Unit = {},
 ) {
     val snackbarHost = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
     val undoMessage = stringResource(R.string.undo_ignored)
@@ -156,7 +156,7 @@ internal fun ReviewListScreen(
     LaunchedEffect(state.undo?.token) {
         if (state.undo == null) return@LaunchedEffect
         val result = snackbarHost.showSnackbar(undoMessage, undoLabel, duration = androidx.compose.material3.SnackbarDuration.Long)
-        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoIgnore()
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoIgnore() else onClearUndo()
     }
     MasroofSecondaryScaffold(
         title = stringResource(R.string.review_title),
@@ -298,7 +298,8 @@ internal fun ReviewListScreen(
                     }
                     items(state.items, key = { it.id }) { item ->
                         ReviewListCard(item = item, onClick = { onOpen(item.id) },
-                            onIgnore = if (item.dismissibleAsNonFinancial && !item.ignored && !state.resolving) ({ onIgnoreOne(item) }) else null)
+                            // The one-touch "not financial" button waits for a real reopen in the review workflow (see handoff).
+                            onIgnore = null)
                     }
                     item { Spacer(Modifier.height(MasroofSpacing.screenVertical)) }
                 }

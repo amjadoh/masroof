@@ -170,7 +170,7 @@ class ReviewViewModel(
 
     fun closeDetail() {
         requestedDetailId = null
-        _uiState.update { it.copy(selectedDetail = null, message = null, error = null, actionErrorDetail = null) }
+        _uiState.update { it.copy(undo = null, selectedDetail = null, message = null, error = null, actionErrorDetail = null) }
     }
 
     /** Reload saved facts after teaching; returning never triggers financial reconciliation. */
@@ -272,6 +272,10 @@ class ReviewViewModel(
                     _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED) }
             }
         }
+    }
+
+    fun clearUndo() {
+        _uiState.update { it.copy(undo = null) }
     }
 
     fun undoIgnoreFromList() {

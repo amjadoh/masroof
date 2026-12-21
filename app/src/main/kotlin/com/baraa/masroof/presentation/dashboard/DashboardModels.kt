@@ -220,6 +220,7 @@ object ExchangeRateSourcePresentation {
 }
 
 data class PeriodTotals(
+    val forPeriod: com.baraa.masroof.domain.period.FinancialPeriod,
     val inflow: com.baraa.masroof.core.money.Money?,
     val outflow: com.baraa.masroof.core.money.Money?,
 )

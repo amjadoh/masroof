@@ -106,7 +106,12 @@ class DashboardViewModel(
     fun setTransactionListAllMonths(allMonths: Boolean) {
         if (_uiState.value.transactionListAllMonths == allMonths) return
         _uiState.update { it.copy(transactionListAllMonths = allMonths).withTransactionListProjection() }
-        if (allMonths) loadSearchPool() else searchPoolJob?.cancel()
+        if (allMonths) {
+            loadSearchPool()
+        } else {
+            searchPoolJob?.cancel()
+            _uiState.update { it.copy(searchPool = emptyList(), searchPoolMonths = 0, searchPoolLoading = false).withTransactionListProjection() }
+        }
     }
 
     private fun loadSearchPool() {
@@ -127,7 +132,10 @@ class DashboardViewModel(
                     previews.forEach { seen.putIfAbsent(it.id, it) }
                     months++
                     val pool = seen.values.sortedByDescending { it.localDate }
-                    _uiState.update { it.copy(searchPool = pool, searchPoolMonths = months).withTransactionListProjection() }
+                    // A refresh restarts from the newest month; keep the longer list on screen until it has caught up.
+                    if (months >= _uiState.value.searchPoolMonths || pool.size >= _uiState.value.searchPool.size) {
+                        _uiState.update { it.copy(searchPool = pool, searchPoolMonths = months).withTransactionListProjection() }
+                    }
                     period = dashboardPeriodWorkflow.previous(period)
                 }
             } catch (ce: CancellationException) {
@@ -367,7 +375,7 @@ class DashboardViewModel(
     fun reclassifySelectedTransaction(newType: FinancialTransactionType) {
         val transactionId = _uiState.value.selectedTransactionId ?: return
         val previousType = _uiState.value.let { state ->
-            (state.allTransactions + state.recentTransactions + state.searchPool).firstOrNull { it.id == transactionId }?.type
+            (state.allTransactions + state.recentTransactions + state.searchPool + listOfNotNull(state.labSelectedTransaction)).firstOrNull { it.id == transactionId }?.type
         }
         launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard reclassifySelectedTransaction", onError = {
             _uiState.update { it.copy(reclassifying = false, reclassifyError = "update_failed") }
@@ -588,7 +596,6 @@ class DashboardViewModel(
                         bankHierarchy = overview.bankHierarchy,
                         accountsFleet = overview.accountsFleet,
                         glance = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(overview, java.time.LocalDate.now(zoneId)),
-                        previousTotals = null,
                         recentTransactions = previews.take(RECENT_TRANSACTION_LIMIT),
                         allTransactions = previews,
                         flowDetailGrouping = overview.flowDetailGrouping,
@@ -606,7 +613,6 @@ class DashboardViewModel(
                     ).withTransactionListProjection()
                 }
                 _uiState.value.selectedTransactionId?.let(::loadSelectedTransactionSms)
-                loadPreviousTotals(overview.period)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -627,12 +633,23 @@ class DashboardViewModel(
         }
     }
 
-    /** Last month's in and out, for the comparison line on Home. A failure only hides that line. */
-    private fun loadPreviousTotals(period: DashboardSalaryPeriod) {
-        viewModelScope.launch {
+    private var previousTotalsJob: Job? = null
+
+    /**
+     * Last month's in and out, for the comparison line on Home. Asked for by the Home screen once a period has loaded, so it never
+     * delays or doubles the main load. A stale answer (the user moved on) is dropped; a failure only hides that line.
+     */
+    fun loadPreviousTotals() {
+        val period = _uiState.value.period ?: return
+        if (_uiState.value.previousTotals?.forPeriod == period) return
+        previousTotalsJob?.cancel()
+        previousTotalsJob = viewModelScope.launch {
             try {
-                val fleet = overviewLoader.loadOverview(dashboardPeriodWorkflow.previous(period)).accountsFleet
-                _uiState.update { it.copy(previousTotals = PeriodTotals(fleet?.totalInflow, fleet?.totalOutflow)) }
+                val previous = overviewLoader.loadOverview(dashboardPeriodWorkflow.previous(period))
+                val month = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(previous, java.time.LocalDate.now(zoneId)).month
+                if (_uiState.value.period == period) {
+                    _uiState.update { it.copy(previousTotals = month?.let { m -> PeriodTotals(period, m.inflow, m.outflow) }) }
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {

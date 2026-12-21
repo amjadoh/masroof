@@ -85,4 +85,8 @@
     <string name="settings_chip_backup">نسخ احتياطي</string>
     <string name="settings_chip_limit">حد الشراء</string>
     <string name="settings_chip_theme">ثيم</string>
+    <string name="home_due_late">متأخر</string>
+    <string name="home_due_caused_by">بعد قسط %1$s</string>
+    <string name="home_card_amount_due">المستحق</string>
+    <string name="home_card_estimate">تقديري</string>
 </resources>

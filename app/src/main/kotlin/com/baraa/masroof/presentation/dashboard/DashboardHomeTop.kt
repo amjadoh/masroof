@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,12 +38,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.BankCash
-import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
+import com.baraa.masroof.application.dashboard.CardGlance
+import com.baraa.masroof.application.dashboard.DueCertainty
+import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
 import com.baraa.masroof.application.dashboard.SignedMoneyAmount
-import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.common.MasroofIcons
@@ -109,34 +111,18 @@ internal fun MoneyText(money: Money, style: TextStyle, modifier: Modifier = Modi
 internal fun MoneyText(money: SignedMoneyAmount, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) =
     Text(moneyAnnotated(formatLocalizedMoney(money)), modifier, color = color, style = style.copy(fontFeatureSettings = "tnum"))
 
-private fun CommitmentDue.isExpected() = source == CommitmentDashboardSource.CREDIT_CARD || dueDate == null
-
-/** Cash is only what is there: the sum of positive SAR balances. A negative balance is never subtracted from it (decision 2026-12-21). */
-internal fun positiveCash(glance: MoneyAtAGlance): SignedMoneyAmount? {
-    val positives = glance.banks.flatMap { it.accounts }.map { it.balance }
-        .filter { it.currency == Currency.SAR && it.amount.signum() > 0 }
-    if (positives.isEmpty()) return glance.cashTotal?.let { SignedMoneyAmount(BigDecimal.ZERO.setScale(Money.SCALE), Currency.SAR) }
-    return SignedMoneyAmount(positives.fold(BigDecimal.ZERO.setScale(Money.SCALE)) { total, next -> total + next.amount }, Currency.SAR)
-}
-
-/** What is owed in the next 30 days, shown on its own line under the cash, never subtracted from it. */
-internal fun owedThisMonth(glance: MoneyAtAGlance): Money? {
-    val due = glance.upcoming.filter { (it.daysUntil ?: Long.MAX_VALUE) in 0..UPCOMING_DAYS && it.amount.currency == Currency.SAR }
-    if (due.isEmpty()) return null
-    return Money(due.fold(BigDecimal.ZERO) { total, next -> total + next.amount.amount }.setScale(Money.SCALE), Currency.SAR)
-}
-
 /** The one sentence at the top: what the week asks of you, or that nothing is close. */
 @Composable
 internal fun HomeSentence(glance: MoneyAtAGlance?, modifier: Modifier = Modifier) {
-    val week = glance?.upcoming.orEmpty().filter { (it.daysUntil ?: Long.MAX_VALUE) in 0..WEEK_DAYS }
+    if (glance == null) return
+    val week = glance.dueWithin(WEEK_DAYS).filter { it.state == DueState.UPCOMING }
     val next = week.firstOrNull()
     val text = if (next == null) {
         stringResource(R.string.home_sentence_calm)
     } else {
-        val total = week.fold(BigDecimal.ZERO) { sum, due -> sum + due.amount.amount }
+        val total = week.filter { it.amount.currency == next.amount.currency }.fold(Money.zero(next.amount.currency)) { sum, due -> sum + due.amount }
         val day = next.dueDate?.let { formatLocalizedTransactionDate(it, "EEEE") }.orEmpty()
-        stringResource(R.string.home_sentence_week, formatLocalizedMoney(Money(total.setScale(Money.SCALE), next.amount.currency)), next.name, day)
+        stringResource(R.string.home_sentence_week, formatLocalizedMoney(total), next.name, day)
     }
     Text(text, modifier.fillMaxWidth().testTag("home-sentence"), style = MaterialTheme.typography.titleMedium)
 }
@@ -148,13 +134,13 @@ internal fun HomeCashCard(glance: MoneyAtAGlance?, onOpenAccounts: () -> Unit, o
     MasroofCard(modifier.testTag("home-cash-card")) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onOpenAccounts), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
             Text(stringResource(R.string.home_cash_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val total = glance?.let(::positiveCash)
+            val total = glance?.cashTotal
             if (total == null) {
                 Text(stringResource(R.string.home_cash_unset), style = MaterialTheme.typography.bodyMedium)
                 return@Column
             }
             MoneyText(total, MasroofReference.metricValue)
-            owedThisMonth(glance)?.let { owed ->
+            glance.owedThisMonth.takeIf { it.amount.signum() > 0 }?.let { owed ->
                 Row(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.home_owed_this_month), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MoneyText(owed, MaterialTheme.typography.titleSmall)
@@ -189,7 +175,7 @@ private fun BankChip(bank: BankCash, onOpenDoubtful: () -> Unit) {
         Column(Modifier.padding(horizontal = MasroofSpacing.navCardHorizontalPadding, vertical = MasroofSpacing.rowVerticalPadding)) {
             Text(settingsBankLabel(bank.bank), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap), verticalAlignment = Alignment.CenterVertically) {
-                bank.total?.let { MoneyText(it, MaterialTheme.typography.titleSmall, color = if (it.amount.signum() < 0) colors.outflow else Color.Unspecified) }
+                bank.total?.let { MoneyText(it, MaterialTheme.typography.titleSmall) }
                     ?: Text(stringResource(R.string.home_balance_unknown), style = MaterialTheme.typography.bodySmall)
                 // A small mark on a number that is not certain; one tap opens only the doubtful items.
                 if (bank.accountsWithoutBalance.isNotEmpty()) {
@@ -199,7 +185,7 @@ private fun BankChip(bank: BankCash, onOpenDoubtful: () -> Unit) {
                         style = MaterialTheme.typography.titleSmall, color = colors.highlightText)
                 }
             }
-            val age = bank.accounts.maxOfOrNull { it.asOf }?.let { java.time.temporal.ChronoUnit.DAYS.between(it, LocalDate.now()).toInt() }
+            val age = bank.oldestBalanceAsOf?.let { java.time.temporal.ChronoUnit.DAYS.between(it, LocalDate.now()).toInt() }
             if (age != null) Text(
                 if (age <= 0) stringResource(R.string.home_balance_age_today) else stringResource(R.string.home_balance_age_days, age),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -210,37 +196,33 @@ private fun BankChip(bank: BankCash, onOpenDoubtful: () -> Unit) {
 /** In | out this month, the net, and how it compares with last month. Plain spending is in text colour; red is for danger only. */
 @Composable
 internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier) {
-    val glance = state.glance
-    val inflow = glance?.inflow
-    val outflow = glance?.outflow
+    val month = state.glance?.month
     MasroofCard(modifier.testTag("home-inout-card")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             Column(Modifier.weight(1f).clickable(onClick = onOpenIncome)) {
                 Text(stringResource(R.string.home_income_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                inflow?.let { MoneyText(it, MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
+                month?.let { MoneyText(it.inflow, MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
                     ?: Text(stringResource(R.string.dashboard_value_unavailable), style = MaterialTheme.typography.bodyMedium)
             }
             Column(Modifier.weight(1f).clickable(onClick = onOpenExpense)) {
                 Text(stringResource(R.string.home_outflow_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                outflow?.let { MoneyText(it, MaterialTheme.typography.titleLarge) }
+                month?.let { MoneyText(it.outflow, MaterialTheme.typography.titleLarge) }
                     ?: Text(stringResource(R.string.dashboard_value_unavailable), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        if (inflow != null && outflow != null && inflow.currency == outflow.currency) {
+        if (month != null) {
             HorizontalDivider(Modifier.padding(vertical = MasroofSpacing.cardInnerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
-            val net = SignedMoneyAmount(inflow.amount - outflow.amount, inflow.currency)
             Row(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.home_net_label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MoneyText(net, MaterialTheme.typography.titleSmall)
+                MoneyText(month.net, MaterialTheme.typography.titleSmall)
             }
-            state.previousTotals?.outflow?.takeIf { it.currency == outflow.currency }?.let { before ->
-                val diff = outflow.amount - before.amount
-                val same = diff.signum() == 0
+            state.previousTotals?.takeIf { it.forPeriod == state.period }?.outflow?.takeIf { it.currency == month.outflow.currency }?.let { before ->
+                val diff = month.outflow.amount - before.amount
                 Text(
                     when {
-                        same -> stringResource(R.string.home_vs_last_same)
-                        diff.signum() < 0 -> stringResource(R.string.home_vs_last_less, formatLocalizedMoney(Money(diff.negate(), outflow.currency)))
-                        else -> stringResource(R.string.home_vs_last_more, formatLocalizedMoney(Money(diff, outflow.currency)))
+                        diff.signum() == 0 -> stringResource(R.string.home_vs_last_same)
+                        diff.signum() < 0 -> stringResource(R.string.home_vs_last_less, formatLocalizedMoney(Money(diff.negate(), month.outflow.currency)))
+                        else -> stringResource(R.string.home_vs_last_more, formatLocalizedMoney(Money(diff, month.outflow.currency)))
                     },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -251,9 +233,8 @@ internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, o
 /** What is due in the next 30 days: the nearest three, the week and month totals, and a confirmed/expected mark on each. */
 @Composable
 internal fun HomeUpcoming(glance: MoneyAtAGlance?, onOpenAll: () -> Unit, modifier: Modifier = Modifier) {
-    val coming = glance?.upcoming.orEmpty().filter { (it.daysUntil ?: Long.MAX_VALUE) in 0..UPCOMING_DAYS }
-    val late = glance?.upcoming.orEmpty().filter { (it.daysUntil ?: 0L) < 0 }
-    val shown = (late + coming).take(UPCOMING_SHOWN)
+    val coming = glance?.dueWithin(UPCOMING_DAYS).orEmpty()
+    val shown = coming.take(UPCOMING_SHOWN)
     if (shown.isEmpty()) return
     MasroofSectionHeader(title = stringResource(R.string.home_upcoming_title), icon = MasroofIcons.calendar,
         onViewAll = onOpenAll, viewAllLabel = stringResource(R.string.dashboard_view_all))
@@ -263,8 +244,8 @@ internal fun HomeUpcoming(glance: MoneyAtAGlance?, onOpenAll: () -> Unit, modifi
             UpcomingRow(due)
         }
         val currency = shown.first().amount.currency
-        fun total(days: Long) = Money(coming.filter { (it.daysUntil ?: 0) <= days && it.amount.currency == currency }
-            .fold(BigDecimal.ZERO) { sum, due -> sum + due.amount.amount }.setScale(Money.SCALE), currency)
+        fun total(days: Long) = coming.filter { it.amount.currency == currency && (it.state == DueState.OVERDUE || (it.daysUntil ?: 0) <= days) }
+            .fold(Money.zero(currency)) { sum, due -> sum + due.amount }
         HorizontalDivider(Modifier.padding(vertical = MasroofSpacing.cardInnerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             Column(Modifier.weight(1f)) {
@@ -283,25 +264,31 @@ internal fun HomeUpcoming(glance: MoneyAtAGlance?, onOpenAll: () -> Unit, modifi
 private fun UpcomingRow(due: CommitmentDue) {
     val colors = MasroofThemeExtras.extendedColors
     val days = due.daysUntil
-    val late = days != null && days < 0
-    val soon = days != null && days in 0..3
+    val late = due.state == DueState.OVERDUE
+    val soon = !late && days != null && days in 0..3
     val whenText = when {
+        late && days != null -> stringResource(R.string.home_due_late_days, (-days).toInt())
+        late -> stringResource(R.string.home_due_late)
         days == null -> stringResource(R.string.home_due_no_date)
-        late -> stringResource(R.string.home_due_late_days, (-days).toInt())
         days == 0L -> stringResource(R.string.home_due_today)
         days == 1L -> stringResource(R.string.home_due_tomorrow)
         else -> stringResource(R.string.home_due_in_days, days.toInt())
     }
     // Amber means "due soon", coral means late; everything farther away stays quiet.
     val tone = when { late -> colors.outflow; soon -> colors.highlightText; else -> MaterialTheme.colorScheme.onSurfaceVariant }
-    val state = stringResource(if (due.isExpected()) R.string.data_state_expected else R.string.data_state_confirmed)
+    val state = stringResource(when (due.certainty) {
+        DueCertainty.CONFIRMED -> R.string.data_state_confirmed
+        DueCertainty.EXPECTED -> R.string.data_state_expected
+        DueCertainty.DOUBTFUL -> R.string.data_state_doubtful
+    })
     Row(Modifier.fillMaxWidth().padding(vertical = MasroofSpacing.smallGap), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        Box(Modifier.size(MasroofSpacing.sectionHeaderGap).background(tone, RoundedCornerShape(MasroofSpacing.hairlineGap * 50)))
+        Box(Modifier.size(MasroofSpacing.sectionHeaderGap).background(tone, CircleShape))
         Column(Modifier.weight(1f)) {
             Text(due.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(listOfNotNull(due.dueDate?.let { formatLocalizedTransactionDate(it) }, whenText, state).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = tone)
+            due.causedBy?.let { Text(stringResource(R.string.home_due_caused_by, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         MoneyText(due.amount, MaterialTheme.typography.titleSmall)
     }
@@ -309,18 +296,18 @@ private fun UpcomingRow(due: CommitmentDue) {
 
 /** Credit cards side by side, in the spirit of the SAB Visa app: spent this cycle, what is left, the amount due (estimated until the statement). */
 @Composable
-internal fun HomeCardsStrip(cards: List<CreditCardDashboardRow>, onOpenCard: (CreditCardDashboardRow) -> Unit, onOpenAll: () -> Unit) {
+internal fun HomeCardsStrip(cards: List<CreditCardDashboardRow>, glance: List<CardGlance>, onOpenCard: (CreditCardDashboardRow) -> Unit, onOpenAll: () -> Unit) {
     if (cards.isEmpty()) return
     MasroofSectionHeader(title = stringResource(R.string.home_cards_title), icon = MasroofIcons.cardPayment,
         onViewAll = onOpenAll, viewAllLabel = stringResource(R.string.dashboard_view_all))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("home-cards-strip"),
         horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.carouselGap)) {
-        cards.forEach { card -> HomeCardTile(card) { onOpenCard(card) } }
+        cards.forEach { card -> HomeCardTile(card, glance.firstOrNull { it.bank == card.bank && it.last4 == card.last4 }) { onOpenCard(card) } }
     }
 }
 
 @Composable
-private fun HomeCardTile(card: CreditCardDashboardRow, onClick: () -> Unit) {
+private fun HomeCardTile(card: CreditCardDashboardRow, glance: CardGlance?, onClick: () -> Unit) {
     val colors = MasroofThemeExtras.extendedColors
     val snapshot = card.snapshot
     Surface(onClick = onClick, modifier = Modifier.width(HOME_CARD_TILE_WIDTH), shape = MasroofShapes.large, color = colors.cardSurface,
@@ -333,9 +320,16 @@ private fun HomeCardTile(card: CreditCardDashboardRow, onClick: () -> Unit) {
                 Text(stringResource(R.string.home_card_available), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 MoneyText(it, MaterialTheme.typography.titleSmall)
             }
-            snapshot?.dueDate?.let { due ->
-                Text(stringResource(R.string.home_card_due) + ": " + formatLocalizedTransactionDate(due) + " · " + stringResource(R.string.data_state_expected),
+            val dueDate = glance?.dueDate ?: snapshot?.dueDate
+            if (dueDate != null) {
+                Text(stringResource(R.string.home_card_due) + ": " + formatLocalizedTransactionDate(dueDate),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            glance?.dueAmount?.let { due ->
+                // Before the statement is out the amount is only the app's own count.
+                Text(stringResource(R.string.home_card_amount_due) + if (glance.dueConfirmed) "" else " (" + stringResource(R.string.home_card_estimate) + ")",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(due, MaterialTheme.typography.titleSmall)
             }
             if (snapshot == null) Text(stringResource(R.string.home_card_no_data), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
