@@ -128,7 +128,7 @@ class FiveBankSmsTest {
             val outAt = Instant.parse("2026-09-15T09:30:00Z")
             val inAt = Instant.parse("2026-09-15T09:33:00Z")
             val out = configuredAdapter("BANK_SNB").parse(SmsParseInput("host-out-$sent", "SNB-AlAhli",
-                "حوالة صادرة محلية\nمن:1234*\nإلى:TEST W. AND\nعبر:البنك العربي الوطني\nآيبان:*5678\nمبلغ:$sent SAR\nفي:15/09/26 12:30", outAt))
+                "حوالة صادرة محلية\nمن:1234*\nإلى:TEST W. AND\nعبر:البنك العربي الوطني\nآيبان:*1234\nمبلغ:$sent SAR\nفي:15/09/26 12:30", outAt))
             val incoming = configuredAdapter("BANK_BARQ").parse(SmsParseInput("host-in-$sent", "barq app",
                 "حوالة واردة محلية\n$received SAR\nمن:**1234\nبنك:NCBKSARI\n2026-09-15 12:33", inAt))
             assertTrue(out.toString(), out is ParseResult.Success)
