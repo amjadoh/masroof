@@ -367,13 +367,14 @@ class TransactionAssemblerTest {
         val snb = Bank("BANK_SNB")
         val out = transferCandidate(
             event(MessageFamily.TRANSFER_OUT, money("100.00"), source = AccountReference(Bank.BANK_ALJAZIRA, "3001"),
-                destination = AccountReference(snb, "4001"), bankNetworkType = BankNetworkType.INTER_BANK).copy(occurredAt = null),
+                destination = AccountReference(snb, "4001"), bankNetworkType = BankNetworkType.INTER_BANK)
+                .copy(occurredAt = null, counterparty = "FIRST PERS**"),
             OwnershipStatus.OWNED, OwnershipStatus.OWNED,
         ).copy(occurredAtLocal = local.plusMinutes(5))
         val incoming = transferCandidate(
             event(MessageFamily.TRANSFER_IN, money("100.00"), source = AccountReference(Bank.BANK_ALJAZIRA, "3001"),
                 destination = AccountReference(snb, "4001"), id = "pe-2", rawSmsId = "sms-2",
-                bankNetworkType = BankNetworkType.INTER_BANK).copy(occurredAt = null, bank = snb),
+                bankNetworkType = BankNetworkType.INTER_BANK).copy(occurredAt = null, bank = snb, counterparty = "FIRST PERSON"),
             OwnershipStatus.OWNED, OwnershipStatus.OWNED,
         ).copy(occurredAtLocal = local)
 
@@ -384,6 +385,7 @@ class TransactionAssemblerTest {
 
         assertEquals(riyadh.id, tx.occurredAtZone)
         assertEquals(local.atZone(riyadh).toInstant(), tx.occurredAt)
+        assertEquals("FIRST PERS**", tx.counterparty)
     }
 
     /** OUT has only a wall clock, IN only a receipt instant: the pair keeps the earlier leg, not the later receipt. */

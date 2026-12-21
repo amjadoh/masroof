@@ -530,7 +530,9 @@ class PatternProcessingMilestoneTest {
             val rows = Json.parseToJsonElement(java.io.File("src/test/resources/testdata/patterns/stc-seed-v1.json").readText())
                 .jsonObject.getValue("rows").let { it as kotlinx.serialization.json.JsonArray }.map { it.jsonObject }
                 .filter { it.getValue("teach").jsonPrimitive.content == "true" }
-            assertEquals(11, rows.size)
+                // A card purchase is approved with a card, not this account (manualStcCardLearnsAPurchasePatternWithAMaskedCardNumber).
+                .filter { it.getValue("operation").jsonPrimitive.content != "PURCHASE" }
+            assertEquals(14, rows.size)
             for (row in rows) {
                 val id = row.getValue("id").jsonPrimitive.content
                 val body = row.getValue("body").jsonPrimitive.content
