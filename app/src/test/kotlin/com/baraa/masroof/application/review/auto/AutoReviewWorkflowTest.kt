@@ -59,9 +59,11 @@ class AutoReviewWorkflowTest {
             val small = log.single { it.quietReason == QuietReason.SMALL_UNREADABLE }
             assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(small.id))
             assertEquals(AutoUndoResult.ALREADY_UNDONE, c.autoReviewWorkflow.undo(small.id))
-            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
+            // The large movement has the same structure, so the undo brings it back as well.
+            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(0, c.autoReviewWorkflow.needsYou().doubtful)
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
-            assertEquals(1, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(2, c.autoReviewWorkflow.needsYou().total)
             // A sibling with the same structure also keeps asking after that undo.
             c.processRawSmsUseCase.ingest(sms("small-2", SNB, smallMove.replace("120", "95")))
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
