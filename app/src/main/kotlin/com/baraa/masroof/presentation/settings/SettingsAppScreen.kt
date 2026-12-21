@@ -36,7 +36,6 @@ fun SettingsAppScreen(languageTag: String, themeMode: ThemeMode, onBack: () -> U
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             com.baraa.masroof.presentation.security.AppLockSettingsCard()
-            SettingsFinanceSyncCard()
             MasroofCard {
                 MasroofText(stringResource(R.string.settings_theme_title), style = MaterialTheme.typography.titleMedium)
                 androidx.compose.foundation.layout.FlowRow(Modifier.padding(vertical = MasroofSpacing.sectionGap), horizontalArrangement = Arrangement.spacedBy(MasroofReference.shortcutGap), verticalArrangement = Arrangement.spacedBy(MasroofReference.shortcutGap)) {

@@ -540,6 +540,7 @@ internal fun SettingsHubScreen(
                 com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_commitments_section),
                     stringResource(R.string.settings_commitments_hub_subtitle, state.activeCommitments.size, state.disabledCommitments.size), MasroofIcons.calendar, onOpenCommitments, divider = false)
             }
+            SettingsFinanceSyncCard()
             com.baraa.masroof.presentation.common.MasroofCard {
                 Text(stringResource(R.string.settings_app_section), style = MaterialTheme.typography.titleMedium)
                 com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.reference_preferences_title),
