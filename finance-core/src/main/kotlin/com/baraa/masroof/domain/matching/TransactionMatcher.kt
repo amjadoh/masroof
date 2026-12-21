@@ -250,9 +250,9 @@ object TransactionMatcher {
         if (incoming.bankNetworkType == BankNetworkType.INTRA_BANK) return false
         if (outgoing.bank == Bank.UNKNOWN || incoming.bank == Bank.UNKNOWN || outgoing.bank == incoming.bank) return false
         val outDestinationBank = outgoing.destinationAccountRef?.bank
-        if (outDestinationBank != null && outDestinationBank != Bank.UNKNOWN && outDestinationBank != incoming.bank) return false
+        if (outDestinationBank != null && outDestinationBank != Bank.UNKNOWN && !namesBank(outDestinationBank, incoming.bank)) return false
         val inSourceBank = incoming.sourceAccountRef?.bank
-        if (inSourceBank != null && inSourceBank != Bank.UNKNOWN && inSourceBank != outgoing.bank) return false
+        if (inSourceBank != null && inSourceBank != Bank.UNKNOWN && !namesBank(inSourceBank, outgoing.bank)) return false
         val beneficiary = HolderName.of(outgoing.counterparty) ?: return false
         val sender = HolderName.of(incoming.counterparty) ?: return false
         return when {
@@ -264,6 +264,16 @@ object TransactionMatcher {
     }
 
     private val HOLDER_CLOCK_SKEW: Duration = Duration.ofMinutes(1)
+
+    /**
+     * A bank whose accounts sit on another bank's IBANs. A sending bank names the IBAN's bank, so SNB writes
+     * «عبر:ARAB NATIONAL BANK» for a transfer to the user's Barq wallet, and SNB's incoming message names ANB for
+     * money sent from it. Only the bank name is relaxed: the account suffix, amount, window and ownership still decide.
+     */
+    private val IBAN_HOST: Map<Bank, Bank> = mapOf(Bank("BANK_BARQ") to Bank("BANK_ANB"))
+
+    /** True when a leg that names [stated] as the other side's bank describes [actual] (the same bank or its IBAN host). */
+    fun namesBank(stated: Bank, actual: Bank): Boolean = stated == actual || IBAN_HOST[actual] == stated
 
     /**
      * A counterparty name as the holder bridge compares it: upper case, single spaces, trailing `*` mask removed.
@@ -361,9 +371,9 @@ object TransactionMatcher {
         val sourceSuffix = outSource.maskedNumber?.trim().orEmpty()
         if (sourceSuffix.isEmpty()) return false
         val inDest = incoming.event.destinationAccountRef ?: return false
-        if (incoming.event.bank != outDest.bank || inDest.bank != outDest.bank) return false
+        if (!namesBank(outDest.bank, incoming.event.bank) || !namesBank(outDest.bank, inDest.bank)) return false
         val inSource = incoming.event.sourceAccountRef ?: return true
-        if (inSource.bank != Bank.UNKNOWN && inSource.bank != outSource.bank) return false
+        if (inSource.bank != Bank.UNKNOWN && !namesBank(inSource.bank, outSource.bank)) return false
         return inSource.maskedNumber?.trim().orEmpty() == sourceSuffix
     }
 
@@ -376,7 +386,7 @@ object TransactionMatcher {
         val inDest = incoming.event.destinationAccountRef ?: return false
         if (inDest.bank == Bank.UNKNOWN) return false
         if (outDest.bank != Bank.UNKNOWN) {
-            if (outDest.bank != inDest.bank) return false
+            if (!namesBank(outDest.bank, inDest.bank)) return false
             val sourceBank = outgoing.event.sourceAccountRef?.bank ?: return false
             if (sourceBank == Bank.UNKNOWN || sourceBank == outDest.bank) return false
         }
