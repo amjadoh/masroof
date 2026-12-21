@@ -49,10 +49,10 @@ class FinanceExportTest {
         assertTrue(Regex("[0-9a-f]{32}").matches(t["uid"]!!.jsonPrimitive.content))
         assertEquals("null", t["category"].toString())       // opaque internal ids never leave
         val transfer = FinanceExport.transaction(tx("t2", "EXTERNAL_TRANSFER_OUT", "-1500", "TRF SA0380000000608010167519",
-            source = "account:SNB:0100123456789", counterparty = "Ahmed 0551234567"))!!
+            source = "account:SNB:1111123456789", counterparty = "Ahmed 0551234567"))!!
         assertEquals(150000L, transfer["amount"]!!.jsonPrimitive.long)
         assertEquals("SNB ••6789", transfer["account"]!!.jsonPrimitive.content)
-        assertFalse(transfer.toString().contains("0100123456789"))
+        assertFalse(transfer.toString().contains("1111123456789"))
         assertFalse(transfer.toString().contains("Ahmed"))
         assertFalse(Regex("\\d{7}").containsMatchIn(transfer["merchant"]!!.jsonPrimitive.content))
         assertNull(FinanceExport.transaction(tx("t3", amount = "abc")))
@@ -63,13 +63,13 @@ class FinanceExportTest {
         val b = FinanceExport.balances(listOf(
             fact("1", "2026-12-01T10:00:00Z", "100.00", card = "4321"),
             fact("2", "2026-12-05T10:00:00Z", "80.25", card = "4321"),
-            fact("3", "2026-12-04T10:00:00Z", "5000", account = "****0100"),
-            fact("4", "2026-12-06T10:00:00Z", "99", account = "****0100", currency = "USD"),
+            fact("3", "2026-12-04T10:00:00Z", "5000", account = "****1111"),
+            fact("4", "2026-12-06T10:00:00Z", "99", account = "****1111", currency = "USD"),
             fact("5", "2026-12-06T10:00:00Z", null, card = "9999")))
-        assertEquals(listOf("card:SAB:4321", "account:SNB:0100"), b.map { it["key"]!!.jsonPrimitive.content })
+        assertEquals(listOf("card:SAB:4321", "account:SNB:1111"), b.map { it["key"]!!.jsonPrimitive.content })
         assertEquals(8025L, b[0]["available"]!!.jsonPrimitive.long)
         assertEquals(500000L, b[1]["available"]!!.jsonPrimitive.long)     // the newer USD one is not a SAR balance
-        assertEquals("0100", b[1]["last4"]!!.jsonPrimitive.content)
+        assertEquals("1111", b[1]["last4"]!!.jsonPrimitive.content)
     }
 
     @Test fun batchesAreSmallAndTheFirstCarriesTheCompleteLists() {

@@ -72,7 +72,7 @@ class UnconfirmedOtpFinderTest {
     private fun transferCode(id: String, at: Instant) =
         UnconfirmedOtpFinder.OtpMessage(id, snb, "لا تشارك رمز التفعيل 1111\nتحويل لبنك محلي\nمبلغ SAR 84", at)
 
-    private fun posted(amount: Money, at: Instant, source: String = "account:BANK_SNB:0100") = FinancialTransaction(
+    private fun posted(amount: Money, at: Instant, source: String = "account:BANK_SNB:1111") = FinancialTransaction(
         "tx-$at", FinancialTransactionType.EXTERNAL_TRANSFER_OUT, amount, at, source, null, null, null, null, emptyList(),
     )
 
