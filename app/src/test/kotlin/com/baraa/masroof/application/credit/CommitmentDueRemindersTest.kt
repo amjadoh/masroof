@@ -6,6 +6,7 @@ import com.baraa.masroof.application.dashboard.CommitmentPaymentStatus
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -14,29 +15,35 @@ class CommitmentDueRemindersTest {
     private val today = LocalDate.parse("2026-11-10")
     private fun row(key: String, date: LocalDate?, source: CommitmentDashboardSource = CommitmentDashboardSource.USER,
         status: CommitmentPaymentStatus = CommitmentPaymentStatus.UNPAID, amount: String = "250") =
-        CommitmentDashboardRow(key, source, "name-$key", Money.of(amount, Currency.SAR), date, status)
+        CommitmentDashboardRow(key, source, "name-$key", Money.of(amount, Currency.SAR), date, status,
+            loanKey = if (source == CommitmentDashboardSource.LOAN) "BANK_A:PERSONAL" else null)
 
-    @Test fun remindsTheDayBeforeAndOnTheDayForEveryKindWithADate() {
+    @Test fun remindsInTheThreeDaysBeforeAndOnTheDay() {
         val reminders = CommitmentDueReminders.due(listOf(
-            row("sub", today.plusDays(1)),
-            row("card", today, CommitmentDashboardSource.CREDIT_CARD),
-            row("loan", today.plusDays(1), CommitmentDashboardSource.LOAN),
-            row("far", today.plusDays(3)),
+            row("in-three", today.plusDays(3)),
+            row("loan", today, CommitmentDashboardSource.LOAN, amount = "1291"),
+            row("tomorrow", today.plusDays(1)),
+            row("far", today.plusDays(4)),
             row("late", today.minusDays(1)),
             row("paid", today, status = CommitmentPaymentStatus.PAID),
-            row("undated", null, CommitmentDashboardSource.ACCOUNT_OVERDRAFT),
+            row("undated", null),
             row("zero", today, amount = "0"),
+            // Card statements have their own reminder.
+            row("card", today.plusDays(1), CommitmentDashboardSource.CREDIT_CARD),
         ), today)
-        assertEquals(listOf("sub", "card", "loan"), reminders.map { it.key.substringBefore(':') })
-        assertEquals(listOf(false, true, false), reminders.map { it.today })
-        // The eve and the day are two different reminders for the same commitment.
-        val eve = CommitmentDueReminders.due(listOf(row("sub", today.plusDays(1))), today).single().key
-        val day = CommitmentDueReminders.due(listOf(row("sub", today.plusDays(1))), today.plusDays(1)).single().key
-        org.junit.Assert.assertTrue(eve != day)
+        assertEquals(listOf("loan", "tomorrow", "in-three"), reminders.map { it.key.substringBefore(':') })
+        assertEquals(listOf(0L, 1L, 3L), reminders.map { it.daysLeft })
+        // "Soon" and "on the day" are two reminders for the same commitment; "soon" is one key for all three days.
+        val early = CommitmentDueReminders.due(listOf(row("sub", today.plusDays(3))), today).single().key
+        val later = CommitmentDueReminders.due(listOf(row("sub", today.plusDays(3))), today.plusDays(2)).single().key
+        val day = CommitmentDueReminders.due(listOf(row("sub", today.plusDays(3))), today.plusDays(3)).single().key
+        assertEquals(early, later)
+        assertTrue(early != day)
     }
 
-    @Test fun duplicateRowsFromTwoPeriodsRemindOnce() {
-        val rows = listOf(row("sub", today.plusDays(1)), row("sub", today.plusDays(1)))
-        assertEquals(1, CommitmentDueReminders.due(rows, today).size)
+    @Test fun theSameDebtFromTwoSourcesOrTwoPeriodsIsRemindedOnce() {
+        val loan = row("loan", today.plusDays(1), CommitmentDashboardSource.LOAN, amount = "1291")
+        val bill = row("bill", today.plusDays(2), amount = "1291")
+        assertEquals(1, CommitmentDueReminders.due(listOf(loan, bill, loan), today).size)
     }
 }

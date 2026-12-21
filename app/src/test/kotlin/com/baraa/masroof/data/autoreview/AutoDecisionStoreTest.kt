@@ -25,8 +25,13 @@ class AutoDecisionStoreTest {
         file.writeText("{not json")
         val store = AutoDecisionStore(file)
         assertTrue(store.load().records.isEmpty())
-        store.update { log -> log.copy(records = (1..AutoDecisionStore.MAX_RECORDS + 5).map { record("r$it", "review:$it") }) }
-        assertEquals(AutoDecisionStore.MAX_RECORDS, AutoDecisionStore(file).load().records.size)
-        assertEquals("r6", AutoDecisionStore(file).load().records.first().id)
+        // History beyond the limit is trimmed oldest first, but a set-aside that still hides a message never is.
+        val settled = (1..AutoDecisionStore.MAX_RECORDS).map { record("s$it", "review:s$it", undone = 9L) }
+        store.update { log -> log.copy(records = listOf(record("active", "review:a")) + settled + record("new", "review:n", undone = 9L)) }
+        val kept = AutoDecisionStore(file).load().records
+        assertEquals(AutoDecisionStore.MAX_RECORDS, kept.size)
+        assertEquals("active", kept.first().id)
+        assertEquals("s3", kept[1].id)
+        assertEquals(setOf("review:a"), AutoDecisionStore(file).quietReviewIds())
     }
 }

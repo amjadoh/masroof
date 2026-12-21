@@ -58,14 +58,21 @@ class AutoPatternApproval(
                 .groupBy { it.matches.single().patternId }.filterKeys { it in candidates }
             for ((patternId, rows) in waiting) {
                 val pattern = candidates.getValue(patternId)
+                val reviewIds = rows.mapTo(hashSetOf()) { it.reviewId }
                 if ("${bank.bankId}|$patternId" in decisions.load().blockedPatterns) {
-                    stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, PatternStillAsksReason.BLOCKED_BY_YOU, rows.mapTo(hashSetOf()) { it.reviewId })
+                    stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, PatternStillAsksReason.BLOCKED_BY_YOU, reviewIds)
+                    continue
+                }
+                // Every waiting message, not only the approval examples, must name a card the user owns.
+                val owned = approval.cards(bank.bankId).mapTo(hashSetOf()) { it.last4 }
+                if (rows.any { row -> row.matches.single().fields["card"]?.let { cardSuffix(it.text) !in owned } == true }) {
+                    stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, PatternStillAsksReason.CARD_NOT_OWNED, reviewIds)
                     continue
                 }
                 when (val outcome = try { approve(bank.bankId, pattern) } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING) }) {
                     is Outcome.Approved -> approved += outcome.record
-                    is Outcome.Asks -> stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, outcome.reason, rows.mapTo(hashSetOf()) { it.reviewId })
+                    is Outcome.Asks -> stillAsks += PatternStillAsks(bank.bankId, patternId, pattern.label, outcome.reason, reviewIds)
                 }
             }
         }
@@ -101,6 +108,10 @@ class AutoPatternApproval(
         val cardOnly = operation in setOf(PatternOperation.PURCHASE, PatternOperation.REFUND)
         val readsCard = pattern.parts.any { it is com.baraa.masroof.engine.bank.patterns.FieldSlot && it.field == "card" && !it.ignored }
         if (cardOnly && !readsCard) return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
+        // Cash taken or a wallet filled from a card may be a credit card; the account guess would shrink cash wrongly.
+        if (readsCard && operation in setOf(PatternOperation.WITHDRAWAL, PatternOperation.CARD_TOP_UP)) {
+            return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
+        }
         val account = if (cardOnly) null
             else approval.accounts(bankId).singleOrNull() ?: return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
         val cards = approval.cards(bankId)
@@ -108,10 +119,8 @@ class AutoPatternApproval(
         val examples = pending.approvalExamples(bankId, generation, pattern.id)
         if (examples.isEmpty()) return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
         val previews = examples.map { example ->
-            val cardText = example.fields["card"]?.text
-            val cardId = cardText?.let { text ->
-                val suffix = unmaskedReference(MessageNormalizer().normalize(text).comparisonBody)
-                cards.singleOrNull { it.last4 == suffix }?.id ?: return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
+            val cardId = example.fields["card"]?.text?.let { text ->
+                cards.singleOrNull { it.last4 == cardSuffix(text) }?.id ?: return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
             }
             val preview = try {
                 approval.preview(generation, bankId, pattern.id, operation, account?.id, example.body, null, emptySet(), null, cardId)
@@ -119,20 +128,28 @@ class AutoPatternApproval(
                 return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
             }
             if (preview.amount.amount.signum() <= 0) return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
+            // A message that names its own account must name the one being linked; never post into a guessed account.
+            if (account != null && preview.accountLast4 != null && preview.accountLast4 != account.last4) {
+                return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
+            }
             preview
         }
         val saved = approval.save(previews.first())
         val revision = saved.banks.single { it.bankId == bankId }.currentPatterns.single { it.id == pattern.id }.revision
-        val applied = pending.apply(bankId, saved.generation, patternId = pattern.id)
+        // Logged right after saving, before posting: an approval is always visible and undoable even if posting stops.
         val record = AutoDecisionRecord(
             id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_PATTERN_APPROVED,
             atEpochMillis = now().toEpochMilli(), bankId = bankId, reason = AutoDecisionRecord.REASON_KNOWN_FORMAT,
             patternId = pattern.id, patternLabel = pattern.label, patternRevision = revision, accountLast4 = account?.last4,
-            messageCount = applied.processed, postedCount = applied.posted,
         )
         decisions.update { it.copy(records = it.records + record) }
-        return Outcome.Approved(record)
+        val applied = pending.apply(bankId, saved.generation, patternId = pattern.id)
+        val done = record.copy(messageCount = applied.processed, postedCount = applied.posted)
+        decisions.update { log -> log.copy(records = log.records.map { if (it.id == record.id) done else it }) }
+        return Outcome.Approved(done)
     }
+
+    private fun cardSuffix(text: String): String = unmaskedReference(MessageNormalizer().normalize(text).comparisonBody)
 
     companion object {
         /** A taught or bundled format with no approval yet. Built-in role rules always carry their own contract. */

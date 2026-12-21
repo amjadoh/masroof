@@ -1106,9 +1106,12 @@ class AppContainer(
 
     private val autoReviewStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** Instrumented journeys that seed their own review queue turn the background pass off before startup. */
+    @Volatile var autoReviewEnabled: Boolean = true
+
     /** One pass now, then one after each batch of processing or maintenance that changed stored data. */
     private fun startAutoReview() {
-        if (!autoReviewStarted.compareAndSet(false, true)) return
+        if (!autoReviewEnabled || !autoReviewStarted.compareAndSet(false, true)) return
         applicationScope.launch {
             runAutoReviewBestEffort()
             maintenanceCompletionSignal.completions.conflate().collect {

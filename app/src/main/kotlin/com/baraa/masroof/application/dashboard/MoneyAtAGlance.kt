@@ -7,74 +7,235 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-/** Cash in one owned account, known only when the user set its opening balance. */
-data class AccountCash(val maskedNumber: String, val balance: SignedMoneyAmount, val asOf: LocalDate)
-
-/** One bank: the sum of its accounts with a known balance, and the accounts whose balance is still unknown. */
-data class BankCash(val bank: Bank, val total: SignedMoneyAmount?, val accounts: List<AccountCash>,
-    val accountsWithoutBalance: List<String>)
-
-/** One commitment still to pay, with its next date (null when the app has none) and amount. */
-data class CommitmentDue(val key: String, val name: String, val source: CommitmentDashboardSource, val amount: Money,
-    val dueDate: LocalDate?, val daysUntil: Long?)
+/** Cash in one owned account, known only when the user set its opening balance. A negative balance is never cash. */
+data class AccountCash(val maskedNumber: String, val balance: SignedMoneyAmount, val asOf: LocalDate) {
+    /** True when the account is below zero: shown under commitments as money owed, never subtracted from cash. */
+    val overdrawn: Boolean get() = balance.amount.signum() < 0
+}
 
 /**
- * The four answers of the main screen, computed once from a loaded [DashboardOverview]:
- * what came in, what went out, how much cash there is (all banks and each bank), and what is due next.
- * Display values only; nothing here reads storage or writes.
+ * One bank. [total] adds only accounts above zero, so it is never negative; an overdrawn account stays listed in
+ * [accounts] (marked [AccountCash.overdrawn]) and its shortfall appears once in the commitments.
+ * [oldestBalanceAsOf] is the oldest opening-balance date behind the figure.
+ */
+data class BankCash(val bank: Bank, val total: Money?, val accounts: List<AccountCash>,
+    val accountsWithoutBalance: List<String>, val oldestBalanceAsOf: LocalDate?)
+
+/**
+ * One month's money in and out by the owner's definition: out = purchases (debit and credit card), bills, transfers
+ * to others, installments, fees and cash withdrawn, less refunds; in = salary, other income and transfers from others.
+ * Moves between own accounts, credit card repayments and prepaid wallet top-ups count on neither side.
+ */
+data class MonthFlow(val inflow: Money, val outflow: Money) {
+    /** In minus out; negative when the month spent more than came in. */
+    val net: SignedMoneyAmount get() = SignedMoneyAmount.difference(inflow, outflow)
+}
+
+/** A credit card as the card app shows it. [dueConfirmed] is false while the amount is an estimate before the statement. */
+data class CardGlance(
+    val bank: Bank,
+    val last4: String,
+    val cycleSpending: SignedMoneyAmount,
+    val owedNow: SignedMoneyAmount?,
+    val dueAmount: Money?,
+    val dueDate: LocalDate?,
+    val dueConfirmed: Boolean,
+)
+
+/**
+ * The main screen's answers, computed once from a loaded [DashboardOverview]: what came in, what went out, how much
+ * cash there is (all banks and each bank, never negative), what is owed this month, and what is due in the next
+ * 30 days, each commitment once. Display values only; nothing here reads storage or writes.
  */
 data class MoneyAtAGlance(
-    val inflow: Money?,
-    val outflow: Money?,
-    /** Sum of every SAR account with a known balance; null when no balance is known yet. */
-    val cashTotal: SignedMoneyAmount?,
+    val month: MonthFlow?,
+    /** Sum of every SAR account above zero; null when no balance is known yet. Never negative. */
+    val cashTotal: Money?,
     val banks: List<BankCash>,
-    /** Unpaid commitments, nearest date first, undated last. */
+    /** Each commitment once (see [CommitmentDues.unique]): overdue first, then nearest date, undated last. */
     val upcoming: List<CommitmentDue>,
+    /** "عليك هالشهر": every unpaid commitment due by the end of the month, overdue ones included. Never subtracted from cash. */
+    val owedThisMonth: Money,
+    val cards: List<CardGlance> = emptyList(),
 ) {
-    val nextDue: CommitmentDue? get() = upcoming.firstOrNull { it.dueDate != null }
+    val nextDue: CommitmentDue? get() = upcoming.firstOrNull { it.dueDate != null && it.state == DueState.UPCOMING }
+
+    /** Commitments due from today through [days] days ahead, overdue ones included. */
+    fun dueWithin(days: Long = 30): List<CommitmentDue> =
+        upcoming.filter { it.state == DueState.OVERDUE || it.daysUntil != null && it.daysUntil in 0..days }
 
     companion object {
         fun from(overview: DashboardOverview, today: LocalDate): MoneyAtAGlance = from(
             balances = overview.accountBalances,
             owned = overview.ownedAccountPeriodSummaries.map { it.bank to it.maskedNumber },
-            inflow = overview.accountsFleet?.totalInflow,
-            outflow = overview.accountsFleet?.totalOutflow,
+            month = monthFlow(overview.currentAccount.accountFlow(), overview.creditFacilities),
             commitments = overview.commitmentsOverview.rows,
             today = today,
+            monthEnd = overview.period.endDateExclusive.minusDays(1),
+            cards = cards(overview.creditFacilities),
         )
 
-        fun from(balances: List<AccountBalance>, owned: List<Pair<Bank, String>>, inflow: Money?, outflow: Money?,
-            commitments: List<CommitmentDashboardRow>, today: LocalDate): MoneyAtAGlance {
+        fun from(balances: List<AccountBalance>, owned: List<Pair<Bank, String>>, month: MonthFlow?,
+            commitments: List<CommitmentDashboardRow>, today: LocalDate, monthEnd: LocalDate,
+            cards: List<CardGlance> = emptyList()): MoneyAtAGlance {
             val known = balances.map { it.bank.id to it.maskedNumber }.toSet()
             val bankIds = (balances.map { it.bank } + owned.map { it.first }).distinctBy { it.id }
             val banks = bankIds.map { bank ->
-                val accounts = balances.filter { it.bank.id == bank.id }
-                    .map { AccountCash(it.maskedNumber, it.balance, it.asOfDate) }.sortedBy { it.maskedNumber }
-                BankCash(bank, sum(accounts.map { it.balance }), accounts,
-                    owned.filter { it.first.id == bank.id && (bank.id to it.second) !in known }.map { it.second }.distinct().sorted())
+                val mine = balances.filter { it.bank.id == bank.id }
+                val accounts = mine.map { AccountCash(it.maskedNumber, it.balance, it.asOfDate) }.sortedBy { it.maskedNumber }
+                BankCash(bank, positiveSar(mine), accounts,
+                    owned.filter { it.first.id == bank.id && (bank.id to it.second) !in known }.map { it.second }.distinct().sorted(),
+                    mine.minOfOrNull { it.asOfDate })
             }.sortedByDescending { it.total?.amount ?: BigDecimal.ZERO }
-            val upcoming = commitments
-                .filter { it.status == CommitmentPaymentStatus.UNPAID }
-                .sortedWith(compareBy<CommitmentDashboardRow> { it.expectedDate == null }.thenBy { it.expectedDate }.thenBy { it.displayName })
-                .map { row ->
-                    CommitmentDue(row.key, row.displayName, row.source, row.amount, row.expectedDate,
-                        row.expectedDate?.let { ChronoUnit.DAYS.between(today, it) })
-                }
-            return MoneyAtAGlance(
-                inflow = inflow,
-                outflow = outflow,
-                cashTotal = sum(balances.map { it.balance }),
-                banks = banks,
-                upcoming = upcoming,
+            val upcoming = CommitmentDues.unique(commitments, today)
+            val owed = upcoming.filter { it.state == DueState.OVERDUE || it.dueDate != null && !it.dueDate.isAfter(monthEnd) }
+                .filter { it.amount.currency == Currency.SAR }
+                .fold(Money.zero(Currency.SAR)) { total, due -> total + due.amount }
+            return MoneyAtAGlance(month, positiveSar(balances), banks, upcoming, owed, cards)
+        }
+
+        /** The owner's in/out definition applied to one period's account flow plus credit card spending. */
+        fun monthFlow(flow: AccountFlow, credit: CreditFacilitiesOverview): MonthFlow? {
+            if (flow.currency != Currency.SAR) return null
+            val inflow = flow.salary + flow.otherIncome + flow.externalTransfersIn
+            val cardSpending = credit.aggregateCreditSalaryPeriodSpending()
+                .takeIf { it.currency == Currency.SAR && it.amount.signum() > 0 }
+                ?.let { Money.of(it.amount, Currency.SAR) } ?: Money.zero(Currency.SAR)
+            val gross = flow.externalTransfersOut + flow.billPayments + flow.posPurchases + flow.fees + flow.loan +
+                flow.cashWithdrawals + cardSpending
+            val outflow = if (gross.amount >= flow.accountRefunds.amount) gross - flow.accountRefunds else Money.zero(Currency.SAR)
+            return MonthFlow(inflow, outflow)
+        }
+
+        fun cards(credit: CreditFacilitiesOverview): List<CardGlance> = credit.facilities.map { facility ->
+            val due = facility.facilityDue
+            CardGlance(
+                bank = facility.bank,
+                last4 = facility.primaryLast4,
+                cycleSpending = facility.facilityStatementSpending,
+                owedNow = facility.currentOwed,
+                dueAmount = due?.amount
+                    ?: facility.currentOwed?.takeIf { it.amount.signum() > 0 }?.let { Money.of(it.amount, it.currency) },
+                dueDate = due?.dueDate,
+                dueConfirmed = due != null,
             )
         }
 
-        /** SAR only: a foreign-currency account is listed with its bank but never added to the riyal total. */
-        private fun sum(values: List<SignedMoneyAmount>): SignedMoneyAmount? {
-            val sar = values.filter { it.currency == Currency.SAR }
+        /** SAR accounts above zero only: cash is what the owner would find on opening each bank, never a net figure. */
+        private fun positiveSar(balances: List<AccountBalance>): Money? {
+            val sar = balances.filter { it.balance.currency == Currency.SAR }
             if (sar.isEmpty()) return null
-            return SignedMoneyAmount(sar.fold(BigDecimal.ZERO.setScale(Money.SCALE)) { total, it -> total + it.amount }, Currency.SAR)
+            return sar.filter { it.balance.amount.signum() > 0 }
+                .fold(Money.zero(Currency.SAR)) { total, it -> total + Money.of(it.balance.amount, Currency.SAR) }
         }
     }
+}
+
+/** Whether a due is still ahead or already late. */
+enum class DueState { UPCOMING, OVERDUE }
+
+/** How sure the date and amount are: a bank statement or balance says so, the app worked it out, or something conflicts. */
+enum class DueCertainty { CONFIRMED, EXPECTED, DOUBTFUL }
+
+/** One commitment still to pay. [mergedKeys] are other rows that were the same debt and are not counted again. */
+data class CommitmentDue(
+    val key: String,
+    val name: String,
+    val source: CommitmentDashboardSource,
+    val amount: Money,
+    val dueDate: LocalDate?,
+    val daysUntil: Long?,
+    val state: DueState = DueState.UPCOMING,
+    val certainty: DueCertainty = DueCertainty.EXPECTED,
+    /** For an overdrawn account: the installment whose payment took it below zero, when the app can tell. */
+    val causedBy: String? = null,
+    val mergedKeys: List<String> = emptyList(),
+)
+
+/**
+ * Turns commitment rows into what is owed, counting each debt once even when it shows up from two sources:
+ * - paid rows never count (an installment or pay-later charge already taken from an account or a card is done; the
+ *   card's own statement carries it from then on);
+ * - an overdrawn account is an overdue commitment for its shortfall; when an installment of the same bank is due or
+ *   was just paid and covers the shortfall, the shortfall is that installment's, so the unpaid row is not counted again;
+ * - two unpaid rows from different sources with the same amount (within 1%) and dates within 5 days are one debt
+ *   (a loan message and a bank bill for the same installment); the bank-backed row is kept;
+ * - the same row from two periods counts once.
+ */
+object CommitmentDues {
+    private val SAME_AMOUNT_SHARE = BigDecimal("0.01")
+    private const val SAME_DATE_DAYS = 5L
+
+    fun unique(rows: List<CommitmentDashboardRow>, today: LocalDate): List<CommitmentDue> {
+        val distinct = rows.distinctBy { it.key }
+        val unpaid = distinct.filter { it.status == CommitmentPaymentStatus.UNPAID && it.amount.amount.signum() > 0 }
+        val merged = hashMapOf<String, MutableList<String>>()
+        val causedBy = hashMapOf<String, String>()
+        val dropped = hashSetOf<String>()
+
+        for (overdraft in unpaid.filter { it.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT }) {
+            val bankId = overdraft.accountKey?.substringBefore(':') ?: continue
+            val loans = distinct.filter { it.source == CommitmentDashboardSource.LOAN && it.loanKey?.substringBefore(':') == bankId }
+            val dueLoan = loans.firstOrNull { loan ->
+                loan.status == CommitmentPaymentStatus.UNPAID && loan.key !in dropped &&
+                    (loan.expectedDate == null || !loan.expectedDate.isAfter(today)) && covers(loan.amount, overdraft.amount)
+            }
+            if (dueLoan != null) {
+                dropped += dueLoan.key
+                merged.getOrPut(overdraft.key) { mutableListOf() } += dueLoan.key
+                causedBy[overdraft.key] = dueLoan.displayName
+            } else {
+                loans.firstOrNull { it.status == CommitmentPaymentStatus.PAID && covers(it.amount, overdraft.amount) }
+                    ?.let { causedBy[overdraft.key] = it.displayName }
+            }
+        }
+
+        val dated = unpaid.filter { it.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT && it.expectedDate != null }
+        for (i in dated.indices) for (j in i + 1 until dated.size) {
+            val a = dated[i]
+            val b = dated[j]
+            if (a.key in dropped || b.key in dropped || a.source == b.source) continue
+            if (!sameAmount(a.amount, b.amount)) continue
+            if (kotlin.math.abs(ChronoUnit.DAYS.between(a.expectedDate!!, b.expectedDate!!)) > SAME_DATE_DAYS) continue
+            val (keep, drop) = if (rank(a.source) <= rank(b.source)) a to b else b to a
+            dropped += drop.key
+            merged.getOrPut(keep.key) { mutableListOf() } += drop.key
+        }
+
+        return unpaid.filter { it.key !in dropped }.map { row ->
+            val late = row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT || row.expectedDate?.isBefore(today) == true
+            CommitmentDue(
+                key = row.key, name = row.displayName, source = row.source, amount = row.amount, dueDate = row.expectedDate,
+                daysUntil = row.daysUntil(today),
+                state = if (late) DueState.OVERDUE else DueState.UPCOMING,
+                certainty = certainty(row),
+                causedBy = causedBy[row.key],
+                mergedKeys = merged[row.key].orEmpty(),
+            )
+        }.sortedWith(compareBy<CommitmentDue> { it.state != DueState.OVERDUE }.thenBy { it.dueDate == null }
+            .thenBy { it.dueDate }.thenBy { it.name })
+    }
+
+    private fun certainty(row: CommitmentDashboardRow): DueCertainty = when {
+        row.paymentMatchIssue != null -> DueCertainty.DOUBTFUL
+        // A statement or the account balance itself says so.
+        row.source == CommitmentDashboardSource.CREDIT_CARD || row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
+            DueCertainty.CONFIRMED
+        else -> DueCertainty.EXPECTED
+    }
+
+    /** Bank-backed rows win over the user's own list: loan, then card statement, then the user's commitment. */
+    private fun rank(source: CommitmentDashboardSource): Int = when (source) {
+        CommitmentDashboardSource.LOAN -> 0
+        CommitmentDashboardSource.CREDIT_CARD -> 1
+        CommitmentDashboardSource.USER -> 2
+        CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> 3
+    }
+
+    private fun sameAmount(a: Money, b: Money): Boolean = a.currency == b.currency &&
+        a.amount.subtract(b.amount).abs() <= a.amount.max(b.amount).multiply(SAME_AMOUNT_SHARE)
+
+    /** The installment is at least the shortfall (within 1%): taking it could have caused it. */
+    private fun covers(installment: Money, shortfall: Money): Boolean = installment.currency == shortfall.currency &&
+        installment.amount.multiply(BigDecimal.ONE + SAME_AMOUNT_SHARE) >= shortfall.amount
 }

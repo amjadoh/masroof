@@ -3,8 +3,9 @@
     <!-- Commitment reminders (CommitmentDueReminders) -->
     <string name="commitment_reminder_channel">تذكير مواعيد الالتزامات</string>
     <string name="commitment_reminder_title">موعد سداد قريب</string>
-    <string name="commitment_reminder_tomorrow">%1$s: موعده بكرة، المبلغ %2$s ر.س.</string>
-    <string name="commitment_reminder_today">%1$s: موعده اليوم، المبلغ %2$s ر.س.</string>
+    <string name="commitment_reminder_soon">%1$s: باقي على موعده %3$d أيام، المبلغ %2$s.</string>
+    <string name="commitment_reminder_many">%1$d مواعيد سداد قريبة</string>
+    <string name="commitment_reminder_today">%1$s: موعده اليوم، المبلغ %2$s.</string>
 
     <!-- Automatic decisions log, for screens (AutoReviewReader) -->
     <string name="auto_review_log_title">قرارات المصروف التلقائية</string>

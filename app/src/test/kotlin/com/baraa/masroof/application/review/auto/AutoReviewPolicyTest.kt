@@ -26,9 +26,19 @@ class AutoReviewPolicyTest {
         assertEquals(Money.of("50000", Currency.SAR), decision.amount)
     }
 
-    @Test fun declinedOperationIsSetAsideEvenWhenLarge() {
+    @Test fun smallDeclinedOperationIsSetAsideButALargeOneAlwaysAsks() {
         assertEquals(QuietReason.NOT_EXECUTED,
-            (decide("عملية شراء مرفوضة\nالمبلغ: 9000 SAR\nلدى متجر تجريبي") as AutoReviewDecision.Quiet).reason)
+            (decide("عملية شراء مرفوضة\nالمبلغ: 90 SAR\nلدى متجر تجريبي") as AutoReviewDecision.Quiet).reason)
+        // Real transfers often end with "if this was not done by you": a large one is never hidden by that wording.
+        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT),
+            decide("تحويل مبلغ\nالمبلغ: 9000 SAR\nاذا لم تتم العملية من قبلك اتصل بنا"))
+    }
+
+    @Test fun theLargestAmountCountsAndALabelledBareNumberIsRiyals() {
+        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT),
+            decide("تحويل مبلغ\nالرصيد: 150 SAR\nتحويل 3,000 SAR الى حساب تجريبي"))
+        assertEquals(AutoReviewDecision.Ask(AskReason.LARGE_AMOUNT), decide("Transfer\nAmount: 5,000.00\nTo: TEST PERSON"))
+        assertEquals(QuietReason.SMALL_UNREADABLE, (decide("Transfer\nAmount: 45.50\nTo: TEST PERSON") as AutoReviewDecision.Quiet).reason)
     }
 
     @Test fun smallUnreadableMovementIsSetAsideAndLargeOneAsks() {
