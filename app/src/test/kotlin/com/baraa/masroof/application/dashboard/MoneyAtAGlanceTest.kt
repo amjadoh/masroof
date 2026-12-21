@@ -21,8 +21,8 @@ class MoneyAtAGlanceTest {
     private fun balance(bank: String, last4: String, opening: String, moved: String, c: Currency = Currency.SAR) =
         AccountBalance(Bank(bank), last4, signed(opening, c), today.minusDays(30), signed(moved, c))
     private fun row(key: String, date: LocalDate?, status: CommitmentPaymentStatus = CommitmentPaymentStatus.UNPAID,
-        source: CommitmentDashboardSource = CommitmentDashboardSource.USER) =
-        CommitmentDashboardRow(key, source, key, Money.of("100", Currency.SAR), date, status)
+        source: CommitmentDashboardSource = CommitmentDashboardSource.USER, amount: String = "100") =
+        CommitmentDashboardRow(key, source, key, Money.of(amount, Currency.SAR), date, status)
 
     private val monthEnd = LocalDate.parse("2026-11-26")
 
@@ -56,11 +56,11 @@ class MoneyAtAGlanceTest {
         val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, listOf(
             row("paid", today.plusDays(1), CommitmentPaymentStatus.PAID), row("undated", null),
             row("late", today.minusDays(2)), row("next-month", monthEnd.plusDays(3)),
-            row("tomorrow", today.plusDays(1), source = CommitmentDashboardSource.CREDIT_CARD)), today, monthEnd)
+            row("tomorrow", today.plusDays(1), source = CommitmentDashboardSource.CREDIT_CARD, amount = "300")), today, monthEnd)
         assertEquals(listOf("late", "tomorrow", "next-month", "undated"), glance.upcoming.map { it.key })
         assertEquals(1L, glance.nextDue?.daysUntil)
         assertEquals(DueCertainty.CONFIRMED, glance.nextDue?.certainty)
-        assertEquals(Money.of("200", Currency.SAR), glance.owedThisMonth)
+        assertEquals(Money.of("400", Currency.SAR), glance.owedThisMonth)
         assertEquals(listOf("late", "tomorrow", "next-month"), glance.dueWithin(30).map { it.key })
         assertNull(glance.cashTotal)
     }
