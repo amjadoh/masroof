@@ -446,6 +446,10 @@ private fun MasroofContent(
                         poolMonths = dashboardState.searchPoolMonths,
                         reviewCount = reviewCount,
                         onOpenReview = { onStackChange(replaceTopHome(stack, HomeDestination.Review)) },
+                        doubtful = dashboardState.doubtfulMovements,
+                        onFixDoubtful = { id ->
+                            dashboardViewModel.undoAutoDecision(id) { onStackChange(replaceTopHome(stack, HomeDestination.Review)) }
+                        },
                     )
                     if (detailOnTop) showTransactionDetail(
                         dashboardState = dashboardState,

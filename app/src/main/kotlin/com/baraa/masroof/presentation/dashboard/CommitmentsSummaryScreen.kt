@@ -91,6 +91,14 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (days != null && days < 0) colors.liability else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        // One payment of a schedule (typed in, Tamara, Tabby): what is left of the whole after it.
+                        row.scheduleRemaining?.takeIf { !paid || it.amount.signum() > 0 }?.let { left ->
+                            MasroofText(com.baraa.masroof.application.locale.AppDigits.display(
+                                stringResource(R.string.home_due_schedule_remaining, formatLocalizedMoney(left)) +
+                                    if (row.scheduleConfirmed) "" else " · " + stringResource(R.string.data_state_expected)),
+                                Modifier.testTag("commitment-schedule-remaining"),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         row.previousAmount?.let { before ->
                             MasroofText(stringResource(R.string.commitment_price_changed, formatLocalizedMoney(before)),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

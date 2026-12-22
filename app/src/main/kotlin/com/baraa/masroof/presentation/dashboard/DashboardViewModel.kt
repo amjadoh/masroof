@@ -60,6 +60,8 @@ class DashboardViewModel(
         com.baraa.masroof.application.dashboard.ChartDataWorkflow(com.baraa.masroof.application.dashboard.InMemoryChartDataPreferencesRepository()),
     val analytics: com.baraa.masroof.application.analytics.AnalyticsWorkflow? = null,
     private val balanceCheckWorkflow: com.baraa.masroof.application.settings.AccountBalanceCheckWorkflow? = null,
+    /** The automatic decisions log: which accounts were added by the app, and the way to take a decision back. */
+    private val autoReview: com.baraa.masroof.application.review.auto.AutoReviewReader? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
@@ -88,6 +90,30 @@ class DashboardViewModel(
         workflow.adoptBankBalance(com.baraa.masroof.domain.model.AccountReference(account.bank, account.maskedNumber), bankBalance)
         _balanceCheck.value = null
         refresh()
+    }
+
+    /**
+     * Takes one automatic decision back (an account the app added, or a doubtful reading sent back to be fixed), then
+     * reloads so every figure follows. [onDone] runs only when it was taken back.
+     */
+    fun undoAutoDecision(decisionId: String, onDone: () -> Unit = {}) {
+        val reader = autoReview ?: return
+        launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard undoAutoDecision") {
+            val result = reader.undo(decisionId)
+            refresh()
+            if (result == com.baraa.masroof.application.review.auto.AutoUndoResult.UNDONE) onDone()
+        }
+    }
+
+    private suspend fun loadAutoAddedAccounts(): Map<String, String> {
+        val reader = autoReview ?: return emptyMap()
+        return runCatching { reader.decisions() }.getOrElse { if (it is CancellationException) throw it else emptyList() }
+            .filter { it.kind == com.baraa.masroof.application.review.auto.AutoDecisionKind.ACCOUNT_ADDED && !it.undone }
+            .mapNotNull { decision ->
+                val bank = decision.bankId ?: return@mapNotNull null
+                val last4 = decision.accountLast4 ?: return@mapNotNull null
+                "$bank:$last4" to decision.id
+            }.toMap()
     }
 
     fun dismissBalanceCheck() {
@@ -568,6 +594,7 @@ class DashboardViewModel(
                     balances = overview.accountBalances,
                 )
                 val committedIds = dashboardCommitmentsWorkflow.committedSourceTransactionIds()
+                val autoAdded = loadAutoAddedAccounts()
                 ensureActive()
                 if (period != activePeriod) {
                     return@launch
@@ -596,6 +623,11 @@ class DashboardViewModel(
                         bankHierarchy = overview.bankHierarchy,
                         accountsFleet = overview.accountsFleet,
                         glance = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(overview, java.time.LocalDate.now(zoneId)),
+                        doubtfulMovements = overview.doubtfulMovements.sortedByDescending { movement -> movement.occurredAt }.map { movement ->
+                            DoubtfulMovementUi(movement.id, movement.amount, movement.occurredAt.atZone(zoneId).toLocalDate(),
+                                movement.incoming, movement.bankId, movement.accountLast4)
+                        },
+                        autoAddedAccounts = autoAdded,
                         recentTransactions = previews.take(RECENT_TRANSACTION_LIMIT),
                         allTransactions = previews,
                         flowDetailGrouping = overview.flowDetailGrouping,

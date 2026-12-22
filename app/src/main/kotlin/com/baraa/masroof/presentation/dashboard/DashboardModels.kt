@@ -81,6 +81,19 @@ data class TransactionPreviewUi(
     val exchangeRateSource: ExchangeRateSource? = null,
 )
 
+/**
+ * Money a message named but the app could not read completely ("مشكوك"): counted in the figures, not a posted
+ * transaction. [id] is its line in the automatic decisions log, so one tap can send the message back to be fixed.
+ */
+data class DoubtfulMovementUi(
+    val id: String,
+    val amount: Money,
+    val localDate: LocalDate,
+    val incoming: Boolean,
+    val bankId: String?,
+    val accountLast4: String?,
+)
+
 /** What a one-touch type change replaced, so it can be put back. [token] changes with every change so the undo bar shows again. */
 data class ReclassifyUndo(val transactionId: String, val previousType: FinancialTransactionType, val newType: FinancialTransactionType, val token: Long)
 
@@ -114,6 +127,10 @@ data class DashboardUiState(
     val spendingTrends: com.baraa.masroof.application.dashboard.DashboardSpendingTrends? = null,
     val bankHierarchy: BankHierarchyOverview? = null,
     val accountsFleet: AccountsSummary? = null,
+    /** Every doubtful movement still standing, newest first, whatever the period: the home line's total is theirs. */
+    val doubtfulMovements: List<DoubtfulMovementUi> = emptyList(),
+    /** `bankId:maskedNumber` of each account the app added by itself, with the log line that takes it back. */
+    val autoAddedAccounts: Map<String, String> = emptyMap(),
     val recentTransactions: List<TransactionPreviewUi> = emptyList(),
     val allTransactions: List<TransactionPreviewUi> = emptyList(),
     val isCurrentPeriod: Boolean = true,

@@ -1,6 +1,28 @@
 package com.baraa.masroof.presentation.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.baraa.masroof.application.commitment.PaymentScheduleOrigin
+import com.baraa.masroof.presentation.common.MasroofBadge
+import com.baraa.masroof.presentation.common.MasroofButton
+import com.baraa.masroof.presentation.common.MasroofCardAccent
+import com.baraa.masroof.presentation.common.MasroofTextButton
+import com.baraa.masroof.ui.glance.GlanceDue
+import com.baraa.masroof.ui.glance.GlanceDueTimeline
+import com.baraa.masroof.ui.glance.GlanceStatPair
+import com.baraa.masroof.ui.glance.GlanceTone
+import com.baraa.masroof.ui.theme.MasroofGlance
+import com.baraa.masroof.ui.theme.MasroofThemeExtras
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -59,40 +81,106 @@ private fun PaymentSchedulesSection(book: PaymentScheduleBook, accounts: List<Ma
         adding = false
         version++
     }
-    MasroofCard {
+    PaymentSchedulesCards(states, today, onAdd = { adding = true },
+        onMarkPaid = { scheduleId, number -> book.markPaid(scheduleId, number, today); version++ },
+        onDelete = { scheduleId -> book.delete(scheduleId); version++ })
+}
+
+/**
+ * The schedules as cards in the home's own shapes: a bar of the payments made, what is left beside the next payment,
+ * and that payment on the dues timeline (dashed while it is only expected, coral once its date passed with no debit).
+ * Draws what it is given; the route above reads and writes the book.
+ */
+@Composable
+internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: LocalDate, onAdd: () -> Unit,
+    onMarkPaid: (String, Int) -> Unit, onDelete: (String) -> Unit) {
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    deleting?.let { id ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { deleting = null },
+            title = { MasroofText(stringResource(R.string.schedule_delete_title)) },
+            text = { MasroofText(stringResource(R.string.schedule_delete_body)) },
+            confirmButton = { MasroofTextButton({ deleting = null; onDelete(id) }) { MasroofText(stringResource(R.string.reference_delete)) } },
+            dismissButton = { MasroofTextButton({ deleting = null }) { MasroofText(stringResource(R.string.settings_cancel)) } })
+    }
+    MasroofCard(Modifier.testTag("schedules-card")) {
         MasroofText(stringResource(R.string.schedules_title), style = MaterialTheme.typography.titleMedium)
         MasroofHintBox(stringResource(R.string.schedules_hint))
-        MasroofManagementAction(stringResource(R.string.schedules_add), { adding = true })
+        MasroofManagementAction(stringResource(R.string.schedules_add), onAdd, Modifier.testTag("schedule-add"))
     }
     states.groupBy { it.schedule.id }.values.forEach { payments ->
         val schedule = payments.first().schedule
         val unpaid = payments.filterNot { it.paid }.sortedBy { it.payment.dueDate }
         val next = unpaid.firstOrNull()
-        MasroofCard {
-            MasroofText(schedule.name, style = MaterialTheme.typography.titleMedium)
-            MasroofText(AppDigits.display(stringResource(R.string.schedule_progress, payments.size - unpaid.size, payments.size)),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            MasroofDetailRow(stringResource(R.string.schedule_remaining), formatLocalizedMoney(payments.first().remaining))
-            if (next == null) MasroofText(stringResource(R.string.schedule_done), style = MaterialTheme.typography.bodySmall)
-            else MasroofDetailRow(
-                stringResource(if (next.payment.dueDate.isBefore(today)) R.string.schedule_late else R.string.schedule_next),
-                formatLocalizedMoney(next.amount) + " · " + formatLocalizedTransactionDate(next.payment.dueDate, "d MMM yyyy") +
-                    if (schedule.confirmed) "" else " · " + stringResource(R.string.schedule_expected))
+        val paidCount = payments.size - unpaid.size
+        val extended = MasroofThemeExtras.extendedColors
+        MasroofCard(Modifier.testTag("schedule-${schedule.id}")) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                MasroofText(AppDigits.display(schedule.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                MasroofBadge(stringResource(when (schedule.origin) {
+                    PaymentScheduleOrigin.MANUAL -> R.string.schedule_origin_manual
+                    PaymentScheduleOrigin.TAMARA -> R.string.schedule_origin_tamara
+                    PaymentScheduleOrigin.TABBY -> R.string.schedule_origin_tabby
+                }), MasroofCardAccent.Account)
+            }
+            // One segment per payment when they fit; a long financing gets one bar by share.
+            Row(Modifier.fillMaxWidth().height(MasroofGlance.splitBarHeight).clearAndSetSemantics { },
+                horizontalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                val shape = RoundedCornerShape(MasroofGlance.splitBarRadius)
+                if (payments.size <= MAX_SEGMENTS) repeat(payments.size) { index ->
+                    Box(Modifier.weight(1f).height(MasroofGlance.splitBarHeight)
+                        .background(if (index < paidCount) MasroofGlance.flowIn() else MaterialTheme.colorScheme.surfaceContainer, shape))
+                } else {
+                    if (paidCount > 0) Box(Modifier.weight(paidCount.toFloat()).height(MasroofGlance.splitBarHeight).background(MasroofGlance.flowIn(), shape))
+                    if (unpaid.isNotEmpty()) Box(Modifier.weight(unpaid.size.toFloat()).height(MasroofGlance.splitBarHeight)
+                        .background(MaterialTheme.colorScheme.surfaceContainer, shape))
+                }
+            }
+            MasroofText(AppDigits.display(stringResource(R.string.schedule_progress, paidCount, payments.size)),
+                style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (next == null) {
+                MasroofBadge(stringResource(R.string.schedule_done), MasroofCardAccent.Inflow)
+            } else {
+                val late = next.payment.dueDate.isBefore(today)
+                val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.payment.dueDate)
+                GlanceStatPair(stringResource(R.string.schedule_remaining), AppDigits.display(formatLocalizedMoney(payments.first().remaining)),
+                    stringResource(if (late) R.string.schedule_late else R.string.schedule_next), AppDigits.display(formatLocalizedMoney(next.amount)))
+                HorizontalDivider(color = extended.cardBorder)
+                GlanceDueTimeline(listOf(GlanceDue(
+                    key = "schedule:${schedule.id}#${next.payment.number}",
+                    day = next.payment.dueDate.dayOfMonth.toString(),
+                    month = AppDigits.display(formatLocalizedTransactionDate(next.payment.dueDate, "MMM")),
+                    title = AppDigits.display(stringResource(R.string.schedule_payment_of, next.payment.number, payments.size)),
+                    meta = AppDigits.display(scheduleCountdown(days)),
+                    state = stringResource(if (schedule.confirmed) R.string.data_state_confirmed else R.string.data_state_expected),
+                    confirmed = schedule.confirmed,
+                    amount = AppDigits.display(formatLocalizedMoney(next.amount)),
+                    tone = when { late -> GlanceTone.Late; days <= SOON_DAYS -> GlanceTone.Soon; else -> GlanceTone.Calm },
+                    canOpen = false,
+                )))
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
                 // Only a payment whose date has come can be said to be taken.
                 if (next != null && !next.payment.dueDate.isAfter(today)) {
-                    MasroofManagementAction(stringResource(R.string.schedule_mark_paid), {
-                        book.markPaid(schedule.id, next.payment.number, today)
-                        version++
-                    })
+                    MasroofButton(onClick = { onMarkPaid(schedule.id, next.payment.number) }, modifier = Modifier.testTag("schedule-mark-paid")) {
+                        MasroofText(stringResource(R.string.schedule_mark_paid))
+                    }
                 }
-                MasroofManagementAction(stringResource(R.string.reference_delete), {
-                    book.delete(schedule.id)
-                    version++
-                }, danger = true)
+                MasroofManagementAction(stringResource(R.string.reference_delete), { deleting = schedule.id }, danger = true)
             }
         }
     }
+}
+
+private const val MAX_SEGMENTS = 12
+private const val SOON_DAYS = 3L
+
+@Composable
+private fun scheduleCountdown(days: Long): String = when {
+    days < 0 -> stringResource(R.string.home_due_late_days, (-days).toInt())
+    days == 0L -> stringResource(R.string.home_due_today)
+    days == 1L -> stringResource(R.string.home_due_tomorrow)
+    else -> stringResource(R.string.home_due_in_days, days.toInt())
 }
 
 @Composable

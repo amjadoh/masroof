@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ApprovedFidelityMatrixTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail")
+    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
 
     @Test fun captureProductionPages_ar_light() = captureProductionPages("ar", false)
     @Test fun captureProductionPages_ar_dark() = captureProductionPages("ar", true)
@@ -197,7 +197,15 @@ class ApprovedFidelityMatrixTest {
                 onBack = {},
                 onOpenTransaction = {},
                 ownedCards = financial.ownedCards,
-                ownedAccounts = financial.ownedAccounts
+                ownedAccounts = financial.ownedAccounts,
+                doubtful = financial.doubtfulMovements,
+            )
+            "accountAutoAdded" -> AccountDetailScreen(
+                account = financial.ownedAccounts.last(),
+                state = financial,
+                onBack = {},
+                onOpenTransaction = {},
+                onTakeBackAutoAdded = {},
             )
             "accounts" -> AccountsSummaryScreen(
                 state = financial,
@@ -502,7 +510,11 @@ class ApprovedFidelityMatrixTest {
             "myCommitments" -> SettingsCommitmentsScreen(
                 state = settingsState,
                 onBack = {},
-                onOpenCommitment = {}
+                onOpenCommitment = {},
+                schedules = {
+                    val today = java.time.LocalDate.now()
+                    com.baraa.masroof.presentation.settings.PaymentSchedulesCards(FidelityFixtures.schedules(today), today, {}, { _, _ -> }, {})
+                },
             )
         }
     }

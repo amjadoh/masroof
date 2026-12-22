@@ -74,16 +74,24 @@ fun GlanceFlowCard(
 ) {
     MasroofCard(modifier.testTag("home-inout-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(if (compact) MasroofGlance.hairGap else MasroofGlance.tightGap)) {
-            title?.let { Text(it, style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            FlowRow(income, MasroofGlance.flowIn(), compact)
-            FlowRow(outflow, MasroofGlance.flowOut(), compact)
-            if (previousLegend != null && (income.previousFraction != null || outflow.previousFraction != null)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                    Box(Modifier.size(MasroofGlance.flowTickWidth, MasroofGlance.legendTickHeight)
-                        .background(MaterialTheme.colorScheme.onSurface))
-                    Text(previousLegend, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val legend: (@Composable () -> Unit)? =
+                if (previousLegend != null && (income.previousFraction != null || outflow.previousFraction != null)) ({
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                        Box(Modifier.size(MasroofGlance.flowTickWidth, MasroofGlance.legendTickHeight)
+                            .background(MaterialTheme.colorScheme.onSurface))
+                        Text(previousLegend, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }) else null
+            // With a title, the "last month" key sits on the title's line, so the card is one line shorter.
+            if (title != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    legend?.invoke()
                 }
             }
+            FlowRow(income, MasroofGlance.flowIn(), compact)
+            FlowRow(outflow, MasroofGlance.flowOut(), compact)
+            if (title == null) legend?.invoke()
         }
         HorizontalDivider(Modifier.padding(vertical = if (compact) MasroofGlance.tightGap else MasroofGlance.innerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

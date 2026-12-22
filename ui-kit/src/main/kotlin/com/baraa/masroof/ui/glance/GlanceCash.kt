@@ -99,6 +99,8 @@ fun GlanceVault(
     modifier: Modifier = Modifier,
     owedLabel: String? = null,
     owedAmount: String? = null,
+    /** One small line under the figure: how many accounts it adds up and how fresh it is. */
+    detail: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -113,24 +115,25 @@ fun GlanceVault(
             }
         }, propagateMinConstraints = true) {
             Column(Modifier.fillMaxWidth().padding(MasroofGlance.vaultPadding), verticalArrangement = Arrangement.SpaceBetween) {
-              Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                    Text(label, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
-                    if (onClick != null) Icon(if (rtl) MasroofOutlineIcons.ChevronLeft else MasroofOutlineIcons.ChevronRight, null,
-                        Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.onVaultMuted)
-                }
-                Spacer(Modifier.height(MasroofGlance.tightGap))
+              // Three bands share whatever height the page behind gives: the label, the figure, what is owed.
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                  Text(label, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
+                  if (onClick != null) Icon(if (rtl) MasroofOutlineIcons.ChevronLeft else MasroofOutlineIcons.ChevronRight, null,
+                      Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.onVaultMuted)
+              }
+              Column(Modifier.fillMaxWidth().padding(vertical = MasroofGlance.tightGap)) {
                 if (amount == null) {
                     Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MasroofGlance.onVault)
                 } else {
                     MasroofFitText(glanceMoney(amount, MasroofGlance.vaultUnit, MasroofGlance.onVaultMuted),
                         MasroofGlance.vaultNumber, Modifier.fillMaxWidth().testTag("home-cash-total"), MasroofGlance.onVault)
+                    if (detail != null) Text(detail, Modifier.testTag("home-cash-detail"), style = MasroofGlance.caption,
+                        color = MasroofGlance.onVaultMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
               }
               Column(Modifier.fillMaxWidth()) {
                 if (owedLabel != null && owedAmount != null) {
-                    Spacer(Modifier.height(MasroofGlance.innerGap))
                     Box(Modifier.fillMaxWidth().height(MasroofSpacing.borderWidth)
                         .background(MasroofGlance.onVault.copy(alpha = MasroofGlance.vaultDividerAlpha)))
                     Spacer(Modifier.height(MasroofGlance.innerGap))

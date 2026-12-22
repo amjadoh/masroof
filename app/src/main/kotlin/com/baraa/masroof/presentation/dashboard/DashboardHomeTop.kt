@@ -158,6 +158,7 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
                     emptyText = stringResource(R.string.home_cash_unset),
                     owedLabel = owed?.let { stringResource(R.string.home_owed_this_month) },
                     owedAmount = owed?.let { AppDigits.display(formatLocalizedMoney(it)) },
+                    detail = cashDetail(glance?.banks.orEmpty()),
                     onClick = onOpenAccounts,
                 )
             },
@@ -173,6 +174,17 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
             onOpenDoubtful = onOpenDoubtful,
         )
     }
+}
+
+/** "3 حسابات · آخر تحديث اليوم": how many balances the figure adds up, and the day of the newest one. */
+@Composable
+private fun cashDetail(banks: List<BankCash>): String? {
+    val accounts = banks.flatMap { it.accounts }
+    val newest = accounts.maxOfOrNull { it.asOf } ?: return null
+    val days = java.time.temporal.ChronoUnit.DAYS.between(newest, LocalDate.now()).toInt()
+    val age = if (days <= 0) stringResource(R.string.home_due_today) else stringResource(R.string.home_balance_age_days, days)
+    return AppDigits.display(stringResource(R.string.home_cash_detail,
+        pluralStringResource(R.plurals.dashboard_balances_count, accounts.size, accounts.size), age))
 }
 
 @Composable
@@ -280,7 +292,8 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
         key = due.key,
         day = due.dueDate?.dayOfMonth?.toString() ?: "—",
         month = due.dueDate?.let { AppDigits.display(formatLocalizedTransactionDate(it, "MMM")) }.orEmpty(),
-        title = AppDigits.display(due.name),
+        title = AppDigits.display(if (due.installmentNumber != null && due.installmentCount != null)
+            stringResource(R.string.commitment_schedule_label, due.name, due.installmentNumber, due.installmentCount) else due.name),
         meta = AppDigits.display(whenText),
         state = stringResource(when (due.certainty) {
             DueCertainty.CONFIRMED -> R.string.data_state_confirmed
@@ -290,7 +303,8 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
         confirmed = due.certainty == DueCertainty.CONFIRMED,
         amount = AppDigits.display(formatLocalizedMoney(due.amount)),
         tone = when { late -> GlanceTone.Late; soon -> GlanceTone.Soon; else -> GlanceTone.Calm },
-        note = due.causedBy?.let { AppDigits.display(stringResource(R.string.home_due_caused_by, it)) },
+        note = due.causedBy?.let { AppDigits.display(stringResource(R.string.home_due_caused_by, it)) }
+            ?: due.scheduleRemaining?.let { AppDigits.display(stringResource(R.string.home_due_schedule_remaining, formatLocalizedMoney(it))) },
         position = when { late -> 0f; days == null -> null; else -> days.toFloat() / UPCOMING_DAYS },
         stateNeedsLook = due.certainty == DueCertainty.DOUBTFUL,
     )

@@ -29,4 +29,11 @@
     <string name="auto_review_quiet_offer">عرض أو دعاية، ما تحركت فلوس</string>
     <string name="auto_review_doubtful_amount">فيه %1$s قراءتها مشكوكة</string>
     <string name="auto_review_added_automatically">انضاف تلقائياً</string>
+    <string name="account_auto_added_why">شفنا حوالة واردة من هالحساب باسمك الكامل، فاعتبرناه حسابك وحسبنا حوالاته تحويل بين حساباتك. لو مو حسابك، تراجع وترجع حوالاته دخل من غيرك.</string>
+    <string name="account_auto_added_undo">مو حسابي، تراجع</string>
+    <string name="doubtful_row_title">حركة ما انقرت كاملة</string>
+    <string name="doubtful_section_title">قراءتها مشكوكة</string>
+    <string name="doubtful_fix_title">تصحّحها؟</string>
+    <string name="doubtful_fix_body">رسالتها ما انقرت كاملة، فحسبنا مبلغها «مشكوك». نرجّعها لقائمة «تحتاج تصحيح» عشان تحدد نوعها، ولين تصححها ما تنحسب.</string>
+    <string name="doubtful_fix_confirm">رجّعها للتصحيح</string>
 </resources>

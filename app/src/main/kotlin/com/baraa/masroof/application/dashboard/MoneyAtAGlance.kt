@@ -226,6 +226,10 @@ data class CommitmentDue(
     val mergedKeys: List<String> = emptyList(),
     /** For an overdrawn account: the day of the reference balance behind the shortfall. */
     val referenceAsOf: LocalDate? = null,
+    /** For one payment of a schedule (typed in, Tamara, Tabby): its number, how many there are, and what is left of the whole. */
+    val installmentNumber: Int? = null,
+    val installmentCount: Int? = null,
+    val scheduleRemaining: Money? = null,
 )
 
 /**
@@ -294,6 +298,9 @@ object CommitmentDues {
                 causedBy = causedBy[row.key],
                 mergedKeys = merged[row.key].orEmpty(),
                 referenceAsOf = row.referenceAsOf,
+                installmentNumber = row.installmentNumber,
+                installmentCount = row.installmentCount,
+                scheduleRemaining = row.scheduleRemaining,
             )
         }.sortedWith(compareBy<CommitmentDue> { it.state != DueState.OVERDUE }.thenBy { it.dueDate == null }
             .thenBy { it.dueDate }.thenBy { it.name })

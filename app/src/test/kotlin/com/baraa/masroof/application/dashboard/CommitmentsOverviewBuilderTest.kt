@@ -763,6 +763,44 @@ class CommitmentsOverviewBuilderTest {
         assertEquals(1, rows(listOf(paidOff.copy(categoryId = null))).size)
     }
 
+    /**
+     * Invented lender. A transfer to the lender of exactly the installment is that month's installment: it pays the
+     * installment, stays out of the month's spending, and the financing goes on the month after.
+     */
+    @Test
+    fun transferOfExactlyTheInstallment_paysThatInstallmentAndKeepsTheFinancing() {
+        val settlement = com.baraa.masroof.domain.rules.FinanceCompanyPolicy.SETTLEMENT
+        val first = transaction("tx-lender-first", "TEST FINANCE COMPANY", "700", Instant.parse("2026-07-01T09:00:00Z"),
+            type = FinancialTransactionType.LOAN_REPAYMENT)
+        val financing = commitment("TEST FINANCE COMPANY", Money.of("700.00", Currency.SAR), first.id, CommitmentRecurrence.MONTHLY,
+            transactionDate = LocalDate.parse("2026-07-01"), updatedAt = Instant.parse("2026-07-01T10:00:00Z"))
+        val byTransfer = transaction("tx-lender-transfer", "TEST FINANCE COMPANY", "700", Instant.parse("2026-08-01T09:00:00Z"),
+            type = FinancialTransactionType.LOAN_REPAYMENT).copy(categoryId = settlement, sourceContainerId = "account:BANK_A:1111")
+        fun rows(salaryPeriod: FinancialPeriod, transactions: List<FinancialTransaction>) = CommitmentsOverviewBuilder.build(
+            salaryPeriod = salaryPeriod,
+            commitments = listOf(financing),
+            creditFacilities = CreditFacilitiesOverview(facilities = emptyList(), debitCards = emptyList(), currency = Currency.SAR),
+            loansOverview = LoansOverview(emptyList(), null, Currency.SAR),
+            transactions = transactions,
+            primaryCurrency = Currency.SAR,
+            sarEquivalents = emptyMap(),
+            zoneId = zone,
+            settlements = listOf(byTransfer),
+        ).rows
+        // The month of the transfer: one row, paid by it, once.
+        val paid = rows(period, listOf(first, byTransfer)).single()
+        assertEquals(CommitmentPaymentStatus.PAID, paid.status)
+        assertEquals(Money.of("700.00", Currency.SAR), paid.amount)
+        // The month after: the financing is still there and its installment is unpaid.
+        val next = FinancialPeriod(LocalDate.parse("2026-08-27"), LocalDate.parse("2026-09-27"))
+        assertEquals(CommitmentPaymentStatus.UNPAID, rows(next, listOf(first)).single().status)
+        // It left the account, and the month's spending leaves it out.
+        val month = MoneyAtAGlance.outsideTheAccountFlow(
+            MonthFlow(Money.of("9000", Currency.SAR), Money.of("1000", Currency.SAR)), listOf(byTransfer), emptySet(),
+            setOf("account:BANK_A:1111"), emptyMap(), Instant.parse("2026-07-27T00:00:00Z"), Instant.parse("2026-08-27T00:00:00Z"))
+        assertEquals(Money.of("300", Currency.SAR), month.outflow)
+    }
+
     /** Invented lender. A card or bill payment to a finance company pays the commitment written for it. */
     @Test
     fun paymentToAFinanceCompany_paysItsCommitment() {

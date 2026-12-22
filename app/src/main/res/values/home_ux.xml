@@ -104,4 +104,6 @@
         <item quantity="many">و%d موعد ثاني، عرض الكل</item>
         <item quantity="other">و%d موعد ثاني، عرض الكل</item>
     </plurals>
+    <string name="home_due_schedule_remaining">المتبقي %1$s</string>
+    <string name="home_cash_detail">%1$s · آخر تحديث %2$s</string>
 </resources>

@@ -839,6 +839,12 @@
     <string name="schedule_late">دفعة ما شفنا خصمها</string>
     <string name="schedule_expected">متوقع</string>
     <string name="schedule_done">خلص السداد</string>
+    <string name="schedule_origin_manual">يدوي</string>
+    <string name="schedule_origin_tamara">تمارا</string>
+    <string name="schedule_origin_tabby">تابي</string>
+    <string name="schedule_payment_of">دفعة %1$d من %2$d</string>
+    <string name="schedule_delete_title">حذف جدول الدفعات؟</string>
+    <string name="schedule_delete_body">ينحذف الجدول ودفعاته من مواعيد السداد. الحركات المسجلة ما تتأثر.</string>
     <string name="schedule_mark_paid">انخصمت</string>
     <string name="payment_alert_channel">تنبيهات السداد</string>
     <string name="payment_alert_short_title">الرصيد ما يكفي لدفعة قريبة</string>

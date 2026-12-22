@@ -27,4 +27,11 @@
     <string name="auto_review_quiet_offer">An offer: no money moved</string>
     <string name="auto_review_doubtful_amount">%1$s was read with doubt</string>
     <string name="auto_review_added_automatically">Added automatically</string>
+    <string name="account_auto_added_why">An incoming transfer from this account carried your full name, so it was taken as yours and its transfers as moves between your accounts. If it is not yours, take it back and its transfers become money from someone else.</string>
+    <string name="account_auto_added_undo">Not mine, take it back</string>
+    <string name="doubtful_row_title">A movement not fully read</string>
+    <string name="doubtful_section_title">Read with doubt</string>
+    <string name="doubtful_fix_title">Fix it?</string>
+    <string name="doubtful_fix_body">Its message was not fully read, so its amount was counted as doubtful. It goes back to the needs-fixing list for you to set its type; until then it is not counted.</string>
+    <string name="doubtful_fix_confirm">Send it back to fix</string>
 </resources>

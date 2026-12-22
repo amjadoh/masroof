@@ -95,4 +95,6 @@
         <item quantity="one">%d more, view all</item>
         <item quantity="other">%d more, view all</item>
     </plurals>
+    <string name="home_due_schedule_remaining">%1$s left</string>
+    <string name="home_cash_detail">%1$s · updated %2$s</string>
 </resources>

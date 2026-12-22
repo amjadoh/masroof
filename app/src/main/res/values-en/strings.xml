@@ -819,6 +819,12 @@
     <string name="schedule_late">Payment with no debit seen</string>
     <string name="schedule_expected">expected</string>
     <string name="schedule_done">Fully paid</string>
+    <string name="schedule_origin_manual">Manual</string>
+    <string name="schedule_origin_tamara">Tamara</string>
+    <string name="schedule_origin_tabby">Tabby</string>
+    <string name="schedule_payment_of">Payment %1$d of %2$d</string>
+    <string name="schedule_delete_title">Delete this payment schedule?</string>
+    <string name="schedule_delete_body">The schedule and its payments leave your upcoming payments. Recorded transactions are not touched.</string>
     <string name="schedule_mark_paid">It was taken</string>
     <string name="payment_alert_channel">Payment alerts</string>
     <string name="payment_alert_short_title">Balance does not cover an upcoming payment</string>
