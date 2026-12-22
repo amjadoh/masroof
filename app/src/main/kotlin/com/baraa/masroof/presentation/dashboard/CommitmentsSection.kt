@@ -48,4 +48,5 @@ internal fun commitmentRowLabel(row: com.baraa.masroof.application.dashboard.Com
     if (row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT) stringResource(R.string.commitment_overdraft_label, row.displayName)
     else if (row.installmentNumber != null && row.installmentCount != null)
         stringResource(R.string.commitment_schedule_label, row.displayName, row.installmentNumber, row.installmentCount)
-    else row.displayName
+    // A card's dots and digits stay on one line.
+    else row.displayName.replace("•• ", "••\u00A0")

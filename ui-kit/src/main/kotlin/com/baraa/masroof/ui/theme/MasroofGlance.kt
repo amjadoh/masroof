@@ -94,7 +94,7 @@ object MasroofGlance {
     val railDash = 4.dp
     val timelineRowGap = 4.dp
     /** The least width for a due's name beside its amount; with less, the amount goes under it. */
-    val dueTextMin = 100.dp
+    val dueTextMin = 92.dp
     val statePillHorizontal = 8.dp
     val statePillVertical = 2.dp
     val cardFaceWidth = 272.dp

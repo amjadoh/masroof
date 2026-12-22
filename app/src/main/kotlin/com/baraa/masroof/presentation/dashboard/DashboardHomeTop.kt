@@ -179,7 +179,7 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
                     emptyText = stringResource(R.string.home_cash_unset),
                     owedLabel = owed?.let {
                         // The day it covers, not "this month": the period ends on the salary day, so a week can hold more than it.
-                        glance.owedUntil?.let { day -> AppDigits.display(stringResource(R.string.home_owed_until, formatLocalizedTransactionDate(day, "d MMMM"))) }
+                        glance.owedUntil?.let { day -> AppDigits.display(stringResource(R.string.home_owed_until, formatLocalizedTransactionDate(day, "d MMMM").replace(' ', '\u00A0'))) }
                             ?: stringResource(R.string.home_owed_this_month)
                     },
                     owedAmount = owed?.let { AppDigits.display(formatLocalizedMoney(it)) },

@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.ui.theme.MasroofAdaptiveTokens
 import kotlin.math.abs
 
@@ -71,10 +72,16 @@ private fun Modifier.takeBackMargin(edge: Dp) = layout { measurable, constraints
 
 private fun Modifier.fadeEnds(state: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
     val soft = MasroofAdaptiveTokens.stripFade.toPx() / size.width.coerceAtLeast(1f)
-    val both = Brush.horizontalGradient(0f to Color.Transparent, soft to Color.Black, 1f - soft to Color.Black, 1f to Color.Transparent)
+    val left = Brush.horizontalGradient(0f to Color.Transparent, soft to Color.Black)
+    val right = Brush.horizontalGradient(1f - soft to Color.Black, 1f to Color.Transparent)
     onDrawWithContent {
         drawContent()
-        if (state.maxValue > 0) drawRect(both, blendMode = BlendMode.DstIn)
+        // Only the end that has more behind it is soft.
+        val before = state.value > 0
+        val after = state.value < state.maxValue
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        if (if (rtl) after else before) drawRect(left, blendMode = BlendMode.DstIn)
+        if (if (rtl) before else after) drawRect(right, blendMode = BlendMode.DstIn)
     }
 }
 

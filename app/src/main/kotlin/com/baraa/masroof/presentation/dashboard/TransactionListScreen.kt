@@ -345,7 +345,7 @@ internal fun DoubtfulMovementRow(movement: DoubtfulMovementUi, modifier: Modifie
             }
             androidx.compose.foundation.layout.Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.hairlineGap)) {
                 Text(stringResource(R.string.doubtful_row_title), style = com.baraa.masroof.ui.theme.MasroofReference.pair)
-                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                androidx.compose.foundation.layout.FlowRow(itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
                     androidx.compose.material3.Surface(shape = com.baraa.masroof.ui.theme.MasroofBadgeShape, color = colors.highlight,
                         contentColor = colors.highlightText) {
@@ -355,7 +355,7 @@ internal fun DoubtfulMovementRow(movement: DoubtfulMovementUi, modifier: Modifie
                             style = com.baraa.masroof.ui.theme.MasroofGlance.caption, maxLines = 1)
                     }
                     if (where.isNotEmpty()) Text(com.baraa.masroof.application.locale.AppDigits.display(where),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {

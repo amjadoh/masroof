@@ -225,7 +225,7 @@ private fun BankTile(bank: GlanceBank, unknownAmount: String, doubtfulDescriptio
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
                     GlanceBankMark(bank.bankId, bank.initial)
                     if (!glanceMarkSaysName(bank.bankId)) {
-                        Text(bank.name, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(bank.name, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, MasroofGlance.onFaceMuted) } ?: AnnotatedString(unknownAmount),

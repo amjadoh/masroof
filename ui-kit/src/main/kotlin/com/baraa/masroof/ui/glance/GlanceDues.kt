@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -145,6 +147,11 @@ private const val WEEK_SHARE = 7f / 30f
 fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOpen: ((GlanceDue) -> Unit)? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val rail = MaterialTheme.colorScheme.outline
+    // One choice for the whole list: when the widest amount leaves too little for a name, every amount goes under its name.
+    val measurer = rememberTextMeasurer()
+    val widest = remember(dues, measurer) {
+        dues.maxOfOrNull { measurer.measure(glanceMoney(it.amount, MasroofGlance.caption), MasroofGlance.figure, softWrap = false, maxLines = 1).size.width } ?: 0
+    }
     Column(modifier.fillMaxWidth()) {
         dues.forEachIndexed { index, due ->
             val first = index == 0
@@ -163,7 +170,7 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
                 .testTag("due-row-${due.key}"),
                 verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
                 DateBadge(due)
-                BesideOrUnder(MasroofGlance.dueTextMin, Modifier.weight(1f).padding(top = MasroofGlance.hairGap), first = {
+                BesideOrUnder(widest, MasroofGlance.dueTextMin, Modifier.weight(1f).padding(top = MasroofGlance.hairGap), first = {
                     Column(verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
                         Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
@@ -183,16 +190,16 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
 }
 
 /**
- * [second] at its full width at the end of the line, and [first] in what is left. When that is less than [firstMin]
+ * [second] at the end of the line and [first] in what is left. When [secondWidest] would leave less than [firstMin]
  * (a narrow phone, a large font), [second] goes under [first], so neither is squeezed or cut.
  */
 @Composable
-private fun BesideOrUnder(firstMin: Dp, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+private fun BesideOrUnder(secondWidest: Int, firstMin: Dp, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
     Layout(content = { Box { first() }; Box { second() } }, modifier = modifier) { (text, figure), constraints ->
         val width = constraints.maxWidth
         val gap = MasroofGlance.innerGap.roundToPx()
         val end = figure.measure(Constraints(maxWidth = width))
-        val left = width - end.width - gap
+        val left = width - maxOf(end.width, secondWidest) - gap
         if (left >= firstMin.toPx() * fontScale.coerceAtLeast(1f)) {
             val start = text.measure(Constraints(maxWidth = left))
             layout(width, maxOf(start.height, end.height)) {
