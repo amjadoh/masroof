@@ -98,6 +98,30 @@ class AutoReviewPolicyTest {
         assertEquals(false, (decide("تحويل مبلغ\nالمبلغ: 90 SAR", counted = true) as AutoReviewDecision.Quiet).incoming)
     }
 
+    @Test fun aDepositFromTheOwnersCardMovesTheBalanceButIsNotIncome() {
+        val deposit = decide("ايداع من بطاقة ائتمان\nمبلغ 900SAR\nحساب1234*") as AutoReviewDecision.Quiet
+        assertEquals(true, deposit.incoming)
+        assertEquals(true, deposit.ownMove)
+        assertEquals(false, (decide("ايداع صراف\nمبلغ 700 SAR") as AutoReviewDecision.Quiet).ownMove)
+    }
+
+    /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
+    @Test fun theMovementsOwnAmountIsCountedNeverTheBalanceLine() {
+        val purchase = decide("شراء\nبـ: 50 SAR\nالرصيد: 3,200 SAR") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.LARGE_UNREADABLE, purchase.reason)
+        assertEquals(Money.of("50", Currency.SAR), purchase.amount)
+        assertEquals(false, purchase.incoming)
+        // Only a balance is named: nothing to count.
+        assertEquals(null, (decide("سحب\nالرصيد المتاح: 900 SAR") as AutoReviewDecision.Quiet).incoming)
+        // A small real transfer ending with the bank's "if this was not you" line is still counted.
+        assertEquals(false, (decide("تحويل مبلغ\nالمبلغ: 300 SAR\nاذا لم تتم العملية من قبلك اتصل بنا") as AutoReviewDecision.Quiet).incoming)
+        // "Credit card" in a title is spending, not money in; receiving a payment is money in.
+        assertEquals(false, (decide("Credit Card purchase\nAmount: 80 SAR") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("تم استلام دفعة\nالمبلغ: 80 SAR") as AutoReviewDecision.Quiet).incoming)
+        // A daily limit notice is not a movement.
+        assertEquals(QuietReason.NO_MOVEMENT_WORDS, reason(decide("تنبيه\nحد العملية اليومي 5,000 ريال")))
+    }
+
     @Test fun aLargeOperationDeclinedInItsTitleIsNotCounted() {
         val declined = decide("رصيد غير كافي-شراء عبر الانترنت\nب: 4200 SAR\nفي: متجر تجريبي") as AutoReviewDecision.Quiet
         assertEquals(QuietReason.NOT_EXECUTED, declined.reason)

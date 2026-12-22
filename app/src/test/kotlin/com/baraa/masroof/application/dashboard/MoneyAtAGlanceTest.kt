@@ -59,7 +59,9 @@ class MoneyAtAGlanceTest {
             // Before the reference balance: the balance already holds it. Last month: not this month's spending.
             doubt("c", "999", false, "2026-10-01", "BANK_B"),
             // Two accounts in the bank and none named: it moves no balance but still counts in the month.
-            doubt("d", "20", false, "2026-11-05", "BANK_A"))
+            doubt("d", "20", false, "2026-11-05", "BANK_A"),
+            // A deposit from his own card: the balance moves, the month's income does not.
+            doubt("e", "400", true, "2026-11-06", "BANK_B").copy(ownMove = true))
         val month = DoubtfulMovements.addTo(MonthFlow(Money.of("1000", Currency.SAR), Money.of("400", Currency.SAR)), movements,
             LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"), zone)
         assertEquals(Money.of("1050", Currency.SAR), month.inflow)
@@ -70,13 +72,13 @@ class MoneyAtAGlanceTest {
         val moved = DoubtfulMovements.applyTo(balances, starts, movements)
         assertEquals(signed("2819.75"), moved.single { it.maskedNumber == "1111" }.balance)
         assertEquals(signed("500.00"), moved.single { it.maskedNumber == "2222" }.balance)
-        assertEquals(signed("250.00"), moved.single { it.maskedNumber == "3333" }.balance)
+        assertEquals(signed("650.00"), moved.single { it.maskedNumber == "3333" }.balance)
         val glance = MoneyAtAGlance.from(moved, emptyList(), month, emptyList(), today, monthEnd)
-        assertEquals(Money.of("3569.75", Currency.SAR), glance.cashTotal)
+        assertEquals(Money.of("3969.75", Currency.SAR), glance.cashTotal)
         // The accounts that carry doubtful money are marked; the untouched one is not.
         assertEquals(mapOf("1111" to true, "2222" to false, "3333" to true),
             glance.banks.flatMap { it.accounts }.associate { it.maskedNumber to it.doubtful })
-        assertEquals(Money.of("1249.25", Currency.SAR), DoubtfulMovements.total(movements))
+        assertEquals(Money.of("1649.25", Currency.SAR), DoubtfulMovements.total(movements))
         assertNull(DoubtfulMovements.total(emptyList()))
     }
 

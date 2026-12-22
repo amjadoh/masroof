@@ -106,7 +106,7 @@ class AutoReviewWorkflow(
     suspend fun runPass(): AutoReviewPassReport = mutex.withLock {
         val approved = patterns?.run()?.also { lastStillAsks = it.stillAsks }?.approved.orEmpty()
         val changes = reconcile()
-        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed).also { if (it.changed) onChanged() }
+        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed).also { if (it.changed || changes.replaced > 0) onChanged() }
     }
 
     override suspend fun needsYou(): NeedsYouSummary {
@@ -125,10 +125,12 @@ class AutoReviewWorkflow(
      */
     override suspend fun standing(): List<DoubtfulMovement> = decisions.load().records.mapNotNull { record ->
         val incoming = record.incoming?.takeIf { record.activeQuiet } ?: return@mapNotNull null
+        // Posted since the last pass: the real transaction counts now, so this one must not count beside it.
+        if (record.rawSmsId?.let { transactions.isRawSmsLinked(it) } == true) return@mapNotNull null
         val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
             ?: return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis),
-            record.bankId, record.accountLast4)
+            record.bankId, record.accountLast4, record.ownMove)
     }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
@@ -167,7 +169,7 @@ class AutoReviewWorkflow(
         AutoUndoResult.UNDONE
     }
 
-    private data class Changes(val quieted: Int, val revealed: Int)
+    private data class Changes(val quieted: Int, val revealed: Int, val replaced: Int = 0)
 
     /**
      * Decides every waiting message again, so a set-aside follows the latest facts: a new one is logged, one the rules
@@ -221,7 +223,7 @@ class AutoReviewWorkflow(
                     decision !is AutoReviewDecision.Quiet && current != null -> reveal += current.id
                     // An older log line for the same message that does not say what the rules say now is replaced.
                     decision is AutoReviewDecision.Quiet && current != null &&
-                        (current.reason != decision.reason.name || current.incoming != decision.incoming) -> {
+                        (current.reason != decision.reason.name || current.incoming != decision.incoming || current.ownMove != decision.ownMove) -> {
                         replaced += current.id
                         added += quietRecord(review, decision, message?.receivedAt, account)
                     }
@@ -234,7 +236,7 @@ class AutoReviewWorkflow(
             current.copy(records = current.records.map { if (it.id in reveal || it.id in replaced) it.copy(settledAtEpochMillis = at) else it } + added)
         }
         val shownAgain = reveal.count { id -> active.values.any { it.id == id && it.reviewId in requiredIds } }
-        return Changes(added.size - replaced.size, shownAgain)
+        return Changes(added.size - replaced.size, shownAgain, replaced.size)
     }
 
     private fun quietRecord(review: ReviewItem, decision: AutoReviewDecision.Quiet, receivedAt: Instant?, account: String?) = AutoDecisionRecord(
@@ -243,7 +245,7 @@ class AutoReviewWorkflow(
         reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
         amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
         incoming = decision.incoming.takeIf { decision.amount != null }, messageAtEpochMillis = receivedAt?.toEpochMilli(),
-        accountLast4 = account?.takeIf { decision.incoming != null },
+        accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove,
     )
 
     private data class Precedent(val counted: Set<String>, val ignored: Set<String>)

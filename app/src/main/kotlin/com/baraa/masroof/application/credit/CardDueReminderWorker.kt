@@ -45,9 +45,8 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
             val overview = container.dashboardService.loadOverview(period)
             CardDueReminders.publish(applicationContext, overview.creditFacilities.facilities, today)
             // The reminder window may reach into the next salary period; its commitments are read from that period.
-            val nextPeriod = FinancialPeriodPolicy.periodContaining(today.plusDays(CommitmentDueReminders.DAYS_BEFORE))
-            val rows = overview.commitmentsOverview.rows + if (nextPeriod == period) emptyList()
-                else container.dashboardService.loadOverview(nextPeriod).commitmentsOverview.rows
+            // The current period's overview already carries the next period's rows when the next 30 days reach into it.
+            val rows = overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows
             CommitmentDueReminders.publish(applicationContext, rows, today)
             Result.success()
         }

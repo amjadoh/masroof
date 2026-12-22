@@ -21,6 +21,11 @@ data class DoubtfulMovement(
     val bankId: String?,
     /** Account digits the message named, when it named any. */
     val accountLast4: String? = null,
+    /**
+     * A move between the owner's own account and card (a deposit from his credit card): it moves the account's
+     * balance but is neither income nor spending, so the month's totals leave it out.
+     */
+    val ownMove: Boolean = false,
 )
 
 /** Read-only source of the doubtful movements still standing; the dashboard never writes it. */
@@ -41,7 +46,7 @@ object DoubtfulMovements {
     fun addTo(month: MonthFlow, movements: List<DoubtfulMovement>, start: LocalDate, endExclusive: LocalDate, zoneId: ZoneId): MonthFlow {
         val mine = movements.filter {
             val day = it.occurredAt.atZone(zoneId).toLocalDate()
-            it.amount.currency == Currency.SAR && !day.isBefore(start) && day.isBefore(endExclusive)
+            !it.ownMove && it.amount.currency == Currency.SAR && !day.isBefore(start) && day.isBefore(endExclusive)
         }
         if (mine.isEmpty()) return month
         fun sum(incoming: Boolean) = mine.filter { it.incoming == incoming }.fold(Money.zero(Currency.SAR)) { total, it -> total + it.amount }

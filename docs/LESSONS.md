@@ -32,8 +32,8 @@
    - الاختبار: `AutoReviewWorkflowTest.knownFormatIsApprovedOnceWithTheOnlyAccountAndUndoStopsIt`.
 7. **اللي ينعلّم «يحتاج نظرة» كان يطيح من الأرقام.**
    - السبب: الرسالة اللي ما انقرت كاملة تنحط على جنب بدون ما تنحسب، فالخرج يطلع أقل والرصيد أكثر من البنك.
-   - القاعدة: أي رسالة فيها مبلغ وكلمة حركة تنحسب حركة «مشكوك» بمبلغها: تدخل خرج الشهر (أو دخله لو عنوانها وارد أو استرجاع) ورصيد حسابها، وعليها علامة. تطلع من الحساب أول ما تنقري كاملة أو يتراجع عنها. المرفوضة في عنوانها والعروض ما تنحسب.
-   - الاختبارات: `AutoReviewPolicyTest.anAmountWithAMovementWordIsCountedAsADoubtfulMovementWhateverItsSize`، و`AutoReviewWorkflowTest.nothingAsksAndEverythingStaysInTheQueue`، و`MoneyAtAGlanceTest.doubtfulMovementsEnterTheMonthAndTheBalanceOfTheirAccount`.
+   - القاعدة: أي رسالة فيها مبلغ وكلمة حركة تنحسب حركة «مشكوك» بمبلغها: تدخل خرج الشهر (أو دخله لو عنوانها وارد أو استرجاع) ورصيد حسابها، وعليها علامة. تطلع من الحساب أول ما تنقري كاملة أو يتراجع عنها. المرفوضة في عنوانها والعروض ما تنحسب. والإيداع من بطاقته الائتمانية يحرّك الرصيد بس، مو دخل.
+   - الاختبارات: `AutoReviewPolicyTest.anAmountWithAMovementWordIsCountedAsADoubtfulMovementWhateverItsSize`، و`aDepositFromTheOwnersCardMovesTheBalanceButIsNotIncome`، و`aLargeOperationDeclinedInItsTitleIsNotCounted`، و`AutoReviewWorkflowTest.nothingAsksAndEverythingStaysInTheQueue`، و`MoneyAtAGlanceTest.doubtfulMovementsEnterTheMonthAndTheBalanceOfTheirAccount`.
 8. **«استلام قطة» بالعربي من STC ما كان له صيغة.**
    - القاعدة: كل صيغة إنجليزية لها أخت عربية تنضاف معها. الصيغة `stc-qattah-in-ar`.
    - الاختبار: `StcBundledPatternsTest`.
@@ -48,6 +48,12 @@
 11. **«الجاي عليك خلال 30 يوم» كان يوقف عند آخر الدورة.**
    - القاعدة: لو الثلاثين يوم تدخل الدورة الجاية، التزاماتها تنقري معها (نفس طريقة التذكير)، والصف المكرر ينحسب مرة.
    - الاختبار: `MoneyAtAGlanceTest.theUpcomingWindowReachesIntoTheNextPeriod`.
+
+12. **المبلغ المحسوب للحركة المشكوك كان أكبر رقم في الرسالة، يعني الرصيد.**
+   - السبب: أكبر رقم كان يكفي لما المبلغ يقرر بس «كبير ولا صغير». لما صار ينحسب، سطر «الرصيد» صار هو الصرف. ومعها: «credit» في عنوان بطاقة ائتمانية قلبت الصرف دخل، وجملة «اذا لم تتم العملية من قبلك» في آخر تحويل صغير رمته.
+   - القاعدة: الرقم اللي يدخل الحساب غير الرقم اللي يصنّف. المحسوب أول مبلغ برا أسطر الرصيد والحد والرسوم، ولو ما بقى شي ما ينحسب. وكلمات الرفض والعروض تنقرا من العنوان بس.
+   - الاختبار: `AutoReviewPolicyTest.theMovementsOwnAmountIsCountedNeverTheBalanceLine`.
+   - ومن نفس المراجعة: الرسالة اللي انسجلت حركة تطلع من المشكوك على طول (مو بعد التمريرة)، والدورة الجاية تنبني صفوف التزاماتها بس، مو لوحة كاملة ثانية.
 
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 

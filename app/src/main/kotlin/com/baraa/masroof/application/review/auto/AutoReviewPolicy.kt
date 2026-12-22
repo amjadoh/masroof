@@ -54,7 +54,9 @@ sealed interface AutoReviewDecision {
      * false for money out. Null means it counts nowhere.
      */
     data class Quiet(val reason: QuietReason, val amount: Money?, val bankId: String? = null,
-        val incoming: Boolean? = null) : AutoReviewDecision
+        val incoming: Boolean? = null,
+        /** A counted move between the owner's own account and card: it moves the balance, not income or spending. */
+        val ownMove: Boolean = false) : AutoReviewDecision
     data class Ask(val reason: AskReason) : AutoReviewDecision
     /** Not a reading question (ownership, pairing, bank choice, retries): left exactly as it is. */
     data object NotMine : AutoReviewDecision
@@ -120,8 +122,10 @@ object AutoReviewPolicy {
         val amount = message.amount?.takeIf { it.amount.signum() > 0 } ?: amountIn(folded)
         val knownMovement = message.family != null && message.family in MOVEMENT_FAMILIES
         // A structure the user counted before is money: never set aside as plain noise.
-        if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, amount,
-            incoming = amount?.let { isIncoming(message.family, folded) })
+        // The largest number sizes the decision; what is counted is the movement's own amount, never a balance line.
+        val counted = message.amount?.takeIf { it.amount.signum() > 0 } ?: movementAmountIn(folded)
+        if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, counted ?: amount,
+            incoming = counted?.let { isIncoming(message.family, folded) })
         if (message.ignoredSimilar && !knownMovement) return AutoReviewDecision.Quiet(QuietReason.YOU_IGNORED_SIMILAR, amount)
         if (amount == null) {
             return if (knownMovement) AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null)
@@ -130,17 +134,16 @@ object AutoReviewPolicy {
         // Many banks end real transfers with "if this was not done by you"; a large amount stays doubtful unless the
         // title line itself says the operation was declined.
         val title = titleOf(folded)
-        if (NOT_EXECUTED.any { if (isLarge(amount)) title.contains(it) else folded.contains(it) }) {
-            return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
-        }
-        if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) }) {
+        if (NOT_EXECUTED.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
+        if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) } && TITLE_MOVEMENT_WORDS.none { title.contains(it) }) {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
-        if (!knownMovement && OFFER_WORDS.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
+        if (!knownMovement && OFFER_WORDS.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
         // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
         val incoming = isIncoming(message.family, folded)
-        return if (isLarge(amount)) AutoReviewDecision.Quiet(QuietReason.LARGE_UNREADABLE, amount, incoming = incoming)
-        else AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, amount, incoming = incoming)
+        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) }
+        return AutoReviewDecision.Quiet(if (isLarge(amount)) QuietReason.LARGE_UNREADABLE else QuietReason.SMALL_UNREADABLE,
+            counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove)
     }
 
     /** Money in when the family says so, or the title line does; a message that only mentions such a word lower down is money out. */
@@ -150,9 +153,15 @@ object AutoReviewPolicy {
         else -> {
             val title = titleOf(folded)
             // "Refund of a purchase" names both; the refund wins.
-            REFUND_WORDS.any { title.contains(it) } || INCOMING_WORDS.any { title.contains(it) } && OUTGOING_WORDS.none { title.contains(it) }
+            REFUND_WORDS.any { title.contains(it) } || RECEIVED_WORDS.any { title.contains(it) } ||
+                INCOMING_WORDS.any { title.contains(it) } && OUTGOING_WORDS.none { title.contains(it) }
         }
     }
+
+    /** The first amount outside balance, limit and fee lines: the movement itself. Null when every amount sits on such a line. */
+    internal fun movementAmountIn(folded: String): Money? = folded.lineSequence()
+        .filter { line -> NOT_THE_MOVEMENT.none { line.contains(it) } }
+        .firstNotNullOfOrNull { amountIn(it) }
 
     private fun titleOf(folded: String): String = folded.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
 
@@ -203,10 +212,21 @@ object AutoReviewPolicy {
     private val NOT_EXECUTED = words("مرفوض", "مرفوضة", "رفض", "غير ناجحة", "غير ناجح", "لم تتم", "تعذر", "رصيد غير كاف",
         "declined", "rejected", "unsuccessful", "failed")
 
+    /** Title wording of money moved between the owner's own account and card. */
+    private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "بين حساباتك", "بين حساباتي", "between your accounts")
+
     private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
 
-    private val INCOMING_WORDS = words("واردة", "وارده", "ايداع", "استلام", "راتب", "اضافة اموال",
-        "incoming", "inward", "credit", "deposit", "received", "salary")
+    /** "Receiving a payment" names a payment word too; receiving wins. */
+    private val RECEIVED_WORDS = words("استلام", "received")
+
+    private val INCOMING_WORDS = words("واردة", "وارده", "ايداع", "راتب", "اضافة اموال",
+        "incoming", "inward", "credited", "deposit", "salary")
+
+    private val NOT_THE_MOVEMENT = words("رصيد", "المتاح", "المتبقي", "الحد", "رسوم", "balance", "available", "limit", "fee")
+
+    /** Words that mean a movement only as the message's title ("عملية انترنت", "استلام قطة"), not anywhere in its text. */
+    private val TITLE_MOVEMENT_WORDS = words("عملية", "استلام")
 
     private val OUTGOING_WORDS = words("صادرة", "صادره", "شراء", "سحب", "خصم", "سداد", "دفع", "purchase", "outward", "debit", "withdraw", "payment")
 
@@ -215,6 +235,6 @@ object AutoReviewPolicy {
         "offer", "voucher", "limited time")
 
     private val MOVEMENT_WORDS = words("تحويل", "حوالة", "حواله", "شراء", "خصم", "سحب", "ايداع", "سداد", "دفع", "مدفوعات",
-        "استرداد", "استرجاع", "استلام", "قسط", "راتب", "واردة", "صادرة", "عملية", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",
+        "استرداد", "استرجاع", "قسط", "راتب", "واردة", "صادرة", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",
         "payment", "paid", "refund")
 }

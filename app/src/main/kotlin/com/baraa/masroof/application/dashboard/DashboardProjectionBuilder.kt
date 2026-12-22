@@ -61,12 +61,7 @@ class DashboardProjectionBuilder(
         val context = loadContext(period, transactions)
         val analysis = AnalysisDashboardProjection.build(context)
         val accounts = AccountsDashboardProjection.build(context)
-        val builtCards = cardsProjection.build(context)
-        val cards = builtCards.copy(creditFacilities = builtCards.creditFacilities.withCompanionDues(
-            dues = runCatching { cardDueSource.dues(builtCards.creditFacilities.facilities.map { it.primary }) }
-                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
-            now = clock.instant(),
-        ))
+        val cards = cardsWithDues(context)
         val doubtful = runCatching { doubtfulMovements.standing() }
             .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
         val balances = accountBalances(context, doubtful)
@@ -110,6 +105,27 @@ class DashboardProjectionBuilder(
             doubtfulMovements = doubtful,
             zoneId = zoneId,
         )
+    }
+
+    private suspend fun cardsWithDues(context: DashboardProjectionContext) = cardsProjection.build(context).let { built ->
+        built.copy(creditFacilities = built.creditFacilities.withCompanionDues(
+            dues = runCatching { cardDueSource.dues(built.creditFacilities.facilities.map { it.primary }) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
+            now = clock.instant(),
+        ))
+    }
+
+    /**
+     * Only the commitment rows of [period], with balances already computed for the period on screen: the next 30 days
+     * reach into the following period on almost every day, so this must not rebuild the whole overview.
+     */
+    suspend fun commitmentRows(
+        period: FinancialPeriod,
+        transactions: List<FinancialTransaction>,
+        balances: List<AccountBalance>,
+    ): List<CommitmentDashboardRow> {
+        val context = loadContext(period, transactions)
+        return commitmentsProjection.build(context, cardsWithDues(context).creditFacilities, balances).commitmentsOverview.rows
     }
 
     /**
