@@ -140,13 +140,15 @@ fun GlanceVault(
                     Box(Modifier.fillMaxWidth().height(MasroofSpacing.borderWidth)
                         .background(MasroofGlance.onVault.copy(alpha = MasroofGlance.vaultDividerAlpha)))
                     Spacer(Modifier.height(MasroofGlance.innerGap))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        Box(Modifier.size(MasroofGlance.tightGap).background(MasroofGlance.vaultAccent, CircleShape))
-                        Text(owedLabel, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
+                    BesideOrUnder(secondWidest = 0, firstMin = MasroofGlance.dueTextMin, Modifier.fillMaxWidth(), first = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                            Box(Modifier.size(MasroofGlance.tightGap).background(MasroofGlance.vaultAccent, CircleShape))
+                            Text(owedLabel, style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
+                        }
+                    }, second = {
                         Text(glanceMoney(owedAmount, MasroofGlance.caption), style = MasroofGlance.figure,
                             color = MasroofGlance.vaultAccent, maxLines = 1)
-                    }
+                    })
                 }
               }
             }

@@ -194,7 +194,7 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
  * (a narrow phone, a large font), [second] goes under [first], so neither is squeezed or cut.
  */
 @Composable
-private fun BesideOrUnder(secondWidest: Int, firstMin: Dp, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+internal fun BesideOrUnder(secondWidest: Int, firstMin: Dp, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
     Layout(content = { Box { first() }; Box { second() } }, modifier = modifier) { (text, figure), constraints ->
         val width = constraints.maxWidth
         val gap = MasroofGlance.innerGap.roundToPx()
@@ -202,8 +202,10 @@ private fun BesideOrUnder(secondWidest: Int, firstMin: Dp, modifier: Modifier, f
         val left = width - maxOf(end.width, secondWidest) - gap
         if (left >= firstMin.toPx() * fontScale.coerceAtLeast(1f)) {
             val start = text.measure(Constraints(maxWidth = left))
-            layout(width, maxOf(start.height, end.height)) {
-                start.placeRelative(0, 0)
+            // One line beside one line shares its middle; a name of several lines keeps the amount beside its first.
+            val height = maxOf(start.height, end.height)
+            layout(width, height) {
+                start.placeRelative(0, if (start.height < end.height) (height - start.height) / 2 else 0)
                 end.placeRelative(width - end.width, 0)
             }
         } else {
