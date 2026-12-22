@@ -1150,8 +1150,8 @@ class TransactionReconciliationService(
     }
 
     /**
-     * The bank sent one message again under a new id: the same sender and the same text, word for word, within a
-     * day of an earlier copy. Only a text that states its own date and time counts, so two real movements never
+     * The bank sent one message again under a new id: the same sender and the same text, word for word, within two
+     * minutes of an earlier copy. Only a text that states its own date and time counts, so two real movements never
      * share it; the earliest copy is the movement and every later one is a repeat.
      */
     private suspend fun isBankRepeat(rawSmsId: String): Boolean {
@@ -1160,8 +1160,8 @@ class TransactionReconciliationService(
         val from = raw.receivedAt.minus(BANK_REPEAT_WINDOW)
         return listOf(true, false).any { live ->
             rawSmsRepository.listCrossSourceNearDuplicates(raw.sender, raw.bodyHash, from, raw.receivedAt, live).any { other ->
-                // Two real movements of one minute arrive together; the bank's own repeat comes minutes later.
-                other.id != raw.id && java.time.Duration.between(other.receivedAt, raw.receivedAt) >= BANK_REPEAT_MIN_GAP
+                // Strictly earlier: two inbox rows of one instant are the provider's own two messages, kept as they are.
+                other.id != raw.id && other.receivedAt < raw.receivedAt
             }
         }
     }
@@ -1177,8 +1177,8 @@ class TransactionReconciliationService(
     private companion object {
         /** [com.baraa.masroof.application.interpretation.AutomaticInterpretationWriteGuard] refusals of outdated evidence. */
         val STALE_EVIDENCE_REFUSALS = setOf("stale_family_inference", "stale_pattern_definition")
-        val BANK_REPEAT_WINDOW: java.time.Duration = java.time.Duration.ofHours(24)
-        val BANK_REPEAT_MIN_GAP: java.time.Duration = java.time.Duration.ofMinutes(2)
+        /** Every repeat seen in real bank traffic arrived within two minutes of its first copy. */
+        val BANK_REPEAT_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(2)
         val STATED_TIME = Regex("(?<![0-9])[0-9]{1,2}:[0-9]{2}(?![0-9])")
         val STATED_DATE = Regex("(?<![0-9])[0-9]{1,4}[-/][0-9]{1,2}[-/][0-9]{1,4}(?![0-9])")
     }

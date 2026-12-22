@@ -181,18 +181,20 @@ class OwnAccountFromHolderTest {
     fun aMessageTheBankSendsAgainUnderANewIdIsCountedOnce() = runBlocking {
         val body = "ايداع رواتب\nمبلغ SAR 900\nحساب4321*\nفي 04/05/26 18:00"
         leg("first", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T18:00:00", body = body)
-        leg("again", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T18:03:00", body = body)
+        leg("again", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T18:01:00", body = body)
+        // The same words hours later are not the bank repeating itself.
+        leg("hours", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T22:00:00", body = body)
         // Another day's salary states another date: a movement of its own.
         leg("next", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-06-04T18:00:00", body = body.replace("04/05/26", "04/06/26"))
         // The same words with no date and time of their own prove nothing: both stay.
         leg("bare-1", SNB, MessageFamily.TRANSFER_IN, "40.00", null, MAIN, null, "2026-05-06T10:00:00", body = "حوالة واردة\nمبلغ SAR 40")
-        leg("bare-2", SNB, MessageFamily.TRANSFER_IN, "40.00", null, MAIN, null, "2026-05-06T10:05:00", body = "حوالة واردة\nمبلغ SAR 40")
+        leg("bare-2", SNB, MessageFamily.TRANSFER_IN, "40.00", null, MAIN, null, "2026-05-06T10:01:00", body = "حوالة واردة\nمبلغ SAR 40")
         reconciliation.reconcileStoredEvents()
-        assertEquals(setOf("first", "next", "bare-1", "bare-2"), listOf("first", "again", "next", "bare-1", "bare-2").filter { ftRepo.isRawSmsLinked(it) }.toSet())
+        assertEquals(setOf("first", "hours", "next", "bare-1", "bare-2"), listOf("first", "again", "hours", "next", "bare-1", "bare-2").filter { ftRepo.isRawSmsLinked(it) }.toSet())
         // Arriving alone later, the repeat is still a repeat.
         reconciliation.reconcileAffectedRawSmsIds(listOf("again"))
         assertTrue(!ftRepo.isRawSmsLinked("again"))
-        assertEquals(4, ftRepo.listAll().size)
+        assertEquals(5, ftRepo.listAll().size)
     }
 
     /** «حوالة واردة محلية … من *1111 NAME»: the sender's bank is not named, only the account's last digits. */
