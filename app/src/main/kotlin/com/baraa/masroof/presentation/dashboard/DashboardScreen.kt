@@ -331,7 +331,7 @@ private fun DashboardCustomizableSections(
             when (entry.id) {
                 DashboardSectionId.HERO -> {
                     // All the cash; swipe it for in and out against last month.
-                    HomeDoubtLine(state.doubtfulReading, onOpenDoubtful)
+                    HomeDoubtLine(state.glance?.doubtfulReading, onOpenDoubtful)
                     Spacer(Modifier.height(MasroofSpacing.sectionGap))
                     HomeCashCard(state, onOpenAccountsSummary, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
                         Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY))

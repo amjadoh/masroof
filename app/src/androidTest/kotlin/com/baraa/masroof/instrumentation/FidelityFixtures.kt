@@ -128,7 +128,7 @@ internal object FidelityFixtures {
                 due("glance-net", CommitmentDashboardSource.USER, "الإنترنت", "200", 16),
                 due("glance-gym", CommitmentDashboardSource.USER, "اشتراك النادي", "350", 24)),
             today = today, monthEnd = today.plusDays(12), cards = MoneyAtAGlance.cards(allCards))
-        return DashboardUiState(loading=false, period=period, glance=glance, doubtfulReading=money("430"),
+        return DashboardUiState(loading=false, period=period, glance=glance.copy(doubtfulReading=money("430")),
             previousTotals=PeriodTotals(period, money("12400"), money("9100")),
             summary=MonthlyFinancialSummary(period,Currency.SAR,money("3850"),money("150"),signed("3700"),money("12000"),money("1000"),money("500"),money("2200"),money("400"),money("1000"),17,2),
             flowDetailGrouping=CurrentAccountFlowDetailGrouper.group(transactions,emptyList(),Currency.SAR,emptyMap(),
