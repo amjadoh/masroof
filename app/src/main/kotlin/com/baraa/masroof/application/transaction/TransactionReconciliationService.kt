@@ -8,6 +8,12 @@ import com.baraa.masroof.domain.matching.BankTransferFeePolicy
 import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
 import com.baraa.masroof.domain.matching.TransactionMatcher
 import com.baraa.masroof.domain.rules.CashDepositPolicy
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
+import com.baraa.masroof.domain.rules.LiabilityFundingLedger
+import com.baraa.masroof.domain.rules.LiabilityMovement
+import com.baraa.masroof.domain.ids.FinancialContainerIdParser
+import com.baraa.masroof.domain.model.AccountReference
+import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.domain.matching.TransferMatchCandidate
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
@@ -626,10 +632,11 @@ class TransactionReconciliationService(
             }
         }
 
-        for (candidate in stillOpen) {
-            if (scope != null && candidate.event.rawSmsId !in scope.rawSmsIds) continue
-            if (candidate.event.rawSmsId in matchedRawSmsIds) continue
-            if (financialTransactionRepository.isRawSmsLinked(candidate.event.rawSmsId)) continue
+        for (open in stillOpen) {
+            if (scope != null && open.event.rawSmsId !in scope.rawSmsIds) continue
+            if (open.event.rawSmsId in matchedRawSmsIds) continue
+            if (financialTransactionRepository.isRawSmsLinked(open.event.rawSmsId)) continue
+            val candidate = toOwnHostedAccount(open)
             val ownSource = ownAccountFromHolder?.ownSource(candidate.event, candidate.destinationOwnership)
             when (
                 val unmatched = if (ownSource != null || isCashDeposit(candidate.event, candidate.destinationOwnership)) {
@@ -709,6 +716,12 @@ class TransactionReconciliationService(
             val refunds = upgradeCreditCardRefunds(records)
             failed += refunds.failed
             failedRawSmsIds += refunds.failedRawSmsIds
+            val hosted = upgradeTransfersToOwnHostedAccounts(records)
+            failed += hosted.failed
+            failedRawSmsIds += hosted.failedRawSmsIds
+            val lenders = upgradeFinanceCompanyPayments(records)
+            failed += lenders.failed
+            failedRawSmsIds += lenders.failedRawSmsIds
         }
         var fromOwnAccounts = upgradeIncomeFromOwnAccounts(records)
         // An account added in this pass (above, or by the upgrade itself) also explains its older transfers,
@@ -729,6 +742,11 @@ class TransactionReconciliationService(
         failedRawSmsIds += healedLoans.failedRawSmsIds
         settledRawSmsIds += healedLoans.settledRawSmsIds
         reviewCandidates.removeAll { it.rawSmsId in settledRawSmsIds }
+        if (scope == null) {
+            val inside = upgradeDebitsInsideFinancing()
+            failed += inside.failed
+            failedRawSmsIds += inside.failedRawSmsIds
+        }
 
         val summary = ReconciliationSummary(
             assembledSingle = assembledSingle,
@@ -1140,6 +1158,138 @@ class TransactionReconciliationService(
         return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
     }
 
+    /**
+     * The owner's account behind a transfer out «عبر» a bank that only hosts its IBAN: the IBAN's last digits are the
+     * digits of the owner's account in a bank [TransactionMatcher.banksHostedBy] lists. Null for every other transfer.
+     */
+    private suspend fun ownHostedAccount(event: ParsedEvent): AccountReference? {
+        if (event.messageFamily != MessageFamily.TRANSFER_OUT) return null
+        val stated = event.destinationAccountRef ?: return null
+        val digits = stated.maskedNumber?.filter(Char::isDigit).orEmpty()
+        if (digits.length < HOSTED_SUFFIX_DIGITS) return null
+        for (bank in TransactionMatcher.banksHostedBy(stated.bank)) {
+            for (masked in listOfNotNull(digits, stated.maskedNumber?.trim()).distinct()) {
+                val reference = AccountReference(bank, masked)
+                if (ownershipResolver.resolveAccount(reference) == OwnershipStatus.OWNED) return reference
+            }
+        }
+        return null
+    }
+
+    /** A transfer that went to the owner's own hosted account is a move between own accounts, with or without its second message. */
+    private suspend fun toOwnHostedAccount(candidate: TransferMatchCandidate): TransferMatchCandidate {
+        if (candidate.sourceOwnership != OwnershipStatus.OWNED || candidate.destinationOwnership != OwnershipStatus.UNKNOWN) return candidate
+        val own = ownHostedAccount(candidate.event) ?: return candidate
+        return candidate.copy(event = candidate.event.copy(destinationAccountRef = own), destinationOwnership = OwnershipStatus.OWNED)
+    }
+
+    /** Transfers posted as money to someone else before [ownHostedAccount]: re-saved under their own id as own transfers. */
+    private suspend fun upgradeTransfersToOwnHostedAccounts(records: List<ParsedEventRecord>): UpgradePassResult {
+        var failed = 0
+        val failedIds = linkedSetOf<String>()
+        for (record in records) {
+            val event = record.event
+            if (event.messageFamily != MessageFamily.TRANSFER_OUT) continue
+            if (TransactionMatcher.banksHostedBy(event.destinationAccountRef?.bank ?: continue).isEmpty()) continue
+            val own = ownHostedAccount(event) ?: continue
+            val destinationId = FinancialContainerIdFactory.accountId(own) ?: continue
+            val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
+            if (posted.type != FinancialTransactionType.EXTERNAL_TRANSFER_OUT || posted.linkedParsedEventIds.size != 1) continue
+            if (posted.sourceContainerId == null || posted.sourceContainerId == destinationId) continue
+            if (preservesExplicitUserDecision(event.rawSmsId)) continue
+            val healed = posted.copy(type = FinancialTransactionType.SELF_TRANSFER, destinationContainerId = destinationId)
+            if (!financialTransactionRepository.update(healed)) {
+                failed++
+                failedIds += event.rawSmsId
+            }
+        }
+        return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
+    }
+
+    /** Purchases, bills and transfers to a finance company posted before [FinanceCompanyPolicy]: re-saved as commitment payments. */
+    private suspend fun upgradeFinanceCompanyPayments(records: List<ParsedEventRecord>): UpgradePassResult {
+        var failed = 0
+        val failedIds = linkedSetOf<String>()
+        for (record in records) {
+            val event = record.event
+            if (event.messageFamily != MessageFamily.PURCHASE && event.messageFamily != MessageFamily.BILL_PAYMENT &&
+                event.messageFamily != MessageFamily.TRANSFER_OUT) continue
+            val names = listOfNotNull(event.merchant, event.counterparty, record.details.biller)
+            if (names.none(FinanceCompanyPolicy::isFinanceCompany)) continue
+            val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
+            if (posted.linkedParsedEventIds.size != 1) continue
+            val healed = FinanceCompanyPolicy.asRepayment(posted, listOfNotNull(record.details.biller))
+            if (healed == posted || preservesExplicitUserDecision(event.rawSmsId)) continue
+            if (!financialTransactionRepository.update(healed)) {
+                failed++
+                failedIds += event.rawSmsId
+            }
+        }
+        return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
+    }
+
+    /**
+     * Installments and fees debited inside a financing account from money an earlier payment already put there
+     * ([LiabilityFundingLedger]): marked so they count nowhere. The whole history is worked out again each time, so
+     * a mark comes off when the payment behind it is gone. A row the user decided by hand is left alone.
+     */
+    private suspend fun upgradeDebitsInsideFinancing(): UpgradePassResult {
+        val rows = financialTransactionRepository.listByTypes(
+            listOf(FinancialTransactionType.LOAN_REPAYMENT, FinancialTransactionType.FEE, FinancialTransactionType.ADJUSTMENT),
+        )
+        fun loanBank(id: String?): String? = id?.takeIf { it.startsWith("loan:") }?.split(':')?.getOrNull(1)
+        fun containerBank(id: String?): String? =
+            FinancialContainerIdParser.accountBankId(id) ?: FinancialContainerIdParser.cardBankId(id)
+        val funding = rows.filter { row ->
+            val bank = loanBank(row.destinationContainerId)
+            row.type == FinancialTransactionType.LOAN_REPAYMENT && bank != null && row.sourceContainerId != null &&
+                !containerBank(row.sourceContainerId).equals(bank, ignoreCase = true)
+        }
+        if (funding.isEmpty()) return UpgradePassResult()
+        val fundingIds = funding.mapTo(hashSetOf()) { it.id }
+        val candidates = rows.filter { row ->
+            row.id !in fundingIds && row.linkedParsedEventIds.size == 1 &&
+                (row.type != FinancialTransactionType.ADJUSTMENT || FinanceCompanyPolicy.insideOriginalType(row) != null)
+        }
+        val recordsByEvent = loadByRawSmsIds(financialTransactionRepository.listRawSmsIdsForTransactions(candidates.map { it.id }))
+            .associateBy { it.event.id }
+        val fundedBanks = funding.mapNotNullTo(hashSetOf()) { loanBank(it.destinationContainerId) }
+        val debits = candidates.mapNotNull { row ->
+            val record = recordsByEvent[row.linkedParsedEventIds.single()] ?: return@mapNotNull null
+            val family = record.event.messageFamily
+            if (family != MessageFamily.FINANCING_INSTALLMENT && family != MessageFamily.FEE) return@mapNotNull null
+            val bank = record.event.bank.id
+            if (bank !in fundedBanks) return@mapNotNull null
+            val sourceBank = containerBank(row.sourceContainerId)
+            if (sourceBank != null && !sourceBank.equals(bank, ignoreCase = true)) return@mapNotNull null
+            Triple(row, record, bank)
+        }
+        fun movement(row: FinancialTransaction, bank: String, isFunding: Boolean) = LiabilityMovement(
+            id = row.id, bankId = bank, day = row.occurredAt.atZone(zoneId).toLocalDate(), at = row.occurredAt,
+            amount = row.amount.amount, funding = isFunding,
+        )
+        val covered = LiabilityFundingLedger.coveredDebits(
+            funding.filter { it.amount.currency == Currency.SAR }.map { movement(it, requireNotNull(loanBank(it.destinationContainerId)), true) } +
+                debits.filter { it.first.amount.currency == Currency.SAR }.map { (row, _, bank) -> movement(row, bank, false) },
+        )
+        var failed = 0
+        val failedIds = linkedSetOf<String>()
+        for ((row, record, _) in debits) {
+            val marked = FinanceCompanyPolicy.insideOriginalType(row) != null
+            val healed = when {
+                row.id in covered && !marked -> FinanceCompanyPolicy.markInside(row)
+                row.id !in covered && marked -> FinanceCompanyPolicy.unmarkInside(row)
+                else -> continue
+            }
+            if (preservesExplicitUserDecision(record.event.rawSmsId)) continue
+            if (!financialTransactionRepository.update(healed)) {
+                failed++
+                failedIds += record.event.rawSmsId
+            }
+        }
+        return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
+    }
+
     /** Cash put into the owner's own account ([CashDepositPolicy]): the message names no sender and its title says so. */
     private suspend fun isCashDeposit(event: ParsedEvent, destinationOwnership: OwnershipStatus): Boolean =
         event.messageFamily == MessageFamily.TRANSFER_IN && event.sourceAccountRef == null &&
@@ -1151,6 +1301,8 @@ class TransactionReconciliationService(
     private companion object {
         /** [com.baraa.masroof.application.interpretation.AutomaticInterpretationWriteGuard] refusals of outdated evidence. */
         val STALE_EVIDENCE_REFUSALS = setOf("stale_family_inference", "stale_pattern_definition")
+        /** An IBAN's last digits name an account only when at least this many are written. */
+        const val HOSTED_SUFFIX_DIGITS = 4
     }
 
     private suspend fun upgradePersist(
@@ -1244,7 +1396,9 @@ class TransactionReconciliationService(
         companions: List<FinancialTransaction> = emptyList(),
     ): PersistOutcome =
         when (guardedWrite(rawSmsIds, evidence) {
-            val attributed = confirmedLoanPayments?.attribute(transaction, rawSmsIds.map { evidence.getValue(it) }) ?: transaction
+            val confirmed = confirmedLoanPayments?.attribute(transaction, rawSmsIds.map { evidence.getValue(it) }) ?: transaction
+            // Money to a finance company settles a commitment, whichever account or card paid it.
+            val attributed = FinanceCompanyPolicy.asRepayment(confirmed, rawSmsIds.mapNotNull { evidence[it]?.details?.biller })
             if (companions.isEmpty()) financialTransactionRepository.save(attributed, rawSmsIds)
             else financialTransactionRepository.save(attributed, rawSmsIds, companions)
         }) {

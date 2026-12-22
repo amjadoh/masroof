@@ -9,6 +9,7 @@ import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.period.FinancialPeriod
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -96,11 +97,21 @@ object CommitmentsOverviewBuilder {
         accountBalances: List<AccountBalance> = emptyList(),
         /** Charges before the period, so a subscription expects what it last cost (bank fees included). */
         paymentHistory: List<FinancialTransaction> = emptyList(),
+        /** Transfers that paid a financing off ([FinanceCompanyPolicy.SETTLEMENT]), from any time: they close its commitment. */
+        settlements: List<FinancialTransaction> = emptyList(),
     ): CommitmentsOverview {
         val sources = transactions.associateBy { it.id }
-        val visibleCommitments = commitments.filter { isCommitmentVisibleInPeriod(it, salaryPeriod, zoneId) }
-            .filter { occurrencesInPeriod(it, salaryPeriod).isNotEmpty() }.sortedBy { it.id }
         val start = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
+        val visibleCommitments = commitments.filter { isCommitmentVisibleInPeriod(it, salaryPeriod, zoneId) }
+            .filter { occurrencesInPeriod(it, salaryPeriod).isNotEmpty() }
+            // A financing paid off before this period has nothing left to pay.
+            .filterNot { commitment ->
+                settlements.any { paidOff ->
+                    paidOff.occurredAt < start && FinanceCompanyPolicy.isSettlement(paidOff) &&
+                        matchesCommitmentPayment(paidOff, commitment, primaryCurrency, sarEquivalents,
+                            source = sources[commitment.sourceTransactionId], identities = paymentIdentities)
+                }
+            }.sortedBy { it.id }
         val end = FinancialPeriodPolicy.toExclusiveEndInstant(salaryPeriod.endDateExclusive, zoneId)
         val owners = transactions.filter { it.occurredAt >= start && it.occurredAt < end }.associate { tx ->
             val matching = visibleCommitments.filter { c -> matchesCommitmentPayment(tx, c, primaryCurrency, sarEquivalents,
@@ -353,6 +364,7 @@ object CommitmentsOverviewBuilder {
             if (!paid && loan.remainingBalance?.amount?.signum() == 0) {
                 return@mapNotNull null
             }
+            if (!paid && looksClosed(loan, salaryPeriod, zoneId)) return@mapNotNull null
             val amount = when {
                 paid -> Money(loan.salaryPeriodPayment.amount, loan.salaryPeriodPayment.currency)
                 loan.latestInstallmentAmount != null -> loan.latestInstallmentAmount
@@ -381,6 +393,18 @@ object CommitmentsOverviewBuilder {
         while (next.isBefore(salaryPeriod.startDate)) { months++; next = last.plusMonths(months) }
         return next
     }
+
+    /**
+     * A loan that took no installment for [CLOSED_AFTER_MONTHS] months before this period is closed (paid off early or
+     * moved): it stops showing a payment date. Its next installment message brings it back by itself.
+     */
+    internal fun looksClosed(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): Boolean {
+        val last = loan.latestInstallmentAsOf?.atZone(zoneId)?.toLocalDate() ?: return false
+        return last.plusMonths(CLOSED_AFTER_MONTHS).isBefore(salaryPeriod.startDate)
+    }
+
+    /** Two missed monthly installments and a few days of slack. */
+    private const val CLOSED_AFTER_MONTHS = 3L
 
     internal fun isCommitmentVisibleInPeriod(
         commitment: Commitment,
@@ -505,7 +529,7 @@ object CommitmentsOverviewBuilder {
         source: FinancialTransaction? = null,
         identities: Map<String, CommitmentPaymentIdentity> = emptyMap(),
     ): Boolean {
-        if (!CommitmentPaymentIdentity.supports(transaction.type)) return false
+        if (!CommitmentPaymentIdentity.supports(transaction)) return false
         val txAmount = TransactionAmountResolver.effectiveAmount(
             tx = transaction,
             primaryCurrency = primaryCurrency,

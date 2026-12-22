@@ -703,6 +703,81 @@ class CommitmentsOverviewBuilderTest {
         assertEquals(Money.of("900.00", Currency.SAR), overview.remaining)
     }
 
+    /** Invented loan. One that stopped taking installments months ago is closed and shows no payment date. */
+    @Test
+    fun loanWithNoInstallmentForMonths_isClosedAndOmitted() {
+        fun rows(lastInstallment: String) = CommitmentsOverviewBuilder.build(
+            salaryPeriod = period,
+            commitments = emptyList(),
+            creditFacilities = CreditFacilitiesOverview(facilities = emptyList(), debitCards = emptyList(), currency = Currency.SAR),
+            loansOverview = LoansOverview(
+                loans = listOf(
+                    LoanOverview(
+                        bank = Bank.BANK_ALJAZIRA,
+                        loanType = LoanType.PERSONAL,
+                        displayLabel = "Personal loan",
+                        remainingBalance = null,
+                        remainingBalanceAsOf = null,
+                        latestInstallmentAmount = Money.of("900.00", Currency.SAR),
+                        latestInstallmentAsOf = Instant.parse(lastInstallment),
+                        salaryPeriodPayment = SignedMoneyAmount.zero(Currency.SAR),
+                        salaryPeriodLabel = "27 July",
+                    ),
+                ),
+                salaryPeriodLabel = "27 July",
+                currency = Currency.SAR,
+            ),
+            transactions = emptyList(),
+            primaryCurrency = Currency.SAR,
+            sarEquivalents = emptyMap(),
+            zoneId = zone,
+        ).rows
+        assertTrue(rows("2026-03-27T06:00:00Z").isEmpty())
+        // One missed month is only a late installment.
+        assertEquals(1, rows("2026-05-27T06:00:00Z").size)
+    }
+
+    /** Invented lender. A transfer that paid the financing off closes the commitment written for it from the next period on. */
+    @Test
+    fun commitmentOfAFinancingPaidOffByTransfer_isClosed() {
+        val installment = transaction("tx-lender-1", "TEST FINANCE COMPANY", "700", Instant.parse("2026-06-01T09:00:00Z"),
+            type = FinancialTransactionType.LOAN_REPAYMENT)
+        val financing = commitment("TEST FINANCE COMPANY", Money.of("700.00", Currency.SAR), installment.id, CommitmentRecurrence.MONTHLY,
+            transactionDate = LocalDate.parse("2026-06-01"), updatedAt = Instant.parse("2026-06-01T10:00:00Z"))
+        val paidOff = transaction("tx-lender-off", "TEST FINANCE COMPANY", "9000", Instant.parse("2026-07-10T09:00:00Z"),
+            type = FinancialTransactionType.LOAN_REPAYMENT).copy(categoryId = com.baraa.masroof.domain.rules.FinanceCompanyPolicy.SETTLEMENT)
+        fun rows(settlements: List<FinancialTransaction>) = CommitmentsOverviewBuilder.build(
+            salaryPeriod = period,
+            commitments = listOf(financing),
+            creditFacilities = CreditFacilitiesOverview(facilities = emptyList(), debitCards = emptyList(), currency = Currency.SAR),
+            loansOverview = LoansOverview(emptyList(), null, Currency.SAR),
+            transactions = listOf(installment),
+            primaryCurrency = Currency.SAR,
+            sarEquivalents = emptyMap(),
+            zoneId = zone,
+            settlements = settlements,
+        ).rows
+        assertEquals(CommitmentPaymentStatus.UNPAID, rows(emptyList()).single().status)
+        assertTrue(rows(listOf(paidOff)).isEmpty())
+        // An ordinary installment to the same lender closes nothing.
+        assertEquals(1, rows(listOf(paidOff.copy(categoryId = null))).size)
+    }
+
+    /** Invented lender. A card or bill payment to a finance company pays the commitment written for it. */
+    @Test
+    fun paymentToAFinanceCompany_paysItsCommitment() {
+        val first = transaction("tx-fin-1", "TEST FINANCE COMPANY", "700", Instant.parse("2026-07-01T09:00:00Z"),
+            type = FinancialTransactionType.LOAN_REPAYMENT)
+        val second = transaction("tx-fin-2", "TEST FINANCE COMPANY", "700", Instant.parse("2026-08-01T09:00:00Z"),
+            type = FinancialTransactionType.LOAN_REPAYMENT)
+        val financing = commitment("TEST FINANCE COMPANY", Money.of("700.00", Currency.SAR), first.id, CommitmentRecurrence.MONTHLY,
+            transactionDate = LocalDate.parse("2026-07-01"), updatedAt = Instant.parse("2026-07-01T10:00:00Z"))
+        assertEquals(CommitmentPaymentStatus.PAID, buildWith(listOf(financing), listOf(first, second)).rows.single().status)
+        // A bank loan's own installment names its loan: the loan row carries it, never a commitment of the same name.
+        val bankLoan = second.copy(destinationContainerId = "loan:BANK_ALJAZIRA:PERSONAL")
+        assertEquals(CommitmentPaymentStatus.UNPAID, buildWith(listOf(financing), listOf(first, bankLoan)).rows.single().status)
+    }
+
     @Test
     fun paidOffLoanWithoutPeriodPayment_isOmitted() {
         val overview = CommitmentsOverviewBuilder.build(

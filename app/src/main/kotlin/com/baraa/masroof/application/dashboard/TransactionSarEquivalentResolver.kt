@@ -53,7 +53,10 @@ class TransactionSarEquivalentResolver(
             val appliedRate = tx.appliedExchangeRate
             val appliedSource = tx.exchangeRateSource
             // A market estimate cannot establish the actual account debit for a prepaid top-up.
-            if (prepaidTopUp && appliedSource != null && appliedSource != ExchangeRateSource.SMS) continue
+            if (prepaidTopUp && appliedSource != null && appliedSource != ExchangeRateSource.SMS) {
+                peggedTopUp(tx, primaryCurrency)?.let { result[tx.id] = it }
+                continue
+            }
             if (appliedRate != null && appliedSource != null) {
                 resolutionFromRate(
                     tx = tx,
@@ -87,7 +90,10 @@ class TransactionSarEquivalentResolver(
                 continue
             }
 
-            if (prepaidTopUp) continue
+            if (prepaidTopUp) {
+                peggedTopUp(tx, primaryCurrency)?.let { result[tx.id] = it }
+                continue
+            }
             val merchant = tx.merchant
                 ?: tx.linkedParsedEventIds.firstNotNullOfOrNull { parsedByEventId[it]?.event?.merchant }
             val historicalRate = rateIndex.rateForMerchant(merchant, tx.amount.currency, tx.occurredAt)
@@ -123,6 +129,21 @@ class TransactionSarEquivalentResolver(
             }
         }
         return result
+    }
+
+    /**
+     * The dollar is pegged to the riyal, so a traveler card's dollar top-up has one account debit, and the bank's
+     * statement takes exactly this. Any other currency still needs the message's own rate.
+     */
+    private fun peggedTopUp(tx: FinancialTransaction, primaryCurrency: Currency): SarEquivalentResolution? {
+        if (tx.amount.currency != Currency.USD) return null
+        val sar = ForeignPurchaseSarConverter.foreignToSar(tx.amount, USD_PEG, null, primaryCurrency) ?: return null
+        return SarEquivalentResolution(sarAmount = sar, exchangeRate = USD_PEG, source = ExchangeRateSource.MARKET)
+    }
+
+    private companion object {
+        /** Saudi riyals per US dollar: the official peg. */
+        val USD_PEG: java.math.BigDecimal = java.math.BigDecimal("3.75")
     }
 
     private fun persistedZoneIdByEventId(transactions: List<FinancialTransaction>): Map<String, String> {

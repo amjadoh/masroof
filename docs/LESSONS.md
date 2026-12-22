@@ -90,13 +90,31 @@
    - القاعدة: لو القراءتين ممكنة وقراءة اليوم أول أبعد من أسبوع عن يوم الوصول وقراءة الشهر أول داخل الأسبوع، ناخذ الشهر أول. لو الثنتين بعيدة تبقى القاعدة (اليوم أول). التاريخ اللي له قراءة وحدة ينقرا مثل ما هو.
    - الاختبار: `DateGrammarMonthFirstTest.aDayFirstReadingFarFromArrivalIsRefusedWhenMonthFirstIsNear`.
 
+21. **الدفع لشركة تمويل كان ينحسب شراء أو تحويل لغيرك.**
+   - السبب: التصنيف يشوف نوع الرسالة بس (شراء، فاتورة، حوالة)، وما يشوف إن المستلم شركة تمويل.
+   - القاعدة: أي دفع لشركة تمويل معروفة (بالاسم، أو كلمة «للتمويل» وأخواتها) من أي حساب أو بطاقة: سداد التزام. الشراء بالبطاقة والفاتورة قسط. والحوالة البنكية لها سداد للتمويل نفسه: تطلع من الحساب وما تدخل خرج الشهر، وتقفل الالتزام المكتوب لها. والقديم يتصلح في أول مطابقة كاملة.
+   - الاختبارات: `FinanceCompanyPolicyTest`، و`FinanceCompanyPaymentsTest.paymentsToAFinanceCompanyAreCommitmentPaymentsNotPurchasesOrTransfersToOthers`، و`aPurchasePostedBeforeTheRuleIsHealedByTheNextFullPass`، و`MoneyAtAGlanceTest.travelerCardSpendingCountsInRiyalsAndAFinancingPaidOffByTransferDoesNot`، و`CommitmentsOverviewBuilderTest.paymentToAFinanceCompany_paysItsCommitment`.
+22. **القرض المقفل بقى يطلع في مواعيد السداد.**
+   - السبب: موعد القسط الجاي ينحسب من آخر قسط مهما كان قديم.
+   - القاعدة: القرض اللي ما انخصم منه قسط من ثلاث شهور قبل الفترة يعتبر مقفل وما يطلع، ويرجع لحاله لو جت رسالة قسط. والالتزام اللي انسدد تمويله بحوالة ما يطلع من الفترة اللي بعدها.
+   - الاختبارات: `CommitmentsOverviewBuilderTest.loanWithNoInstallmentForMonths_isClosedAndOmitted`، و`commitmentOfAFinancingPaidOffByTransfer_isClosed`.
+23. **رسوم التأخير وبقية القسط داخل حساب التمويل انحسبت مرة ثانية.**
+   - السبب: السداد انحسب لما طلع من حسابك أو بطاقتك، وبعدها حساب التمويل خصم القسط والرسوم من نفس الفلوس، وكل خصم انسجل خرج جديد.
+   - القاعدة: كل سداد يدخل حساب التمويل يعبّي رصيد، والخصم اللي يغطيه هالرصيد (قسط أو رسوم، حتى لو بعد أيام) ما ينحسب. الخصم اللي فلوسه جت بطريق ثاني (تحويل بين حساباتك) يلقى الرصيد فاضي وينحسب. ينعاد الحساب كامل كل مطابقة.
+   - الاختبارات: `FinanceCompanyPolicyTest.aPaymentCoversTheInstallmentTheLateFeeAndTheRestTakenLater`، و`aDebitNoPaymentFedStaysCounted`، و`FinanceCompanyPaymentsTest.debitsInsideTheFinancingFedByAnEarlierPaymentAreNotCountedAgain`.
+24. **مشتريات بطاقة المسافر ما كانت في خرج الشهر، وتعبئتها بالدولار ما تحولت للريال.**
+   - السبب: صرف الحساب يتجاهل اللي مصدره بطاقة، وصرف البطاقات للائتمانية بس. والتعبئة بالدولار بدون سعر في الرسالة كانت تنرمى.
+   - القاعدة: اللي تدفعه بطاقة المسافر خرج بالريال (بسعر الرسالة، أو السوق)، واستردادها ينقصه. وتعبئتها من الحساب تحويل لنفسه ما ينحسب خرج، فما فيه تكرار. والتعبئة بالدولار تتحول بالسعر الثابت 3.75، وهو نفس خصم كشف البنك.
+   - الاختبارات: `MoneyAtAGlanceTest.travelerCardSpendingCountsInRiyalsAndAFinancingPaidOffByTransferDoesNot`، و`TransactionSarEquivalentResolverTest.prepaidTopUpNeverUsesMarketEstimateForAccountDebit`.
+25. **التحويل لمحفظة برق كان يحتاج رسالة برق عشان ينربط.**
+   - وش انقاس: 20 حوالة «عبر:ARAB NATIONAL BANK» في الرسايل. 14 لها رسالة برق خلال دقايق، 2 وصلت رسالتها بعد ربع ساعة وأكثر، و4 بدون رسالة برق أبداً. والصيغة العربية ما جت ولا مرة. وآخر أرقام الآيبان فيها ثلاث قيم، يعني مو كلها لمحفظته.
+   - القاعدة: الربط بآخر أرقام الآيبان نفسها: الحوالة عبر البنك اللي يستضيف آيبان محفظتك، وآخر أرقامها أرقام محفظتك، تحويل لنفسه حتى لو رسالة المحفظة ما وصلت. غيرها يبقى تحويل لغيرك. والقديم يتصلح في أول مطابقة كاملة.
+   - الاختبار: `FinanceCompanyPaymentsTest.aTransferToTheOwnersWalletThroughItsIbanBankIsAnOwnMoveEvenWithoutTheWalletsMessage`.
+
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 
 كل واحد منها يحتاج إصلاح واختبار رجوع قبل ما يتشال من هنا.
 
 - تمارا وتابي وتمويل بنك ما يرسل رسايل: ما فيه جدول دفعات يدوي، ولا أنماط لرسايلهم.
-- الدفع لشركة تمويل، سواء كان تحويل أو من بطاقة، ينحسب تحويل لغيرك أو شراء. المفروض ينحسب سداد التزام.
-- رسوم تأخير الإمارات وبقية القسط تنحسب مرتين.
 - الحوالة اللي ما فيها حساب مصدر تنحط على الحساب الرئيسي.
 - الحوالة الواردة الداخلية من الأهلي تنحط على حساب المرسل.
-- مشتريات بطاقة المسافر بالدولار ما تنحسب خرج بالريال.

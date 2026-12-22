@@ -136,6 +136,38 @@ class MoneyAtAGlanceTest {
         assertEquals(BigDecimal("10890.00"), month.net.amount)
     }
 
+    /** Invented amounts. A traveler card's purchases are spending in riyals; a transfer that paid a financing off is not. */
+    @Test fun travelerCardSpendingCountsInRiyalsAndAFinancingPaidOffByTransferDoesNot() {
+        fun m(v: String) = Money.of(v, Currency.SAR)
+        val card = "card:BANK_A:7777"
+        val account = "account:BANK_A:1111"
+        val at = Instant.parse("2026-11-05T09:00:00Z")
+        fun tx(id: String, type: com.baraa.masroof.domain.model.FinancialTransactionType, amount: Money, source: String?,
+            destination: String? = null, category: String? = null, time: Instant = at) =
+            com.baraa.masroof.domain.model.FinancialTransaction(id, type, amount, time, source, destination, null, null, category, emptyList())
+        val expense = com.baraa.masroof.domain.model.FinancialTransactionType.EXPENSE
+        val rows = listOf(
+            tx("sar", expense, m("80"), card),
+            tx("usd", expense, Money.of("20", Currency.USD), card),
+            tx("usd-unknown-rate", expense, Money.of("9", Currency.USD), card),
+            tx("refund", com.baraa.masroof.domain.model.FinancialTransactionType.REFUND, m("5"), null, card),
+            tx("other-card", expense, m("999"), "card:BANK_A:8888"),
+            tx("before", expense, m("999"), card, time = Instant.parse("2026-10-01T09:00:00Z")),
+            tx("paid-off", com.baraa.masroof.domain.model.FinancialTransactionType.LOAN_REPAYMENT, m("4000"), account,
+                category = com.baraa.masroof.domain.rules.FinanceCompanyPolicy.SETTLEMENT),
+            tx("installment", com.baraa.masroof.domain.model.FinancialTransactionType.LOAN_REPAYMENT, m("300"), account),
+        )
+        // The account flow already holds both loan payments (4,300) inside its 5,000.
+        val month = MoneyAtAGlance.outsideTheAccountFlow(MonthFlow(m("9000"), m("5000")), rows, setOf(card), setOf(account),
+            mapOf("usd" to m("75")), Instant.parse("2026-10-27T00:00:00Z"), Instant.parse("2026-11-27T00:00:00Z"))
+        // 5,000 + 80 + 75 − 5 − 4,000.
+        assertEquals(m("1150"), month.outflow)
+        assertEquals(m("9000"), month.inflow)
+        val untouched = MonthFlow(m("1"), m("2"))
+        assertTrue(untouched === MoneyAtAGlance.outsideTheAccountFlow(untouched, emptyList(), setOf(card), setOf(account), emptyMap(),
+            Instant.parse("2026-10-27T00:00:00Z"), Instant.parse("2026-11-27T00:00:00Z")))
+    }
+
     @Test fun unpaidLoanTakesTheSameDayNextMonthAfterItsLastInstallment() {
         val zone = ZoneId.of("Asia/Riyadh")
         val loan = LoanOverview(Bank("BANK_A"), LoanType.PERSONAL, "Loan", Money.of("5000", Currency.SAR), null,

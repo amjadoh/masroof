@@ -51,7 +51,11 @@ class CommitmentsDashboardProjection(
         )
         val creditCardPaymentTransactions = creditFacilityPaymentTransactionsOutsidePeriod(context, creditFacilities)
         val paymentHistory = recurringPaymentHistory(context, commitments.any { it.recurrence != null })
-        val additional = (commitmentSourceTransactions + creditCardPaymentTransactions + paymentHistory).distinctBy { it.id }
+        // A financing paid off by transfer, at any time: its commitment has nothing left to pay.
+        val settlements = if (commitments.isEmpty()) emptyList() else
+            financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.LOAN_REPAYMENT))
+                .filter(com.baraa.masroof.domain.rules.FinanceCompanyPolicy::isSettlement)
+        val additional = (commitmentSourceTransactions + creditCardPaymentTransactions + paymentHistory + settlements).distinctBy { it.id }
         val expanded = evidenceSource.extend(context.evidence, additional)
         val additionalSarEquivalents = sarEquivalentResolver.resolve(additional, expanded.parsedRecords, expanded.rawSmsById, primaryCurrency).sarAmounts()
         val commitmentTransactions = buildList {
@@ -75,10 +79,11 @@ class CommitmentsDashboardProjection(
                 primaryCurrency = primaryCurrency,
                 sarEquivalents = sarEquivalents + additionalSarEquivalents,
                 zoneId = zoneId,
-                paymentIdentities = (commitmentTransactions + paymentHistory)
+                paymentIdentities = (commitmentTransactions + paymentHistory + settlements)
                     .associate { tx -> tx.id to CommitmentPaymentIdentity.from(tx, recordsById) },
                 accountBalances = accountBalances,
                 paymentHistory = paymentHistory,
+                settlements = settlements,
             ),
         )
     }
