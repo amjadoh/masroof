@@ -803,4 +803,23 @@
         <item quantity="other">%1$d days late</item>
     </plurals>
     <string name="commitment_price_changed">Was %1$s</string>
+    <string name="commitment_schedule_label">%1$s · payment %2$d of %3$d</string>
+    <string name="schedules_title">Payment schedules</string>
+    <string name="schedules_hint">For a financing whose bank sends no messages: enter the payment, the first date and the number of payments. They show under upcoming payments and close when their debit is seen. Tamara and Tabby orders are added from their own messages.</string>
+    <string name="schedules_add">Add a payment schedule</string>
+    <string name="schedule_name">Name</string>
+    <string name="schedule_amount">Payment amount</string>
+    <string name="schedule_count">Number of payments</string>
+    <string name="schedule_first_date">First payment date</string>
+    <string name="schedule_pick_date">Change date</string>
+    <string name="schedule_account">Account it is taken from</string>
+    <string name="schedule_account_none">No account</string>
+    <string name="schedule_save">Save</string>
+    <string name="schedule_progress">%1$d of %2$d paid</string>
+    <string name="schedule_remaining">Remaining</string>
+    <string name="schedule_next">Next payment</string>
+    <string name="schedule_late">Payment with no debit seen</string>
+    <string name="schedule_expected">expected</string>
+    <string name="schedule_done">Fully paid</string>
+    <string name="schedule_mark_paid">It was taken</string>
 </resources>

@@ -176,6 +176,7 @@ fun SettingsRoute(
             onListTabChange = viewModel::setCommitmentsListTab,
             onToggle = { viewModel.toggleCommitmentActive(it.id) },
             onDelete = { viewModel.deleteCommitment(it.id) },
+            schedules = { SettingsPaymentSchedulesSection(state.followedAccounts) },
         )
 
         is SettingsDestination.CommitmentDetail -> {

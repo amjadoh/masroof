@@ -274,7 +274,7 @@ object CommitmentDues {
         for (i in dated.indices) for (j in i + 1 until dated.size) {
             val a = dated[i]
             val b = dated[j]
-            // Only the user's own entry can repeat a bank debt; a loan and a card statement are never the same debt.
+            // Only the user's own entry can repeat a bank debt; a loan, a card statement and a schedule are never the same debt.
             if (a.source != CommitmentDashboardSource.USER && b.source != CommitmentDashboardSource.USER) continue
             if (a.key in dropped || b.key in dropped || a.source == b.source) continue
             if (!sameAmount(a.amount, b.amount)) continue
@@ -305,6 +305,8 @@ object CommitmentDues {
 
     private fun certainty(row: CommitmentDashboardRow): DueCertainty = when {
         row.paymentMatchIssue != null -> DueCertainty.DOUBTFUL
+        // The owner typed the schedule in, or the service's own message stated it.
+        row.source == CommitmentDashboardSource.SCHEDULE && row.scheduleConfirmed -> DueCertainty.CONFIRMED
         // The balance runs forward from a reference through every message; one missed message is enough to push it
         // below zero, so a shortfall is never a confirmed debt.
         row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> DueCertainty.DOUBTFUL
@@ -317,8 +319,9 @@ object CommitmentDues {
     private fun rank(source: CommitmentDashboardSource): Int = when (source) {
         CommitmentDashboardSource.LOAN -> 0
         CommitmentDashboardSource.CREDIT_CARD -> 1
-        CommitmentDashboardSource.USER -> 2
-        CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> 3
+        CommitmentDashboardSource.SCHEDULE -> 2
+        CommitmentDashboardSource.USER -> 3
+        CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> 4
     }
 
     private fun sameAmount(a: Money, b: Money): Boolean = a.currency == b.currency &&

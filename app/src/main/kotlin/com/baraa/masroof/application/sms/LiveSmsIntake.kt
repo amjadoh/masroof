@@ -34,9 +34,12 @@ class LiveSmsIntake(
     private val captureRecoveryScheduler: LiveCaptureRecoveryScheduler? = null,
     private val clock: InstantClock = InstantClock.System,
     private val missedSmsScheduler: LiveCaptureRecoveryScheduler? = null,
+    /** Tamara and Tabby are not banks: their messages only say which payments are coming. */
+    private val payLater: com.baraa.masroof.application.commitment.PayLaterIntake? = null,
 ) {
     /** Never throws except for cancellation (a retired database is a failed capture, not a cancellation): the receiver's scope has no handler, and a throw ends the process. */
     suspend fun ingest(rawSms: RawSms): BankSmsCaptureResult {
+        payLater?.offer(rawSms.sender, rawSms.body, rawSms.receivedAt)
         val result = try {
             appLogService.info(
                 AppLogCategories.SMS,

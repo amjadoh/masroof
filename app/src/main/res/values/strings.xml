@@ -823,4 +823,23 @@
         <item quantity="other">متأخر %1$d يوم</item>
     </plurals>
     <string name="commitment_price_changed">كان %1$s</string>
+    <string name="commitment_schedule_label">%1$s · دفعة %2$d من %3$d</string>
+    <string name="schedules_title">جداول الدفعات</string>
+    <string name="schedules_hint">لتمويل بنكه ما يرسل رسايل: اكتب مبلغ الدفعة وتاريخ أول دفعة وعدد الدفعات، ونطلّعها لك في مواعيد السداد ونقفلها لما نشوف خصمها. وطلبات تمارا وتابي تنضاف لحالها من رسايلهم.</string>
+    <string name="schedules_add">إضافة جدول دفعات</string>
+    <string name="schedule_name">الاسم</string>
+    <string name="schedule_amount">مبلغ الدفعة</string>
+    <string name="schedule_count">عدد الدفعات</string>
+    <string name="schedule_first_date">تاريخ أول دفعة</string>
+    <string name="schedule_pick_date">تغيير التاريخ</string>
+    <string name="schedule_account">الحساب اللي تنخصم منه</string>
+    <string name="schedule_account_none">بدون حساب</string>
+    <string name="schedule_save">حفظ</string>
+    <string name="schedule_progress">انسدد %1$d من %2$d</string>
+    <string name="schedule_remaining">المتبقي</string>
+    <string name="schedule_next">الدفعة الجاية</string>
+    <string name="schedule_late">دفعة ما شفنا خصمها</string>
+    <string name="schedule_expected">متوقع</string>
+    <string name="schedule_done">خلص السداد</string>
+    <string name="schedule_mark_paid">انخصمت</string>
 </resources>

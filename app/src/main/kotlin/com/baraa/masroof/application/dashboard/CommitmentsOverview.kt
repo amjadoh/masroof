@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.dashboard
 
 import com.baraa.masroof.application.commitment.CommitmentPauseTransitions
+import com.baraa.masroof.application.commitment.ScheduledPaymentState
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Commitment
@@ -28,6 +29,8 @@ enum class CommitmentDashboardSource {
     LOAN,
     /** A bank account with a negative balance: the shortfall to pay back. */
     ACCOUNT_OVERDRAFT,
+    /** One dated payment of a payment schedule: a financing typed in by hand, or a pay-later order. */
+    SCHEDULE,
 }
 
 data class CommitmentDashboardRow(
@@ -48,6 +51,13 @@ data class CommitmentDashboardRow(
     val previousAmount: Money? = null,
     /** For [CommitmentDashboardSource.ACCOUNT_OVERDRAFT]: the day of the reference balance the shortfall was worked out from. */
     val referenceAsOf: LocalDate? = null,
+    /** For [CommitmentDashboardSource.SCHEDULE]: the schedule, this payment's number, how many it has, and what is left of it. */
+    val scheduleId: String? = null,
+    val installmentNumber: Int? = null,
+    val installmentCount: Int? = null,
+    val scheduleRemaining: Money? = null,
+    /** False while the amount or the number of payments is worked out, not stated. */
+    val scheduleConfirmed: Boolean = true,
 ) {
     /** Calendar days from [today] to the expected date: 0 today, 1 tomorrow, negative when late; null without a date. */
     fun daysUntil(today: LocalDate): Long? = expectedDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
@@ -99,6 +109,8 @@ object CommitmentsOverviewBuilder {
         paymentHistory: List<FinancialTransaction> = emptyList(),
         /** Transfers that paid a financing off ([FinanceCompanyPolicy.SETTLEMENT]), from any time: they close its commitment. */
         settlements: List<FinancialTransaction> = emptyList(),
+        /** Every payment of the stored payment schedules, with what the movements show about it. */
+        scheduledPayments: List<ScheduledPaymentState> = emptyList(),
     ): CommitmentsOverview {
         val sources = transactions.associateBy { it.id }
         val start = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
@@ -141,6 +153,7 @@ object CommitmentsOverviewBuilder {
             )
             addAll(buildLoanRows(loansOverview, salaryPeriod, zoneId))
             addAll(buildOverdraftRows(accountBalances, primaryCurrency))
+            addAll(buildScheduleRows(scheduledPayments, salaryPeriod, primaryCurrency))
         }.sortedWith(DISPLAY_ORDER)
 
         if (rows.isEmpty()) {
@@ -166,6 +179,32 @@ object CommitmentsOverviewBuilder {
             currency = primaryCurrency,
         )
     }
+
+    /**
+     * A schedule's payments that fall in the period, and the unpaid ones before it (they are late, not gone).
+     * A paid payment shows what was actually taken.
+     */
+    internal fun buildScheduleRows(states: List<ScheduledPaymentState>, salaryPeriod: FinancialPeriod,
+        primaryCurrency: Currency): List<CommitmentDashboardRow> =
+        states.filter { it.amount.currency == primaryCurrency && it.payment.dueDate.isBefore(salaryPeriod.endDateExclusive) }
+            .filter { state -> if (state.paid) !state.payment.dueDate.isBefore(salaryPeriod.startDate) else true }
+            .map { state ->
+                CommitmentDashboardRow(
+                    key = "schedule:${state.schedule.id}#${state.payment.number}",
+                    source = CommitmentDashboardSource.SCHEDULE,
+                    displayName = state.schedule.name,
+                    amount = state.amount,
+                    expectedDate = state.payment.dueDate,
+                    status = if (state.paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
+                    paymentTransactionId = state.paidBy?.id,
+                    accountKey = state.schedule.accountKey,
+                    scheduleId = state.schedule.id,
+                    installmentNumber = state.payment.number,
+                    installmentCount = state.count,
+                    scheduleRemaining = state.remaining,
+                    scheduleConfirmed = state.schedule.confirmed,
+                )
+            }
 
     /** Each overdrawn account is a commitment for its shortfall until its balance is back to zero. */
     internal fun buildOverdraftRows(balances: List<AccountBalance>, primaryCurrency: Currency): List<CommitmentDashboardRow> =

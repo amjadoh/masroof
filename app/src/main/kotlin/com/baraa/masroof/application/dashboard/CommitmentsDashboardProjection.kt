@@ -1,5 +1,8 @@
 package com.baraa.masroof.application.dashboard
 
+import com.baraa.masroof.application.commitment.PaymentScheduleSource
+import com.baraa.masroof.application.commitment.PaymentSchedules
+import com.baraa.masroof.application.commitment.ScheduledPaymentState
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.repository.CommitmentRepository
@@ -24,6 +27,7 @@ class CommitmentsDashboardProjection(
     private val commitmentRepository: CommitmentRepository,
     private val evidenceSource: DashboardEvidenceSource,
     private val sarEquivalentResolver: TransactionSarEquivalentResolver,
+    private val paymentSchedules: PaymentScheduleSource = PaymentScheduleSource.NONE,
 ) {
     suspend fun build(
         context: DashboardProjectionContext,
@@ -84,8 +88,31 @@ class CommitmentsDashboardProjection(
                 accountBalances = accountBalances,
                 paymentHistory = paymentHistory,
                 settlements = settlements,
+                scheduledPayments = scheduledPayments(context),
             ),
         )
+    }
+
+    /**
+     * The stored schedules against the movements around their dates. Movements are read from [SCHEDULE_LOOKBACK_DAYS]
+     * before the period (a payment later than that is taken as settled), and from the purchase day of a pay-later
+     * order whose number of payments is still to be told from its first debit.
+     */
+    private suspend fun scheduledPayments(context: DashboardProjectionContext): List<ScheduledPaymentState> {
+        val schedules = runCatching { paymentSchedules.all() }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+        if (schedules.isEmpty()) return emptyList()
+        val since = context.period.startDate.minusDays(SCHEDULE_LOOKBACK_DAYS)
+        val live = schedules.filter { schedule -> schedule.payments.any { !it.dueDate.isBefore(since) } }
+        if (live.isEmpty()) return emptyList()
+        val firstUnresolved = live.filter { !it.confirmed }.mapNotNull { schedule -> schedule.payments.minOfOrNull { it.dueDate } }.minOrNull()
+        val from = listOfNotNull(since, firstUnresolved).min().minusDays(PaymentSchedules.EARLY_DAYS)
+        val until = maxOf(context.period.endDateExclusive, context.today.plusDays(1)).plusDays(PaymentSchedules.LATE_DAYS)
+        val movements = financialTransactionRepository.listOccurredBetween(
+            FinancialPeriodPolicy.toInclusiveStartInstant(from, context.zoneId),
+            FinancialPeriodPolicy.toInclusiveStartInstant(until, context.zoneId),
+        )
+        return PaymentSchedules.states(live, movements, context.zoneId, since)
     }
 
     /** Charges in the [HISTORY_DAYS] before the period: a subscription expects what it last cost. */
@@ -100,6 +127,7 @@ class CommitmentsDashboardProjection(
 
     private companion object {
         const val HISTORY_DAYS = 70L
+        const val SCHEDULE_LOOKBACK_DAYS = com.baraa.masroof.application.commitment.PaymentScheduleBook.LOOKBACK_DAYS
     }
 
     private suspend fun creditFacilityPaymentTransactionsOutsidePeriod(
