@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -188,6 +189,44 @@ class AutoReviewWorkflowTest {
             assertNotNull(review)
             assertEquals(ReviewStatus.REQUIRED, review!!.status)
             assertFalse(c.autoReviewWorkflow.decisions().any { it.kind == AutoDecisionKind.PATTERN_APPROVED })
+        }
+    }
+
+    /**
+     * With the bank's one account set up (its currency confirmed), a format whose amount has no currency word and one
+     * that names the user's own account by its last digits are approved by themselves. Digits of another account ask.
+     */
+    @Test fun aSetUpAccountApprovesFormatsWithoutACurrencyWordOrNamingItsOwnDigits() = runBlocking {
+        fixture { c ->
+            val w = c.messagePatternsWorkflow
+            val account = w.confirmPatternAccount(STC, "7123")
+            w.configureBankAccount(w.load().generation, STC, account.id, "SAR", personalLoan = false)
+            c.processRawSmsUseCase.ingest(sms("qattah", "STC Bank", "دفع قطة\nمبلغ:25.50 ر.س\nإلى:فلان الاختبار\nفي:12/10/26 18:06"))
+            c.processRawSmsUseCase.ingest(sms("sarie", "STC Bank",
+                "حوالة صادرة (سريع)\n150.00 ر.س\nإلى فلان الاختبار\nإلى البنك الأهلي السعودي \nحساب *123\nرسوم 0.58 ر.س\n15/05/26 09:32\nمرجع *AB12"))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), PatternApprovalStatus.APPROVED, status(c, "stc-qattah-ar"))
+            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), PatternApprovalStatus.APPROVED, status(c, "stc-sarie-out-ar"))
+            for (id in listOf("qattah", "sarie")) {
+                val tx = c.financialTransactionRepository.findByRawSmsId(id)
+                assertNotNull(id, tx)
+                assertEquals(id, "account:BANK_STC:7123", tx!!.sourceContainerId)
+            }
+        }
+    }
+
+    @Test fun ownAccountDigitsOfAnotherAccountStillAsk() = runBlocking {
+        fixture { c ->
+            val w = c.messagePatternsWorkflow
+            val account = w.confirmPatternAccount(STC, "7123")
+            w.configureBankAccount(w.load().generation, STC, account.id, "SAR", personalLoan = false)
+            c.processRawSmsUseCase.ingest(sms("sarie", "STC Bank",
+                "حوالة صادرة (سريع)\n150.00 ر.س\nإلى فلان الاختبار\nإلى البنك الأهلي السعودي \nحساب *999\nرسوم 0.58 ر.س\n15/05/26 09:32\nمرجع *AB12"))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-sarie-out-ar"))
+            assertEquals(PatternStillAsksReason.ACCOUNT_CHOICE,
+                c.autoReviewWorkflow.needsYou().patterns.single { it.patternId == "stc-sarie-out-ar" }.reason)
+            assertNull(c.financialTransactionRepository.findByRawSmsId("sarie"))
         }
     }
 

@@ -18,7 +18,8 @@ import com.baraa.masroof.domain.repository.FinancialTransactionRepository
  * the owner's accounts, not income.
  *
  * The owner's name is never typed in: it is the name both banks wrote on transfers already paired as the owner's
- * own, across two banks. An incoming transfer whose sender carries that name, from an account the app does not
+ * own, across two banks. An incoming transfer whose sender carries that name (or its shorter form without the
+ * grandfather's name, as some banks print it), from an account the app does not
  * know, adds that account («*last four») as the owner's. From then on every transfer from it, old or new, is a
  * self-transfer whatever name its message shows. An account the user marked as someone else's is never added.
  */
@@ -49,7 +50,8 @@ class OwnAccountFromHolder(
         val candidates = registered.filter { it.bank != event.bank && it.maskedNumber.trim().endsWith(suffix) &&
             (source.bank == Bank.UNKNOWN || it.bank == source.bank || it.bank == OTHER_BANK) }
         val named = TransactionMatcher.isFullHolderName(event.counterparty) &&
-            ownerNames().any { TransactionMatcher.sameHolderName(it, event.counterparty) }
+            ownerNames().any { TransactionMatcher.sameHolderName(it, event.counterparty) ||
+                TransactionMatcher.isShortFormOfHolderName(it, event.counterparty) }
         // Already decided: an account added here, or one in the bank the message names, needs no name again. The same
         // last digits in some other bank prove nothing without the owner's name: a stranger's account can share them.
         candidates.singleOrNull { it.ownership == OwnershipStatus.OWNED }?.let { known ->

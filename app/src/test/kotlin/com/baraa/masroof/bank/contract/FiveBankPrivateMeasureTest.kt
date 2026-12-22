@@ -188,6 +188,11 @@ class FiveBankPrivateMeasureTest {
         val setUpFailures = mutableListOf<String>()
         for ((bank, last4) in owner.bankAccounts) {
             try {
+                // A bank the app reads no messages for (its account only receives or sends transfers): the owner adds it by hand.
+                if (patterns.load().banks.none { it.bankId == bank }) {
+                    ownership.confirmAccountOwned(AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
+                    continue
+                }
                 val account = patterns.confirmPatternAccount(bank, last4)
                 patterns.configureBankAccount(patterns.load().generation, bank, account.id, Currency.SAR.name, personalLoan = true)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -250,6 +255,7 @@ class FiveBankPrivateMeasureTest {
         fun cell(bank: String?, month: YearMonth) = cells.getOrPut(bank ?: "UNKNOWN") { TreeMap() }.getOrPut(month.toString()) { Cell() }
         val posted = hashSetOf<String>()
         val movements = mutableListOf<JsonObject>()
+        val ownerNames = container.ownAccountFromHolder.ownerNames()
         for (tx in transactions) {
             posted += tx.linkedParsedEventIds
             val month = YearMonth.from(tx.occurredAt.atZone(ZONE))
@@ -281,6 +287,34 @@ class FiveBankPrivateMeasureTest {
                 put("message_bank", eventBank)
                 put("families", tx.linkedParsedEventIds.mapNotNull { eventById[it]?.event?.messageFamily?.name }.joinToString(","))
                 put("messages", tx.linkedParsedEventIds.size)
+                // Why money in from no known account stayed income: what the reading gave the own-account finder (no text).
+                val lead = tx.linkedParsedEventIds.firstNotNullOfOrNull { eventById[it] }
+                if (tx.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN && lead != null) {
+                    val e = lead.event
+                    val suffix = e.sourceAccountRef?.maskedNumber?.trim()?.trim('*', 'x', 'X').orEmpty()
+                    put("in_source_named", e.sourceAccountRef != null); put("in_source_bank", e.sourceAccountRef?.bank?.id)
+                    put("in_suffix_len", suffix.length); put("in_suffix_digits", suffix.isNotEmpty() && suffix.all(Char::isDigit))
+                    put("in_network", e.bankNetworkType?.name)
+                    put("in_full_name", com.baraa.masroof.domain.matching.TransactionMatcher.isFullHolderName(e.counterparty))
+                    put("in_owner_name", ownerNames.any { com.baraa.masroof.domain.matching.TransactionMatcher.sameHolderName(it, e.counterparty) })
+                    // How the sender's name relates to the learned owner names: word counts and shared words only, never text.
+                    val words = e.counterparty?.uppercase()?.trim()?.split(Regex("\\s+")).orEmpty()
+                    put("in_name_words", words.size); put("in_name_latin", words.any { w -> w.any { it in 'A'..'Z' } })
+                    put("in_name_relation", ownerNames.map { name ->
+                        val own = name.uppercase().trim().split(Regex("\\s+"))
+                        val shared = words.count { it in own }
+                        "${own.size}w/${if (own.any { w -> w.any { it in 'A'..'Z' } }) "L" else "A"}/shared$shared" +
+                            (if (words.size >= 2 && own.take(words.size) == words) "/prefix" else "") +
+                            (if (own.size >= 2 && words.take(own.size) == own) "/starts" else "")
+                    }.sorted().joinToString(";"))
+                }
+                if (tx.type == FinancialTransactionType.BILL_PAYMENT && lead != null) {
+                    // The biller as a bank (from the shipped bank names) or a short public biller code; never free text.
+                    val biller = listOfNotNull(lead.details.biller, lead.details.billerCode, tx.merchant).joinToString(" ")
+                    put("biller_bank", billerBank(biller))
+                    put("biller_code", (lead.details.billerCode ?: lead.details.biller)?.trim()?.takeIf { it.length in 1..4 && it.all(Char::isDigit) })
+                    put("biller_finance_company", FinanceCompanyPolicy.isFinanceCompany(biller))
+                }
             }
             if (sar == null) {
                 cell(from ?: to ?: eventBank, month).foreign++
@@ -367,6 +401,7 @@ class FiveBankPrivateMeasureTest {
             put("live_fail_reasons", JsonArray(failReasons.map { JsonPrimitive(it) }))
             put("stored_messages", container.rawSmsRepository.listIdsByReceivedAt().size)
             put("read_events", JsonObject(records.groupingBy { "${it.event.bank.id}:${it.event.parseStatus.name}" }.eachCount().toSortedMap().mapValues { JsonPrimitive(it.value) }))
+            put("owner_names_known", ownerNames.size)
             put("transactions", transactions.size)
             put("needs_you", buildJsonObject {
                 put("total", needsYou.total)
@@ -461,13 +496,18 @@ class FiveBankPrivateMeasureTest {
                 put("event_reasons", event?.confidence?.reasons?.joinToString(",")?.masked())
                 // The engine's own problem codes for a message it named but could not finish (codes only).
                 val raw = decision?.rawSmsId?.let { id -> rawById[id] }
+                // Which kinds of title the message has, from a fixed word list (never the text itself).
+                raw?.body?.lineSequence()?.firstOrNull { it.isNotBlank() }?.lowercase()?.let { title ->
+                    put("title_kinds", TITLE_KINDS.filterValues { words -> words.any { title.contains(it) } }.keys.joinToString(","))
+                }
                 if (raw != null && event != null && event.parseStatus != ParseStatus.SUCCESS) put("engine_codes", runCatching {
-                    reader.interpretRouted(com.baraa.masroof.engine.bank.MessageInput("measure", raw.sender, raw.body, raw.receivedAt),
+                    reader.interpretRouted(com.baraa.masroof.engine.bank.MessageInput("measure", raw.sender, raw.body, raw.receivedAt, true),
                         com.baraa.masroof.finance.value.BankId(event.bank.id)).diagnostics.map { it.code }.distinct().joinToString(",")
                 }.getOrElse { it::class.java.simpleName }.masked())
                 put("review_reasons", decision?.rawSmsId?.let { id -> reviewReasons[id] }?.masked())
             } }))
             put("waiting_reviews", JsonArray(reviewRows))
+            put("format_approval", formatApprovalDiagnostics(container))
             put("read_but_not_posted", JsonArray(unposted))
             put("movements", JsonArray(movements))
         }
@@ -522,12 +562,67 @@ class FiveBankPrivateMeasureTest {
     }
 
     /** Diagnostic text never carries a long number. */
+    /**
+     * Why each known format still waits: the automatic pass's own answer, and what the approval preview says for its
+     * waiting examples (error kind only, never text). Reads the container's private workflows by reflection.
+     */
+    private suspend fun formatApprovalDiagnostics(container: AppContainer): JsonArray {
+        fun field(name: String, owner: Any = container): Any? =
+            owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner).let { if (it is Lazy<*>) it.value else it }
+        val store = field("messagePatternStore") as com.baraa.masroof.data.patterns.MessagePatternStore
+        val pending = field("pendingPatternsWorkflow\$delegate") as com.baraa.masroof.application.patterns.PendingPatternsWorkflow
+        val approval = field("patternApprovalWorkflow\$delegate") as com.baraa.masroof.application.patterns.PatternApprovalWorkflow
+        @Suppress("UNCHECKED_CAST")
+        val asks = (field("lastStillAsks", container.autoReviewWorkflow) as List<com.baraa.masroof.application.patterns.PatternStillAsks>)
+            .associateBy { "${it.bankId}|${it.patternId}" }
+        val config = container.databaseAccessGate.withAccess { store.load() }
+        return JsonArray(config.banks.flatMap { bank ->
+            bank.currentPatterns.filter(com.baraa.masroof.application.patterns.AutoPatternApproval::awaitsApproval).map { pattern ->
+                buildJsonObject {
+                    put("bank", bank.bankId); put("pattern", pattern.id); put("label", pattern.label)
+                    put("still_asks", asks["${bank.bankId}|${pattern.id}"]?.reason?.name)
+                    put("waiting", asks["${bank.bankId}|${pattern.id}"]?.waiting)
+                    val account = approval.accounts(bank.bankId).singleOrNull()
+                    put("one_account", account != null)
+                    val examples = runCatching { pending.approvalExamples(bank.bankId, config.generation, pattern.id) }
+                    put("examples", examples.getOrNull()?.size ?: -1)
+                    examples.exceptionOrNull()?.let { put("examples_error", it::class.java.simpleName) }
+                    val operation = com.baraa.masroof.application.patterns.PatternOperation.entries.first { it.name == pattern.label }
+                    val references = pattern.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.FieldSlot>()
+                        .filter { !it.ignored && it.field == "account_reference" }.mapTo(linkedSetOf()) { it.field }
+                    put("previews", examples.getOrNull().orEmpty().take(5).map { example ->
+                        runCatching { approval.preview(config.generation, bank.bankId, pattern.id, operation,
+                            account?.id.takeIf { operation !in setOf(com.baraa.masroof.application.patterns.PatternOperation.PURCHASE,
+                                com.baraa.masroof.application.patterns.PatternOperation.REFUND) }, example.body, null, references, null, null) }
+                            .fold({ "ok:acct=${it.accountLast4 != null}" }, { e ->
+                                (e as? com.baraa.masroof.application.patterns.PatternApprovalException)?.problem?.name ?: e::class.java.simpleName })
+                    }.groupingBy { it }.eachCount().entries.joinToString(",") { "${it.key}x${it.value}" })
+                }
+            }
+        })
+    }
+
+    /** The bank a biller text names, by the bank names the app ships; null when none. */
+    private fun billerBank(text: String): String? {
+        val folded = text.lowercase()
+        return BANK_NAMES.entries.firstOrNull { (_, names) -> names.any { folded.contains(it) } }?.key
+    }
+
     private fun String.masked() = replace(Regex("\\d{4,}"), "<n>").take(900)
 
     private companion object {
         val ZONE: ZoneId = ZoneId.of("Asia/Riyadh")
         const val STORAGE = "private-measure"
         const val MAX_PASSES = 8
+        val TITLE_KINDS = mapOf(
+            "code" to listOf("رمز", "otp", "code", "كلمة مرور"), "declined" to listOf("مرفوض", "رفض", "غير ناجح", "declined", "غير كاف", "insufficient"),
+            "purchase" to listOf("شراء", "purchase", "pos"), "in" to listOf("وارد", "استلام", "received", "added", "إضافة", "اضافة", "إيداع", "ايداع"),
+            "out" to listOf("صادر", "دفع", "sent", "تحويل", "transfer"), "withdrawal" to listOf("سحب"), "refund" to listOf("استرداد", "refund", "عكس"),
+            "notice" to listOf("تم ", "تفعيل", "تسجيل", "تذكير", "عزيز"))
+        val BANK_NAMES = mapOf(
+            "BANK_EMIRATES_NBD" to listOf("emirates", "الإمارات", "الامارات"), "BANK_D360" to listOf("d360", "دال"),
+            "BANK_SNB" to listOf("الأهلي", "الاهلي", "snb"), "BANK_ALRAJHI" to listOf("rajhi", "الراجحي"),
+            "BANK_SAB" to listOf("sab", "ساب", "الأول"), "BANK_ALINMA" to listOf("inma", "الإنماء", "الانماء"))
         val INFORMATIONAL = setOf("OTP", "NON_FINANCIAL", "BALANCE_NOTICE")
         val BUCKETS = listOf("income", "spending", "refunds", "own_transfers_out", "own_transfers_in", "commitment_payments",
             "financing_paid_off_by_transfer", "inside_financing_not_counted", "other")

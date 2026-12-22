@@ -120,18 +120,39 @@ class AutoPatternApproval(
         if (examples.isEmpty()) return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
         // A reference the format reads (STC's "Acc:876") names the other side, as the user marks it when approving by hand.
         // When its digits could be the linked account itself, the app cannot tell the sides apart and asks.
-        val references = pattern.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.FieldSlot>()
-            .filter { !it.ignored && it.field == "account_reference" }.mapTo(linkedSetOf()) { it.field }
-        val previews = examples.map { example ->
+        val slots = pattern.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.FieldSlot>().filter { !it.ignored }
+        val references = slots.filter { it.field == "account_reference" }.mapTo(linkedSetOf()) { it.field }
+        // A format that names the user's own side («حساب ***123») is linked by that field, as the user links it by hand.
+        // Only when its visible digits end the one owned account's number; any other digits mean another account.
+        val ownField = (if (operation in setOf(PatternOperation.TRANSFER_IN, PatternOperation.REFUND)) "destination_account" else "source_account")
+            .takeIf { field -> account != null && slots.any { it.field == field } }
+        // An amount the bank writes without a currency is in the currency the user confirmed for this bank's account.
+        val confirmedCurrency = account?.let { owned -> gate.withAccess { store.load() }.banks.singleOrNull { it.bankId == bankId }
+            ?.currentPatterns?.mapNotNull { rule -> rule.factContract?.takeIf { contract ->
+                contract.accountBindings.any { it.last4 == owned.last4 } }?.currency }?.distinct()?.singleOrNull() }
+        var currency: com.baraa.masroof.finance.value.Currency? = null
+        var previews = emptyList<PatternFinancialPreview>()
+        // Read again from the start once the currency is decided, so every example and the saved contract agree.
+        for (pass in 0..1) { val start = currency
+        previews = examples.map { example ->
             val reference = example.fields["account_reference"]?.text?.filter(Char::isDigit)
             if (account != null && !reference.isNullOrEmpty() && account.last4.endsWith(reference.takeLast(4))) {
                 return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
             }
+            if (ownField != null) {
+                val own = example.fields[ownField]?.text?.filter(Char::isDigit)
+                if (own.isNullOrEmpty() || !account!!.last4.endsWith(own.takeLast(4))) return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
+            }
             val cardId = example.fields["card"]?.text?.let { text ->
                 cards.singleOrNull { it.last4 == cardSuffix(text) }?.id ?: return Outcome.Asks(PatternStillAsksReason.CARD_NOT_OWNED)
             }
+            suspend fun read() = approval.preview(generation, bankId, pattern.id, operation, account?.id, example.body, ownField, references, currency, cardId)
             val preview = try {
-                approval.preview(generation, bankId, pattern.id, operation, account?.id, example.body, null, references, null, cardId)
+                try { read() } catch (e: PatternApprovalException) {
+                    if (e.problem != PatternApprovalProblem.CURRENCY_REQUIRED || currency != null || confirmedCurrency == null) throw e
+                    currency = confirmedCurrency
+                    read()
+                }
             } catch (e: CancellationException) { throw e } catch (_: Exception) {
                 return Outcome.Asks(PatternStillAsksReason.INCONSISTENT_READING)
             }
@@ -142,6 +163,7 @@ class AutoPatternApproval(
             }
             preview
         }
+        if (currency == start) break }
         val saved = approval.save(previews.first())
         val revision = saved.banks.single { it.bankId == bankId }.currentPatterns.single { it.id == pattern.id }.revision
         // Logged right after saving, before posting: an approval is always visible and undoable even if posting stops.

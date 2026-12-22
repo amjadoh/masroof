@@ -177,14 +177,43 @@ class OwnAccountFromHolderTest {
         assertTrue(!com.baraa.masroof.domain.rules.CashDepositPolicy.isCashDeposit("حوالة واردة\nايداع صراف"))
     }
 
+    /**
+     * A bank that prints the owner's name without the grandfather's still names the owner. A set-up account in a bank
+     * the message does not name takes the transfer; a brother's name (other first word) or two words add nothing.
+     */
+    @Test
+    fun theOwnersShorterNameStillProvesTheAccountAndASetUpAccountTakesItsTransfer() = runBlocking {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00", name = FULL_NAME)
+        reconciliation.reconcileStoredEvents()
+        assertEquals(setOf(FULL_NAME), finder.ownerNames())
+        val lender = AccountReference(Bank("BANK_LENDER"), "5555")
+        OwnershipConfirmationService(accounts, RoomCardRegistryRepository.from(db), NoOpLoanRegistryRepository).confirmAccountOwned(lender)
+
+        incoming("short", "1300.00", "1111", "TEST FATHER FAMILY", "2026-05-20T10:00:00")
+        incoming("set-up", "900.00", "5555", "TEST FATHER FAMILY", "2026-05-21T10:00:00")
+        incoming("brother", "500.00", "2222", "OTHER FATHER FAMILY", "2026-05-22T10:00:00")
+        incoming("two-words", "500.00", "3333", "TEST FAMILY", "2026-05-23T10:00:00")
+        incoming("out-of-order", "500.00", "4444", "TEST GRAND FATHER FAMILY", "2026-05-24T10:00:00")
+        reconciliation.reconcileStoredEvents()
+
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("short")?.type)
+        assertEquals("account:BANK_OTHER:1111", ftRepo.findByRawSmsId("short")?.sourceContainerId)
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("set-up")?.type)
+        assertEquals("account:BANK_LENDER:5555", ftRepo.findByRawSmsId("set-up")?.sourceContainerId)
+        for (id in listOf("brother", "two-words", "out-of-order")) {
+            assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId(id)?.type)
+        }
+        assertEquals(listOf(AccountReference(OwnAccountFromHolder.OTHER_BANK, "1111")), added)
+    }
+
     /** «حوالة واردة محلية … من *1111 NAME»: the sender's bank is not named, only the account's last digits. */
     private suspend fun incoming(id: String, amount: String, fromLast4: String, sender: String?, local: String) =
         leg(id, SNB, MessageFamily.TRANSFER_IN, amount, AccountReference(Bank.UNKNOWN, fromLast4), MAIN, sender, local)
 
     /** The wallet's outgoing message and the bank's incoming one, a minute apart, both naming the owner. */
-    private suspend fun ownPair(id: String, amount: String, local: String) {
-        leg("$id-out", BARQ, MessageFamily.TRANSFER_OUT, amount, WALLET, AccountReference(SNB, null), OWNER, local)
-        leg("$id-in", SNB, MessageFamily.TRANSFER_IN, amount, AccountReference(BARQ, null), MAIN, OWNER,
+    private suspend fun ownPair(id: String, amount: String, local: String, name: String = OWNER) {
+        leg("$id-out", BARQ, MessageFamily.TRANSFER_OUT, amount, WALLET, AccountReference(SNB, null), name, local)
+        leg("$id-in", SNB, MessageFamily.TRANSFER_IN, amount, AccountReference(BARQ, null), MAIN, name,
             LocalDateTime.parse(local).plusMinutes(1).toString())
     }
 
@@ -208,6 +237,7 @@ class OwnAccountFromHolderTest {
 
     private companion object {
         const val OWNER = "TEST PERSON NAME"
+        const val FULL_NAME = "TEST FATHER GRAND FAMILY"
         val SNB = Bank("BANK_SNB")
         val BARQ = Bank("BANK_BARQ")
         val MAIN = AccountReference(SNB, "4321")
