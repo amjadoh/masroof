@@ -205,8 +205,8 @@ class AutoReviewWorkflowTest {
             c.processRawSmsUseCase.ingest(sms("sarie", "STC Bank",
                 "حوالة صادرة (سريع)\n150.00 ر.س\nإلى فلان الاختبار\nإلى البنك الأهلي السعودي \nحساب *123\nرسوم 0.58 ر.س\n15/05/26 09:32\nمرجع *AB12"))
             c.autoReviewWorkflow.runPass()
-            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), PatternApprovalStatus.APPROVED, status(c, "stc-qattah-ar"))
-            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), PatternApprovalStatus.APPROVED, status(c, "stc-sarie-out-ar"))
+            assertEquals(why(c, "stc-qattah-ar"), PatternApprovalStatus.APPROVED, status(c, "stc-qattah-ar"))
+            assertEquals(why(c, "stc-sarie-out-ar", "source_account"), PatternApprovalStatus.APPROVED, status(c, "stc-sarie-out-ar"))
             for (id in listOf("qattah", "sarie")) {
                 val tx = c.financialTransactionRepository.findByRawSmsId(id)
                 assertNotNull(id, tx)
@@ -229,6 +229,22 @@ class AutoReviewWorkflowTest {
             assertNull(c.financialTransactionRepository.findByRawSmsId("sarie"))
         }
     }
+
+    /** What the approval preview says for a format's waiting examples, without and with the account's currency. */
+    private suspend fun why(c: AppContainer, id: String, referenceField: String? = null): String = runCatching {
+        fun field(name: String) = AppContainer::class.java.getDeclaredField(name).apply { isAccessible = true }.get(c)
+            .let { if (it is Lazy<*>) it.value else it }
+        val pending = field("pendingPatternsWorkflow\$delegate") as com.baraa.masroof.application.patterns.PendingPatternsWorkflow
+        val approval = field("patternApprovalWorkflow\$delegate") as com.baraa.masroof.application.patterns.PatternApprovalWorkflow
+        val generation = c.messagePatternsWorkflow.load().generation
+        val examples = pending.approvalExamples(STC, generation, id)
+        val account = approval.accounts(STC).single()
+        "examples=${examples.size} asks=${c.autoReviewWorkflow.needsYou().patterns} " + listOf(null, com.baraa.masroof.finance.value.Currency.SAR).map { currency ->
+            examples.map { e -> runCatching { approval.preview(generation, STC, id, com.baraa.masroof.application.patterns.PatternOperation.TRANSFER_OUT,
+                account.id, e.body, referenceField, setOf("counterparty_bank"), currency, null) }.fold({ "ok" }, {
+                    (it as? com.baraa.masroof.application.patterns.PatternApprovalException)?.problem?.name ?: it.toString() }) }
+        }
+    }.getOrElse { it.toString() }
 
     private suspend fun status(c: AppContainer, id: String) =
         c.messagePatternsWorkflow.catalog().banks.single { it.bankId == STC }.currentPatterns.single { it.id == id }.status

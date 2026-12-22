@@ -121,7 +121,8 @@ class AutoPatternApproval(
         // A reference the format reads (STC's "Acc:876") names the other side, as the user marks it when approving by hand.
         // When its digits could be the linked account itself, the app cannot tell the sides apart and asks.
         val slots = pattern.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.FieldSlot>().filter { !it.ignored }
-        val references = slots.filter { it.field == "account_reference" }.mapTo(linkedSetOf()) { it.field }
+        // The other side's bank name and a top-up's funding reference are context too, kept as seen and never an account.
+        val references = slots.filter { it.field in CONTEXT_FIELDS }.mapTo(linkedSetOf()) { it.field }
         // A format that names the user's own side («حساب ***123») is linked by that field, as the user links it by hand.
         // Only when its visible digits end the one owned account's number; any other digits mean another account.
         val ownField = (if (operation in setOf(PatternOperation.TRANSFER_IN, PatternOperation.REFUND)) "destination_account" else "source_account")
@@ -182,6 +183,8 @@ class AutoPatternApproval(
     private fun cardSuffix(text: String): String = unmaskedReference(MessageNormalizer().normalize(text).comparisonBody)
 
     companion object {
+        private val CONTEXT_FIELDS = setOf("account_reference", "counterparty_bank", "funding_reference")
+
         /** A taught or bundled format with no approval yet. Built-in role rules always carry their own contract. */
         fun awaitsApproval(pattern: SavedMessagePattern): Boolean = pattern.enabled && pattern.roleProfile == null &&
             pattern.factContract == null && PatternOperation.entries.any { it.name == pattern.label }
