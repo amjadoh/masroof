@@ -4,6 +4,7 @@ import com.baraa.masroof.application.dashboard.DoubtfulMovement
 import com.baraa.masroof.application.dashboard.DoubtfulMovementSource
 import com.baraa.masroof.application.dashboard.DoubtfulMovements
 import com.baraa.masroof.application.patterns.AutoPatternApproval
+import com.baraa.masroof.application.review.IngestionReviewService
 import com.baraa.masroof.application.patterns.PatternStillAsks
 import com.baraa.masroof.application.patterns.PatternStillAsksReason
 import com.baraa.masroof.core.money.Currency
@@ -223,7 +224,10 @@ class AutoReviewWorkflow(
                     val event = events[review.rawSmsId]?.event
                     val structure = structureKey(message.sender, message.body)
                     AutoReviewPolicy.decide(WaitingMessage(
-                        reasons = review.reasons,
+                        // "Whose card is this?" is a question only when the message names one. A purchase that names
+                        // neither a card nor an account was simply not read completely.
+                        reasons = if (event == null || event.cardRef != null || event.sourceAccountRef != null) review.reasons
+                            else review.reasons.map { if (it == INSTRUMENT_UNKNOWN) IngestionReviewService.REASON_PARSE_REVIEW_REQUIRED else it },
                         family = event?.messageFamily,
                         amount = event?.amount,
                         body = message.body,
@@ -314,6 +318,8 @@ class AutoReviewWorkflow(
         /** Two messages about one operation arrive within minutes of each other. */
         private val SAME_OPERATION: java.time.Duration = java.time.Duration.ofMinutes(10)
         private const val BATCH = 200
+        /** [com.baraa.masroof.application.transaction.MessageOwnershipPolicy]'s reason for a purchase with no owned instrument. */
+        private const val INSTRUMENT_UNKNOWN = "purchase_instrument_ownership_unknown"
         /** Matching human answers needed before one becomes a rule for its siblings. */
         const val IGNORE_RULE_MIN = 2
         private val HUMAN_KINDS = setOf(

@@ -36,6 +36,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.TimeZone
 
 /** What one message leaves open and others prove, through the real [AppContainer]. Every value is invented. */
 @RunWith(RobolectricTestRunner::class)
@@ -179,6 +180,19 @@ class ProofsFromOtherMessagesTest {
     }
 
     @Test
+    fun aPurchaseThatNamesNoCardNeverAsksWhoseCardItIsAndADeclinedOneCountsNowhere() = fixture { c ->
+        val wallet = c.messagePatternsWorkflow.confirmPatternAccount(STC, "7123")
+        c.messagePatternsWorkflow.configureBankAccount(c.messagePatternsWorkflow.load().generation, STC, wallet.id, "SAR", personalLoan = false)
+        c.send("no-card", STC_SENDER, "شراء\nبـ:92 SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:06", at("2026-10-12T15:06:00Z"))
+        c.send("declined", STC_SENDER, "شراء مرفوض رصيد غير كافي\nبـ:16 SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:07", at("2026-10-12T15:07:00Z"))
+        settle(c)
+        c.refreshReviewQueue()
+        settle(c)
+        assertEquals(c.reviewRepository.listRequired().map { it.reasons }.toString(), 0, c.autoReviewWorkflow.needsYou().total)
+        assertEquals(listOf("92.00"), c.autoReviewWorkflow.standing().map { it.amount.amount.setScale(2).toPlainString() })
+    }
+
+    @Test
     fun aWalletFilledFromTheOwnersCardIsOneMoveNotAPurchaseAndAnotherCardsPurchaseStays() = fixture { c ->
         val wallet = c.messagePatternsWorkflow.confirmPatternAccount(STC, "7123")
         c.messagePatternsWorkflow.configureBankAccount(c.messagePatternsWorkflow.load().generation, STC, wallet.id, "SAR", personalLoan = false)
@@ -246,6 +260,9 @@ class ProofsFromOtherMessagesTest {
         val inbox = object : SmsDataSource {
             override fun queryInbox(receivedAfter: Instant?): Sequence<InboxRow> = emptySequence()
         }
+        // The phone's zone: a bank with no fixed zone of its own writes local time.
+        val zoneBefore = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(zone))
         val container = AppContainer(TestStorageContext(host, storage), smsDataSourceOverride = inbox)
         try {
             WorkManagerTestInitHelper.initializeTestWorkManager(host,
@@ -258,6 +275,7 @@ class ProofsFromOtherMessagesTest {
             runCatching { container.close() }
             runCatching { WorkManagerTestInitHelper.closeWorkDatabase() }
             File(host.filesDir, storage).deleteRecursively()
+            TimeZone.setDefault(zoneBefore)
         }
     }
 
