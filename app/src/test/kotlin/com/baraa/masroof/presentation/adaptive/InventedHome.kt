@@ -35,9 +35,9 @@ internal object InventedHome {
         "BANK_EMIRATES_NBD" to "بنك الإمارات دبي الوطني", "BANK_ALRAJHI" to "الراجحي", "BANK_ALINMA" to "الإنماء", "BANK_SNB" to "البنك الأهلي")
 
     fun glance(): MoneyAtAGlance = MoneyAtAGlance.from(
-        balances = listOf(balance("BANK_ALINMA", "1001", "2345.67", 112, moved = 3), balance("BANK_SAB", "1002", "87.65", 112, moved = 12),
-            balance("BANK_STC", "1003", "24.68", 112, moved = 1), balance("BANK_BARQ", "1004", "0.12", 112),
-            balance("BANK_EMIRATES_NBD", "1005", "0", 112, moved = 40), balance("BANK_SNB", "1006", "1987.60", 112, moved = 0)),
+        balances = listOf(balance("BANK_ALINMA", "1001", "2345.67", 130, moved = 3), balance("BANK_SAB", "1002", "87.65", 130, moved = 12),
+            balance("BANK_STC", "1003", "24.68", 130, moved = 1), balance("BANK_BARQ", "1004", "0.12", 130),
+            balance("BANK_EMIRATES_NBD", "1005", "0", 130, moved = 40), balance("BANK_SNB", "1006", "1987.60", 130, moved = 0)),
         owned = listOf("BANK_ALINMA" to "1001", "BANK_SAB" to "1002", "BANK_STC" to "1003", "BANK_BARQ" to "1004",
             "BANK_EMIRATES_NBD" to "1005", "BANK_SNB" to "1006", "BANK_ALRAJHI" to "1007").map { Bank(it.first) to it.second },
         month = MonthFlow(money("9100"), money("7654.30")),

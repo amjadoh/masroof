@@ -150,7 +150,7 @@ data class MoneyAtAGlance(
             val banks = bankIds.map { bank ->
                 val mine = balances.filter { it.bank.id == bank.id }
                 val accounts = mine.map {
-                    AccountCash(it.maskedNumber, it.balance, it.asOfDate, it.lastMovement?.coerceAtMost(today), setOfNotNull(
+                    AccountCash(it.maskedNumber, it.balance, it.asOfDate, it.lastMovement?.takeUnless { day -> day.isAfter(today) }, setOfNotNull(
                         BalanceDoubt.BELOW_ZERO.takeIf { _ -> it.balance.amount.signum() < 0 },
                         BalanceDoubt.UNREAD_MOVEMENT.takeIf { _ -> it.includesDoubtful }))
                 }.sortedBy { it.maskedNumber }

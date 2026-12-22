@@ -113,6 +113,22 @@ class MoneyAtAGlanceTest {
         assertEquals(today.minusDays(120), banks.getValue("BANK_B").referenceAsOf)
     }
 
+    /** A bank may date a movement ahead: it is not the last thing that happened, and what happened before it is. */
+    @Test fun aMovementDatedAfterTodayIsNotTheLastOne() {
+        val zone = ZoneId.of("Asia/Riyadh")
+        fun movement(id: String, day: LocalDate) = com.baraa.masroof.domain.model.FinancialTransaction(id = id,
+            type = com.baraa.masroof.domain.model.FinancialTransactionType.EXPENSE, amount = Money.of("10", Currency.SAR),
+            occurredAt = day.atTime(23, 30).atZone(zone).toInstant(), sourceContainerId = "a", destinationContainerId = null, merchant = null,
+            counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id)
+        val movements = listOf(movement("old", today.minusDays(9)), movement("now", today), movement("ahead", today.plusDays(3)), movement("other", today))
+        val touched = mapOf("old" to setOf("a"), "now" to setOf("b"), "ahead" to setOf("a", "c"), "other" to setOf("b"))
+        assertEquals(today.minusDays(9), AccountBalanceCalculator.lastMovement("a", movements, touched, today, zone))
+        assertEquals(today, AccountBalanceCalculator.lastMovement("b", movements, touched, today, zone))
+        assertNull(AccountBalanceCalculator.lastMovement("c", movements, touched, today, zone))
+        val ahead = balance("BANK_A", "1111", "5", "0").copy(lastMovement = today.plusDays(3))
+        assertNull(MoneyAtAGlance.from(listOf(ahead), emptyList(), null, emptyList(), today, monthEnd).banks.single().lastMovement)
+    }
+
     @Test fun aDoubtfulFigureKnowsWhy() {
         val balances = listOf(balance("BANK_A", "1111", "100", "-300"), balance("BANK_B", "2222", "100", "5").copy(includesDoubtful = true), balance("BANK_C", "3333", "7", "0"))
         val banks = MoneyAtAGlance.from(balances, listOf(Bank("BANK_B") to "9999", Bank("BANK_C") to "3333"), null, emptyList(), today, monthEnd)
@@ -129,7 +145,7 @@ class MoneyAtAGlanceTest {
     @Test fun theMonthAndTheWeekAddUpTheSameCommitmentsOverDifferentDays() {
         fun shortfall(bank: String, amount: String, daysOld: Long) = CommitmentDashboardRow("overdraft:$bank", CommitmentDashboardSource.ACCOUNT_OVERDRAFT, bank,
             Money.of(amount, Currency.SAR), null, CommitmentPaymentStatus.UNPAID, accountKey = "$bank:1", referenceAsOf = today.minusDays(daysOld))
-        val rows = listOf(shortfall("BANK_A", "4100", 112), shortfall("BANK_B", "30", 5), row("late", today.minusDays(3), amount = "200"),
+        val rows = listOf(shortfall("BANK_A", "5200", 130), shortfall("BANK_B", "30", 5), row("late", today.minusDays(3), amount = "200"),
             row("soon", today.plusDays(3), amount = "50"), row("next-week", today.plusDays(6), amount = "7"),
             // The owner's own entry of a debt the bank also states: once in every total.
             row("card", today.plusDays(2), source = CommitmentDashboardSource.CREDIT_CARD, amount = "1000"), row("typed", today.plusDays(2), amount = "1000"))

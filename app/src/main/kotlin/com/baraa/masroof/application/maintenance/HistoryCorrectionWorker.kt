@@ -18,8 +18,8 @@ class HistoryCorrectionWorker(appContext: Context, params: WorkerParameters,
     private val startupReady: suspend () -> Boolean,
     private val awaitCorrection: suspend () -> Unit) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        // A blocked start needs the owner; the next one schedules this again.
-        if (startupReady()) awaitCorrection()
+        // Stopped too often by the system, or a blocked start: it goes on when the owner opens the app.
+        if (runAttemptCount <= MAX_ATTEMPTS && startupReady()) awaitCorrection()
         return Result.success()
     }
 
@@ -31,6 +31,7 @@ class HistoryCorrectionWorker(appContext: Context, params: WorkerParameters,
 
     companion object {
         const val UNIQUE_WORK_NAME = "history-correction"
+        const val MAX_ATTEMPTS = 8
 
         fun enqueue(workManager: WorkManager) {
             workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<HistoryCorrectionWorker>().build())

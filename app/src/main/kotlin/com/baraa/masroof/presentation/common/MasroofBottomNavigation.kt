@@ -44,8 +44,12 @@ fun MasroofFrame(tabs: List<MasroofNavigationItem>, onSelectTab: (Int) -> Unit, 
             insets = safe.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start), displayText = AppDigits::display)
         Column(Modifier.weight(1f)) {
             header(safe.only(WindowInsetsSides.Top + besideRail))
-            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(safe.only(WindowInsetsSides.Top +
-                if (rail) WindowInsetsSides.Start else WindowInsetsSides.Bottom))
+            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(safe.only(when {
+                rail -> WindowInsetsSides.Top + WindowInsetsSides.Start
+                // Only the bar below takes the bottom; without tabs the page itself keeps clear of it.
+                tabs.isNotEmpty() -> WindowInsetsSides.Top + WindowInsetsSides.Bottom
+                else -> WindowInsetsSides.Top
+            }))
                 .windowInsetsPadding(safe.only(if (rail || tabs.isEmpty()) besideRail + WindowInsetsSides.Bottom else besideRail))) { page() }
             if (!rail && tabs.isNotEmpty()) com.baraa.masroof.ui.components.MasroofBottomNavigation(tabs, onSelectTab,
                 insets = safe.only(WindowInsetsSides.Horizontal), displayText = AppDigits::display)

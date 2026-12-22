@@ -18,9 +18,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class HistoryCorrectionWorkerTest {
-    private fun worker(ready: Boolean, wait: suspend () -> Unit) =
+    private fun worker(ready: Boolean, attempt: Int = 0, wait: suspend () -> Unit) =
         TestListenableWorkerBuilder<HistoryCorrectionWorker>(ApplicationProvider.getApplicationContext<Context>())
-            .setWorkerFactory(HistoryCorrectionWorker.Factory({ ready }, wait)).build()
+            .setRunAttemptCount(attempt).setWorkerFactory(HistoryCorrectionWorker.Factory({ ready }, wait)).build()
 
     /** The process is kept for as long as the app's own correction runs, and not a moment more. */
     @Test fun itEndsWhenTheCorrectionDoes() = runBlocking {
@@ -33,5 +33,14 @@ class HistoryCorrectionWorkerTest {
 
     @Test fun aBlockedStartIsNotWaitedFor() = runBlocking {
         assertEquals(ListenableWorker.Result.success(), worker(false) { error("nothing runs behind a blocked start") }.doWork())
+    }
+
+    /** A correction the system keeps stopping does not come back for ever; opening the app goes on with it. */
+    @Test fun afterEightAttemptsItLeavesTheRestToTheNextOpening() = runBlocking {
+        var waited = 0
+        assertEquals(ListenableWorker.Result.success(), worker(true, attempt = 8) { waited++ }.doWork())
+        assertEquals(1, waited)
+        assertEquals(ListenableWorker.Result.success(), worker(true, attempt = 9) { waited++ }.doWork())
+        assertEquals(1, waited)
     }
 }

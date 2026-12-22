@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -158,7 +159,7 @@ class AdaptiveLayoutTest {
     }
 
     @Test fun theCountStandsBesideTheTabIconAndNeverOverIt() = windows.forEach { window ->
-        show(window, count = 36) {
+        show(window, count = 24) {
             val count = bounds("tab-count")
             all("tab-icon").forEach { assertTrue("$window $it $count", !it.overlaps(count)) }
         }
@@ -284,6 +285,32 @@ class AdaptiveLayoutTest {
             }
         }
         dark = true
+    }
+
+    /** Regression: before the app is set up there are no tabs, and the page's last button went under the system's bar. */
+    @Test fun withoutTabsThePageKeepsClearOfTheSystemBar() {
+        for (window in listOf(folded, open)) show(window) { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    MasroofTheme(darkTheme = true) {
+                        MasroofScreenBackground(edgeToEdge = true) {
+                            MasroofFrame(emptyList(), {}, { MasroofAppBar("مصروف", insets = it) }) {
+                                // The page pads itself too, as a sheet or a form does: the bar is kept clear of once, not twice.
+                                Box(Modifier.fillMaxSize().navigationBarsPadding().testTag("first-page"))
+                            }
+                        }
+                    }
+                }
+            }
+            compose.waitForIdle()
+            scenario.onActivity { activity ->
+                ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 36 * DENSITY, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 24 * DENSITY)).build())
+            }
+            compose.waitForIdle()
+            assertEquals("$window", ((window.height - 24) * DENSITY).toFloat(), bounds("first-page").bottom)
+        }
     }
 
     @Test fun theDoubtMarkSaysWhy() = show(folded) {

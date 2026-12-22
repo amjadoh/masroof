@@ -345,7 +345,7 @@
   - السبب: كل بداية كانت تنعد محاولة، حتى لو أقفلها المالك أو النظام.
   - القاعدة: الخطأ بس ينعد. والنظام يكمّل الشغل بعد ما يطلع المالك (`HistoryCorrectionWorker`)، والرئيسية تقول إنه شغال، وما يطلع رقم «ينتظر» قبل ما يخلص.
   - الاختبارات: `HistoryCorrectionTest.aLedgerThatGaveUpAfterThreeStartsIsCorrectedAndOnceOnly` و`aStartThatWasEndedIsNoFailureAndThreeErrorsAre` و`nothingIsCountedAsWaitingUntilTheCorrectionIsOver`.
-- **«قبل 112 يوم» كان تاريخ الرصيد اللي تعيّن، مو آخر تحديث.**
+- **«قبل كذا يوم» كان تاريخ الرصيد اللي تعيّن، مو آخر تحديث.**
   - القاعدة: التاريخ المعروض تاريخ آخر حركة، والرصيد المرجعي يتسمى باسمه. قِدم المرجع لحاله مو شك، والعلامة تقول سببها.
   - الاختبارات: `MoneyAtAGlanceTest.anOldReferenceIsNoDoubtAndTheLastMovementIsTheDayShown` و`aDoubtfulFigureKnowsWhy`.
 - **«المستحق هالشهر» أقل من «هالأسبوع».**

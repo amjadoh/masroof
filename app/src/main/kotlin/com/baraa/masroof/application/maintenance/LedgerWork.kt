@@ -5,11 +5,11 @@ enum class LedgerWork {
     NONE,
     /** Old movements are being read again after an update: figures may still move, and nothing is counted as waiting. */
     UPDATING,
-    /** An error stopped the correction; the next start does it again. */
+    /** An error stopped the correction; opening the app does it again. */
     RETRY,
     /** The correction after an update failed in its three tries; the old movements stay as they were. */
     GAVE_UP;
 
-    /** What the older version left waiting is not a question for the owner until the correction is over. */
-    val countsWait: Boolean get() = this == UPDATING || this == RETRY
+    /** While it runs, what the older version left waiting is not a question for the owner yet. */
+    val countsWait: Boolean get() = this == UPDATING
 }

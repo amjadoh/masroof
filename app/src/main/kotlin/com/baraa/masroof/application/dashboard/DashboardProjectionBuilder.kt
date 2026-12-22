@@ -166,8 +166,7 @@ class DashboardProjectionBuilder(
             )
             AccountBalanceCalculator.balances(group, summaries).map { balance ->
                 val account = FinancialContainerIdFactory.accountId(balance.bank, balance.maskedNumber)
-                balance.copy(lastMovement = prepared.transactions.filter { account in touched[it.id].orEmpty() }
-                    .maxOfOrNull { it.occurredAt }?.atZone(zoneId)?.toLocalDate())
+                balance.copy(lastMovement = AccountBalanceCalculator.lastMovement(account, prepared.transactions, touched, context.today, zoneId))
             }
         }, zoneId = zoneId)
     }

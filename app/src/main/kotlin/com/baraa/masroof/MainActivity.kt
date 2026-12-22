@@ -315,6 +315,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        container.retryHistoryCorrection()
         appLock.onForeground(System.currentTimeMillis())
     }
 

@@ -111,6 +111,11 @@ data class AccountBalance(
 }
 
 object AccountBalanceCalculator {
+    /** The day of the newest movement that touched [account], leaving out what is dated after [today]. */
+    fun lastMovement(account: String, transactions: List<com.baraa.masroof.domain.model.FinancialTransaction>, touched: Map<String, Set<String>>,
+        today: LocalDate, zoneId: ZoneId): LocalDate? = transactions.filter { account in touched[it.id].orEmpty() }
+        .map { it.occurredAt.atZone(zoneId).toLocalDate() }.filterNot { it.isAfter(today) }.maxOrNull()
+
     /** [summaries] cover the transactions since [opening]'s day for the same account. */
     fun balances(openings: List<AccountOpeningBalance>, summaries: List<OwnedAccountPeriodSummary>): List<AccountBalance> {
         val byKey = summaries.associateBy { "${it.bank.id}:${it.maskedNumber}" }
