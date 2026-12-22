@@ -125,7 +125,7 @@ object PayLaterSmsReader {
     private fun id(origin: PaymentScheduleOrigin, store: String, day: LocalDate, total: Money): String =
         "${origin.name.lowercase()}:${storeKey(store)}:$day:${total.amount.toPlainString()}"
 
-    /** Letters and digits only, lower case: «Alsanidi - Instore» and «alsanidi» are one store. */
+    /** Letters and digits only, lower case: «Test Store - Instore» and «teststore-instore» are one store. */
     fun storeKey(store: String): String = PaymentSchedules.fold(store).filter(Char::isLetterOrDigit)
 
     private fun money(value: String): Money = Money.of(BigDecimal(value.replace(",", "")), Currency.SAR)
