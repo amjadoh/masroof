@@ -138,7 +138,9 @@ object LoanOverviewBuilder {
             val outside = toLoan.filter { tx -> tx.linkedParsedEventIds.none { it in factIds } }.sortedBy { it.occurredAt }.mapNotNull { tx ->
                 val paid = amount(tx) ?: return@mapNotNull null
                 val same = told.firstOrNull { it.paid!!.subtract(paid).abs() <= HALALA && Duration.between(it.at, tx.occurredAt).abs() <= SAME_PAYMENT }
-                if (same != null) { told.remove(same); null } else LoanMoment(tx.occurredAt, paid = paid, transactionId = tx.id)
+                if (same != null) { told.remove(same); null }
+                // To the minute, as the banks write it.
+                else LoanMoment(tx.occurredAt.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), paid = paid, transactionId = tx.id)
             }
             return lender + outside
         }

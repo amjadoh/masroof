@@ -303,6 +303,54 @@ class ProofsFromOtherMessagesTest {
         assertEquals("account:$ALINMA:5432", c.posted(received).destinationContainerId)
     }
 
+    @Test
+    fun aRefundFromACreditCardStaysOnTheCardAndAStatedTransferFeeIsItsOwnRow() = fixture { c ->
+        setUp(c, SNB, "2345", "8765")
+        setUp(c, ALINMA, "5432", null)
+        val back = c.send("back", SNB_SENDER, "إسترداد مبلغ\nمبلغ SAR 21.50\nمن بطاقة إئتمانية **8765\nتاريخ 10/05/26 12:04\nحد الصرف المتبقي SAR 300.00", at("2026-05-10T09:04:00Z"))
+        val alone = c.send("alone", "alinma", "حوالة صادرة محلية\nمبلغ 70 SAR\nرسوم: 0.58 SAR\nلـ فلان الاختبار\nلحساب *7777\nفي 26-05-10 12:10", at("2026-05-10T09:10:00Z"))
+        val sent = c.send("sent", "alinma", "حوالة صادرة محلية\nمبلغ 900 SAR\nرسوم: 0.58 SAR\nلـ فلان الاختبار\nلحساب *2345\nفي 26-05-10 12:30", at("2026-05-10T09:30:00Z"))
+        settle(c)
+        assertEquals("card:$SNB:8765", c.posted(back).destinationContainerId)
+        assertEquals("70.00", c.posted(alone).amount.amount.setScale(2).toPlainString())
+        for (id in listOf(alone, sent)) {
+            val fee = c.financialTransactionRepository.getById(com.baraa.masroof.domain.assembly.TransactionAssembler.feeCompanionId(c.posted(id).id))
+            assertEquals("0.58", fee?.amount?.amount?.toPlainString())
+            assertEquals("account:$ALINMA:5432", fee?.sourceContainerId)
+        }
+    }
+
+    @Test
+    fun spendingWithoutAMessageShowsFromTheCardsBalanceAndGoesWhenItsMessageComes() = fixture { c ->
+        setUp(c, SAB, "4321", "6543")
+        fun buy(amount: String, at: Instant, left: String) = "شراء عبر نقاط البيع\nباستخدام بطاقة الأول Visa Noon الائتمانية (6543) لدى TEST SHOP بمبلغ SAR $amount\nتاريخ: " +
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(zone).format(at) + "\nالرصيد: SAR $left"
+        val start = at("2026-03-01T09:00:00Z")
+        var left = java.math.BigDecimal("5000")
+        for (step in 0..36) {
+            left -= java.math.BigDecimal.TEN
+            if (step == 18) left -= java.math.BigDecimal("130")
+            val on = start.plus(Duration.ofHours(10L * step))
+            c.send("s$step", "SAB", buy("10.00", on, left.toPlainString()), on)
+        }
+        settle(c)
+        suspend fun unseen() = c.financialTransactionRepository.listAll().filter { it.categoryId == com.baraa.masroof.domain.rules.CardBalanceGaps.CATEGORY }
+        val row = unseen().single()
+        assertEquals("130.00", row.amount.amount.setScale(2).toPlainString())
+        assertEquals(FinancialTransactionType.EXPENSE, row.type)
+        assertEquals("card:$SAB:6543", row.sourceContainerId)
+        assertEquals(1, c.autoReviewWorkflow.decisions().count { it.kind == AutoDecisionKind.UNSEEN_MOVEMENT })
+        assertEquals(0, java.math.BigDecimal("1234.56").compareTo(com.baraa.masroof.application.transaction.UnseenCardMovements.balanceLine(
+            "بطاقة ائتمانية: تأكيد السداد\nتم سداد بطاقتك\nالرصيد: SAR 1,234.56")!!))
+        assertNull(com.baraa.masroof.application.transaction.UnseenCardMovements.balanceLine("كشف الحساب\nالرصيد المستحق: SAR 12.00"))
+        // Its own message arrives after all: one movement, not two.
+        val real = start.plus(Duration.ofHours(10L * 17 + 4))
+        c.send("real", "SAB", "شراء عبر نقاط البيع\nباستخدام بطاقة الأول Visa Noon الائتمانية (6543) لدى LATE SHOP بمبلغ SAR 130.00\nتاريخ: " +
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(zone).format(real), real)
+        settle(c)
+        assertTrue(unseen().isEmpty())
+    }
+
     /** The bank's own message is there but could not be read completely, before or after its code: the code posts nothing. */
     @Test
     fun aConfirmationThatIsOnlyDoubtfulStopsTheCodeInBothOrders() {
@@ -418,7 +466,7 @@ class ProofsFromOtherMessagesTest {
     }
 
     private suspend fun AppContainer.posted(id: String): FinancialTransaction =
-        requireNotNull(financialTransactionRepository.findByRawSmsId(id)) { "not posted: ${rawSmsRepository.getById(id)?.body}" }
+        requireNotNull(financialTransactionRepository.findByRawSmsId(id)) { "not posted: ${rawSmsRepository.getById(id)?.body} ${parsedEventRepository.findByRawSmsId(id)?.event}" }
 
     private suspend fun settle(c: AppContainer) {
         c.refreshReviewQueue()

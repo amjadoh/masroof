@@ -661,6 +661,7 @@
         <item quantity="one">%1$d late installment</item>
         <item quantity="other">%1$d late installments</item>
     </plurals>
+    <string name="unseen_movement_title">No message (from the card balance)</string>
     <string name="loan_principal_left">Left of the borrowed sum (without profit)</string>
     <string name="approved_loan_remaining">Remaining loan amount</string>
     <string name="approved_last_installment">Last recorded installment</string>

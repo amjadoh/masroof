@@ -250,6 +250,7 @@ class AppContainer(
                 val undone = when (record.kind) {
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> provenCardPayments.undo(record)
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_LOAN_CLOSED -> loanEndLog.undo(record)
+                    com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_UNSEEN_MOVEMENT -> unseenCardMovements.undo(record)
                     // The joined message leaves the shared row; the refresh below posts it on its own again.
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_MESSAGES_JOINED -> record.rawSmsId?.let { rawId ->
                         financialTransactionRepository.findByRawSmsId(rawId)?.takeIf { it.linkedParsedEventIds.size > 1 }?.let { joined ->
@@ -284,6 +285,12 @@ class AppContainer(
                 }
             },
             now = { clock.now() })
+    }
+
+    /** Card spending no message told of, shown by the balances the bank wrote around it. */
+    private val unseenCardMovements by lazy {
+        com.baraa.masroof.application.transaction.UnseenCardMovements(parsedEventRepository, rawSmsRepository, financialTransactionRepository,
+            cardRegistryRepository, autoDecisionStore, now = { clock.now() })
     }
 
     /** The proof is stored already; a refresh that stops is retried by the next full pass, so it never undoes it. */
@@ -335,7 +342,9 @@ class AppContainer(
                     reason = com.baraa.masroof.data.autoreview.AutoDecisionRecord.REASON_DEBITS_MATCH, patternId = code)
             })
         }
-        val settled = payments + billers.size
+        // Last: it is what the proofs above leave unexplained.
+        val unseen = proof("card-balance", 0) { unseenCardMovements.run() }
+        val settled = payments + billers.size + unseen
         if (settled > 0) refreshAfterProof()
         return settled
     }

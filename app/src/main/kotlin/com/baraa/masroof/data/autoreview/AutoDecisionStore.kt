@@ -57,6 +57,9 @@ data class AutoDecisionRecord(
         const val KIND_MESSAGES_JOINED = "MESSAGES_JOINED"
         /** A loan the messages showed to be over. [patternId] holds the loan type, [messageAtEpochMillis] the moment of the proof. */
         const val KIND_LOAN_CLOSED = "LOAN_CLOSED"
+        /** Card spending no message told of, shown by the balance the bank wrote around it. [patternId] holds the movement's id. */
+        const val KIND_UNSEEN_MOVEMENT = "UNSEEN_MOVEMENT"
+        const val REASON_CARD_BALANCE = "CARD_BALANCE"
         const val REASON_SAME_OPERATION = "SAME_OPERATION"
         const val REASON_CARD_LIMIT = "CARD_LIMIT"
         const val REASON_DEBITS_MATCH = "DEBITS_MATCH"

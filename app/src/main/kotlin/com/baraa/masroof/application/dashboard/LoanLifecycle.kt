@@ -109,7 +109,9 @@ object LoanLifecycle {
 
     fun read(moments: List<LoanMoment>, paidOff: List<Instant>, keptOpen: Set<Instant>, day: (Instant) -> LocalDate): List<LoanLife> {
         val lives = mutableListOf(LoanLife())
-        val ordered = (moments.map { it to false } + paidOff.map { LoanMoment(it) to true }).sortedWith(compareBy({ it.first.at }, { it.second }))
+        val ordered = (moments.map { it to false } + paidOff.map { LoanMoment(it) to true })
+            // Of one moment, a payment comes before the balance the bank wrote then: that figure already holds it.
+            .sortedWith(compareBy({ it.first.at }, { it.second }, { it.first.stated != null }))
         for ((moment, ownerClosed) in ordered) {
             var life = lives.last()
             fun close(reason: LoanEndReason) {

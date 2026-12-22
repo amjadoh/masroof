@@ -235,6 +235,9 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         val withdrawalFee = if (family != MessageFamily.WITHDRAWAL) null else matching.flatMap { it.observations["fee.withdrawal"].orEmpty() }.distinct()
             .flatMap { label -> Regex("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).toList() }
             .mapNotNull { match -> evidence += source.evidence("extract.money.withdrawal-fee", "FEE", match.range); MoneyGrammar.read(match) }.distinct().singleOrNull()
+        // The fee line of a transfer is read already as the message's one fee: a rule that says so gives it to the transfer.
+        val statedTransferFee = details.fee?.takeIf { family == MessageFamily.TRANSFER_OUT && matching.any { rule -> rule.observations["fee.transfer"].orEmpty()
+            .any { label -> source.phrase(label).containsMatchIn(source.text) } } }
         val card = primary.card()
         val sourceObservedValue = defaults?.sourceObservedValue
         val account = primary.account(ExtractionField.SOURCE_ACCOUNT, defaults?.source?.maskedNumber?.takeIf {
@@ -292,7 +295,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             destinationAccount = destination?.let { AccountReference(destinationBank, it) },
             card = card?.let { CardReference(banks.single(), it) }, merchant = merchant,
             availableBalance = balance, occurredAtLocal = times.singleOrNull(),
-            occurredAt = input.receivedAt.takeIf {receiptTime && family !in INFORMATIONAL}, outstandingBalance = details.due ?: granted, transferFee = withdrawalFee?.takeIf { it.amount.signum() > 0 },
+            occurredAt = input.receivedAt.takeIf {receiptTime && family !in INFORMATIONAL}, outstandingBalance = details.due ?: granted, transferFee = (withdrawalFee ?: statedTransferFee)?.takeIf { it.amount.signum() > 0 },
             labeledForeignAmount = details.foreign ?: amount?.takeIf { it.currency != com.baraa.masroof.finance.value.Currency.SAR }, internationalFee = details.fee?.takeIf { family in setOf(MessageFamily.PURCHASE,MessageFamily.REFUND) }, exchangeRate = details.rate,
             paymentDueDate = details.dueDate, transactionReference = details.reference, counterparty = details.counterparty ?: senderAfterAccount(source, family, labels(ExtractionField.SOURCE_ACCOUNT)),
             biller = details.biller, billerCode = details.billerCode, bankNetwork = network.kind,
@@ -309,7 +312,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
     }
 
     companion object {
-        const val VERSION = "bank-rules-independent-v21"
+        const val VERSION = "bank-rules-independent-v22"
         private const val MAX_BODY = 16000
         private val INCOMING = listOf("حوالة واردة", "حوالة مالية واردة", "حوالة فورية واردة", "تحويل وارد", "incoming transfer", "fund transfer credited", "salary credited")
         private val OUTGOING = listOf("حوالة صادرة", "حوالة مالية صادرة", "حوالة فورية صادرة", "تحويل صادر", "outgoing transfer", "fund transfer debited", "transfer sent")

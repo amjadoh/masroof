@@ -196,7 +196,12 @@ class ConfirmedLoanPaymentsWorkflow(
             if (type == FinancialTransactionType.LOAN_REPAYMENT && row.destinationContainerId?.startsWith("loan:$bank:") != true) return@mapNotNull null
             FinancingDebit(bank, row.occurredAt, row.amount.amount)
         }
-        val proven = FinancingBillerProof.find(payments.map { it.second }, debits, zone, now)
+        val otherOutflows = transactions.listByTypes(listOf(FinancialTransactionType.CASH_WITHDRAWAL, FinancialTransactionType.EXTERNAL_TRANSFER_OUT,
+            FinancialTransactionType.SELF_TRANSFER, FinancialTransactionType.EXPENSE)).mapNotNull { row ->
+            val bank = com.baraa.masroof.domain.ids.FinancialContainerIdParser.accountBankId(row.sourceContainerId)?.takeIf { it in owned }
+            if (bank == null || row.amount.currency != com.baraa.masroof.core.money.Currency.SAR) null else FinancingDebit(bank, row.occurredAt, row.amount.amount)
+        }
+        val proven = FinancingBillerProof.find(payments.map { it.second }, debits, zone, now, otherOutflows)
             // Money already in the financing's own bank does not need a biller.
             .filter { (code, bank) -> payments.none { it.second.billerCode == code && it.first == bank } }
         val learned = linkedMapOf<String, LoanReference>()

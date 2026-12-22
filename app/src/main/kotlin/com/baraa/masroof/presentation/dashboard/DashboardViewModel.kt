@@ -700,6 +700,8 @@ class DashboardViewModel(
     ): TransactionPreviewUi {
         val title = tx.merchant?.takeIf { it.isNotBlank() }
             ?: tx.counterparty?.takeIf { it.isNotBlank() }
+            ?: appContext.getString(com.baraa.masroof.R.string.unseen_movement_title)
+                .takeIf { tx.categoryId == com.baraa.masroof.domain.rules.CardBalanceGaps.CATEGORY }
         val localDate = tx.occurredAt.atZone(zoneId).toLocalDate()
         val searchText = listOfNotNull(
             tx.merchant?.trim()?.takeIf { it.isNotEmpty() },

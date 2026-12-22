@@ -256,13 +256,17 @@ class FiveBankPrivateMeasureTest {
         val posted = hashSetOf<String>()
         val movements = mutableListOf<JsonObject>()
         val ownerNames = container.ownAccountFromHolder.ownerNames()
+        val riyals = com.baraa.masroof.application.dashboard.TransactionSarEquivalentResolver(
+            com.baraa.masroof.application.dashboard.ForeignSarMarketRateProvider { _, _ -> null })
+            .resolve(transactions, records, container.rawSmsRepository.getByIds(records.map { it.event.rawSmsId }).associateBy { it.id })
         for (tx in transactions) {
             posted += tx.linkedParsedEventIds
             val month = YearMonth.from(tx.occurredAt.atZone(ZONE))
             val eventBank = tx.linkedParsedEventIds.firstNotNullOfOrNull { eventById[it]?.event?.bank?.id }
             val from = bankOf(tx.sourceContainerId)
             val to = bankOf(tx.destinationContainerId)
-            val sar = sar(tx)
+            // Foreign amounts as the dashboard itself shows them in riyals.
+            val sar = sar(tx) ?: riyals[tx.id]?.sarAmount?.amount
             val bucket = when (tx.type) {
                 FinancialTransactionType.INCOME, FinancialTransactionType.EXTERNAL_TRANSFER_IN -> "income"
                 FinancialTransactionType.REFUND -> "refunds"

@@ -210,6 +210,10 @@ class RoomFinancialTransactionRepository(
         dao.deleteIfExclusiveRawSmsLink(rawSmsId)
     }
 
+    override suspend fun deleteWithoutSms(transactionId: String): Boolean = accessGate.withAccess {
+        dao.deleteWithoutSms(transactionId)
+    }
+
     override suspend fun unlinkRawSms(rawSmsId: String): Boolean = accessGate.withAccess {
         dao.unlinkRawSms(rawSmsId)
     }

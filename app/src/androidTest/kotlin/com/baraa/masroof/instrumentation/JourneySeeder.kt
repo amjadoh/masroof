@@ -111,6 +111,8 @@ internal object JourneySeeder {
 
     private suspend fun seedCorrectionReview() {
         val container = application().container
+        // A purchase that names no card is settled without asking. The owner asked to see this one, so it waits for him.
+        container.autoDecisionStore.update { it.copy(askAgainRawSmsIds = it.askAgainRawSmsIds + JourneyFixtures.CORRECTION_SMS) }
         // Use durable evidence and the real engine. A rule refresh must read the same
         // amount/merchant and event identity that the manual-resolution UI reads.
         container.processRawSmsUseCase.ingest(RawSms(

@@ -677,6 +677,7 @@
         <item quantity="many">%1$d قسط متأخر</item>
         <item quantity="other">%1$d قسط متأخر</item>
     </plurals>
+    <string name="unseen_movement_title">عملية بدون رسالة (من فرق رصيد البطاقة)</string>
     <string name="loan_principal_left">المتبقي من أصل التمويل (بدون الأرباح)</string>
     <string name="approved_loan_remaining">المبلغ المتبقي</string>
     <string name="approved_last_installment">آخر قسط مسجل</string>

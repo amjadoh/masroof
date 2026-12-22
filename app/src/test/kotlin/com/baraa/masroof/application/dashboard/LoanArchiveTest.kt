@@ -167,6 +167,8 @@ class LoanArchiveTest {
         val sooner = Installment("2026-05-05", "500", "500")
         assertEquals(LoanEndReason.BANK_SAID_ZERO, build("2026-05-10", listOf(later, sooner)).loans.single().end?.reason)
         assertEquals(LoanEndReason.BANK_SAID_ZERO, build("2026-05-10", listOf(sooner, later)).loans.single().end?.reason)
+        // A payment known only from its movement, in the same minute as a balance the bank wrote: the balance holds it.
+        assertEquals("500.00", build("2026-05-10", listOf(sooner), others = listOf(outside("m", "2026-05-05", "20"))).left())
     }
 
     private fun outside(id: String, on: String, amount: String, name: String? = null) = FinancialTransaction(id = id,
