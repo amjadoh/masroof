@@ -392,8 +392,20 @@ class AppContainer(
             effectiveParsedEventProvider,reviewRepository,financialTransactionRepository,
             inferenceCurrent = { interpretationService?.isInferenceCurrent(it) != false },
             inTransaction = { mutation -> databaseAccessGate.withAccess { database.withTransaction { mutation() } } },
-            patternsCurrent = com.baraa.masroof.application.interpretation.PatternInterpretationWritePolicy(
-                messagePatternStore, accountRegistryRepository, cardRegistryRepository)::isCurrent)
+            patternsCurrent = patternWritePolicy::isCurrent)
+    }
+    private val patternWritePolicy by lazy {
+        com.baraa.masroof.application.interpretation.PatternInterpretationWritePolicy(
+            messagePatternStore, accountRegistryRepository, cardRegistryRepository)
+    }
+
+    /** Reads again an unposted message that an older pattern configuration read, when the write guard refused it for that. */
+    private val stalePatternEvidenceRefresh by lazy {
+        com.baraa.masroof.application.ingestion.StalePatternEvidenceRefresh(
+            parsed = parsedEventRepository, rawMessages = rawSmsRepository, reviews = reviewRepository,
+            corrections = userCorrectionRepository, transactions = financialTransactionRepository,
+            isCurrent = { record -> databaseAccessGate.withAccess { patternWritePolicy.isCurrent(record) } },
+            readAgain = { raw -> processStoredSmsUseCase.reparseAndStore(raw, historicalBatch = true, refreshSuccessfulUnposted = true) })
     }
 
     val confirmedLoanPaymentsWorkflow by lazy {
@@ -437,6 +449,7 @@ class AppContainer(
             confirmedLoanPayments = confirmedLoanPaymentsWorkflow,
             cardRegistry = cardRegistryRepository,
             ownAccountFromHolder = ownAccountFromHolder,
+            refreshStaleEvidence = { ids -> stalePatternEvidenceRefresh.refresh(ids) },
         )
 
     val reviewQueueUpdater: ReviewQueueUpdater =

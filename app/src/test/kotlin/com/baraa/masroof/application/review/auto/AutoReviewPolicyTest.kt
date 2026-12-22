@@ -105,6 +105,22 @@ class AutoReviewPolicyTest {
         assertEquals(false, (decide("ايداع صراف\nمبلغ 700 SAR") as AutoReviewDecision.Quiet).ownMove)
     }
 
+    /**
+     * Private measure finding: a card repayment and a loan installment the parser named but could not finish counted
+     * as spending, beside the card's purchases and the installment due.
+     */
+    @Test fun aCardRepaymentOrAnInstallmentSetAsideMovesTheBalanceButIsNotSpending() {
+        for (family in listOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT)) {
+            val decision = decide("عملية سداد\nالمبلغ: 2500 SAR", family = family,
+                reasons = unreadable) as AutoReviewDecision.Quiet
+            assertEquals(family.name, false, decision.incoming)
+            assertEquals(family.name, true, decision.ownMove)
+        }
+        val bill = decide("سداد فاتورة\nالمبلغ: 250 SAR", family = MessageFamily.BILL_PAYMENT,
+            reasons = unreadable) as AutoReviewDecision.Quiet
+        assertEquals(false, bill.ownMove)
+    }
+
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
     @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
         assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)

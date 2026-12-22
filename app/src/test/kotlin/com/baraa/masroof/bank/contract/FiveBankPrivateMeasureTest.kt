@@ -1,38 +1,35 @@
 package com.baraa.masroof.bank.contract
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.baraa.masroof.application.commitment.PayLaterIntake
-import com.baraa.masroof.application.commitment.PaymentSchedule
+import androidx.work.Configuration
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.baraa.masroof.application.AppContainer
 import com.baraa.masroof.application.commitment.PaymentSchedules
-import com.baraa.masroof.application.ingestion.BankSmsCaptureResult
-import com.baraa.masroof.application.ingestion.CaptureBankSmsUseCase
-import com.baraa.masroof.application.ingestion.ProcessStoredSmsUseCase
 import com.baraa.masroof.application.ingestion.SmsIngestionResult
-import com.baraa.masroof.application.transaction.TransactionReconciliationService
-import com.baraa.masroof.bank.BankRoutingResult
-import com.baraa.masroof.bank.BankSmsRegistry
+import com.baraa.masroof.application.maintenance.StartupMaintenanceOutcome
 import com.baraa.masroof.core.money.Currency
-import com.baraa.masroof.data.repository.RoomAccountRegistryRepository
-import com.baraa.masroof.data.repository.RoomCardRegistryRepository
-import com.baraa.masroof.data.repository.RoomFinancialTransactionRepository
-import com.baraa.masroof.data.repository.RoomLoanRegistryRepository
-import com.baraa.masroof.data.repository.RoomParsedEventRepository
-import com.baraa.masroof.data.repository.RoomRawSmsRepository
-import com.baraa.masroof.data.repository.RoomReviewRepository
-import com.baraa.masroof.data.room.MasroofDatabase
+import com.baraa.masroof.data.autoreview.AutoDecisionRecord
+import com.baraa.masroof.domain.model.AccountReference
+import com.baraa.masroof.domain.model.CardConfiguration
+import com.baraa.masroof.domain.model.CardReference
+import com.baraa.masroof.domain.model.CardRole
+import com.baraa.masroof.domain.model.CardType
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.LoanReference
-import com.baraa.masroof.domain.model.MoneyDirection
+import com.baraa.masroof.domain.model.OwnershipStatus
 import com.baraa.masroof.domain.model.ParseStatus
-import com.baraa.masroof.domain.ownership.OwnershipConfirmationService
-import com.baraa.masroof.domain.ownership.OwnershipResolver
+import com.baraa.masroof.domain.model.ReviewStatus
 import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
+import com.baraa.masroof.sms.datasource.InboxRow
+import com.baraa.masroof.sms.datasource.SmsDataSource
 import com.baraa.masroof.sms.mapper.AndroidSmsMapper
 import com.baraa.masroof.sms.model.ProviderSmsRecord
+import com.baraa.masroof.testsupport.TestStorageContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -43,6 +40,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,9 +49,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Duration
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import java.util.TimeZone
 import java.util.TreeMap
 
 /**
@@ -61,14 +62,27 @@ import java.util.TreeMap
  * messages (a JSON list of `from`, `date` in epoch milliseconds, `body`) and `MASROOF_PRIVATE_REPORT` names a file
  * outside this repository to write to; otherwise it does nothing. No message, name, account or amount is in this file.
  *
- * Every message goes through the shipped logic: routing, the five banks' patterns, storage, the whole reconciliation
- * pass (twice, as the app does over time), and the pay-later reader. The report says, for each bank and month, what
- * came in, what went out, what moved between the owner's own accounts, and what is doubtful.
+ * The messages go through the application itself, not a chain rebuilt here: one [AppContainer] with its shipped
+ * patterns, pattern protection, ownership discovery, reconciliation, the review queue, the automatic review pass,
+ * the account added from a transfer that carries the owner's name, and the Tamara and Tabby reader.
  *
- * What stands in for the owner's setup on the phone:
- * - each bank's own account, for messages that name none: `MASROOF_PRIVATE_ACCOUNTS` as `BANK_ID=last4,...`
- *   (a placeholder when not given; the wallet reached through another bank's IBAN is recognised only when given);
- * - ownership: an account a bank's own message debits or credits, and every card and loan it names, is the owner's.
+ * The order is the phone's:
+ * 1. the inbox import of the first run (`HistoricalSmsScanner`) for everything older than the last
+ *    `MASROOF_PRIVATE_LIVE_DAYS` days (30 when not given);
+ * 2. the first-run ownership step, standing in for what the owner ticks on the phone: every account, card and
+ *    financing the import found on his side of a bank's own message is his, except those in
+ *    `MASROOF_PRIVATE_NOT_MINE` (`BANK_ID=last4,...`, a relative's account or card that the same bank also reports);
+ *    each card gets the type in `MASROOF_PRIVATE_CARDS` (`BANK_ID=last4:CREDIT|DEBIT|PREPAID,...`), else the type
+ *    the app itself suggests from the card's messages, else debit; then the review queue refresh that step ends with;
+ * 3. the bank account set-up screen's own workflow for each bank in `MASROOF_PRIVATE_ACCOUNTS`
+ *    (`BANK_ID=last4,...`): that account receives the bank's messages that name none; then the automatic review
+ *    passes until they settle;
+ * 4. the remaining days one message at a time, oldest first, as they arrive live, and the automatic passes again.
+ *
+ * The report says, for each bank and month, what came in, what went out, what moved between the owner's own
+ * containers, what paid a commitment, what is doubtful, and what was read but reached no movement; then what still
+ * asks the owner, the accounts and cards (bank and last four only), the commitments with their dates, the pay-later
+ * schedules and each account's balance.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -84,129 +98,338 @@ class FiveBankPrivateMeasureTest {
             val (bank, last4) = pair.split('=').map(String::trim).takeIf { it.size == 2 } ?: return@mapNotNull null
             bank to last4
         }.toMap()
-        val banks = FiveBankSmsTest.rows.map { it.getValue("bankId").jsonPrimitive.content }.distinct()
-        val registry = BankSmsRegistry(banks.map { FiveBankSmsTest.configuredAdapter(it, accounts[it] ?: PLACEHOLDER_ACCOUNT) })
+        val notMine = System.getenv("MASROOF_PRIVATE_NOT_MINE").orEmpty().split(',').map { it.trim().replace('=', ':') }.filter { it.isNotEmpty() }.toSet()
+        val cardTypes = System.getenv("MASROOF_PRIVATE_CARDS").orEmpty().split(',').mapNotNull { entry ->
+            val (card, type) = entry.trim().split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+            card.replace('=', ':') to (CardType.entries.firstOrNull { it.name == type } ?: return@mapNotNull null)
+        }.toMap()
+        val liveDays = System.getenv("MASROOF_PRIVATE_LIVE_DAYS")?.trim()?.toLongOrNull() ?: 30L
         val messages = Json.parseToJsonElement(source.readText(Charsets.UTF_8).removePrefix("\uFEFF")).jsonArray
             .map { it.jsonObject }
-            .map { Triple(it.getValue("from").jsonPrimitive.content, Instant.ofEpochMilli(it.getValue("date").jsonPrimitive.long), it.getValue("body").jsonPrimitive.content) }
-            .filter { it.first.isNotBlank() && it.third.isNotEmpty() }
-            .sortedBy { it.second }
+            .map { ProviderSmsRecord(null, it.getValue("from").jsonPrimitive.content, it.getValue("body").jsonPrimitive.content,
+                Instant.ofEpochMilli(it.getValue("date").jsonPrimitive.long)) }
+            .filter { it.sender.isNotBlank() && it.body.isNotEmpty() }
+            .sortedBy { it.receivedAt }
+        if (messages.isEmpty()) return
 
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.inMemoryDatabaseBuilder(context, MasroofDatabase::class.java).allowMainThreadQueries().build()
+        val zoneBefore = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(ZONE))
+        val host = ApplicationProvider.getApplicationContext<Context>()
+        // The real messages live only in this folder while the test runs.
+        val storage = File(host.filesDir, STORAGE)
+        storage.deleteRecursively()
+        val inbox = object : SmsDataSource {
+            override fun queryInbox(receivedAfter: Instant?): Sequence<InboxRow> =
+                messages.asSequence().filter { receivedAfter == null || it.receivedAt >= receivedAfter }.map { InboxRow.Valid(it) }
+        }
+        val container = AppContainer(TestStorageContext(host, STORAGE), smsDataSourceOverride = inbox)
         try {
-            runBlocking { measure(db, registry, messages, target) }
+            WorkManagerTestInitHelper.initializeTestWorkManager(host,
+                Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(container.workerFactory).build())
+            // The passes run here, at the points the phone runs them, so the result does not depend on timing.
+            container.autoReviewEnabled = false
+            runBlocking { measure(container, messages, OwnerSetUp(accounts, notMine, cardTypes), liveDays, target) }
         } finally {
-            db.close()
+            runCatching { container.close() }
+            runCatching { WorkManagerTestInitHelper.closeWorkDatabase() }
+            storage.deleteRecursively()
+            TimeZone.setDefault(zoneBefore)
         }
         assertTrue(target.isFile)
     }
 
-    private suspend fun measure(db: MasroofDatabase, registry: BankSmsRegistry, messages: List<Triple<String, Instant, String>>, target: File) {
-        val rawRepo = RoomRawSmsRepository(db.rawSmsDao())
-        val parsedRepo = RoomParsedEventRepository(db.parsedEventDao())
-        val ftRepo = RoomFinancialTransactionRepository(db.financialTransactionDao(), db.parsedEventDao())
-        val accountRegistry = RoomAccountRegistryRepository.from(db)
-        val cardRegistry = RoomCardRegistryRepository.from(db)
-        val loanRegistry = RoomLoanRegistryRepository.from(db)
-        val capture = CaptureBankSmsUseCase(rawRepo, registry)
-        val parse = ProcessStoredSmsUseCase(rawSmsRepository = rawRepo, parsedEventRepository = parsedRepo, bankSmsRegistry = registry)
-        val schedules = linkedMapOf<String, PaymentSchedule>()
-        val payLater = PayLaterIntake(all = { schedules.values.toList() }, put = { schedules[it.id] = it; true }, zoneId = ZONE)
+    /** What the owner chooses on the phone; keys are `BANK_ID:last4`. */
+    private class OwnerSetUp(val bankAccounts: Map<String, String>, val notMine: Set<String>, val cardTypes: Map<String, CardType>)
 
-        val cells = TreeMap<String, TreeMap<String, Cell>>()
-        fun cell(bank: String?, month: YearMonth) = cells.getOrPut(bank ?: "UNKNOWN") { TreeMap() }.getOrPut(month.toString()) { Cell() }
-        val outcomes = TreeMap<String, Int>()
-        for ((sender, at, body) in messages) {
-            if (payLater.offer(sender, body, at)) outcomes.merge("pay-later", 1, Int::plus)
-            val raw = runCatching { AndroidSmsMapper.toRawSms(ProviderSmsRecord(null, sender, body, at)) }.getOrNull() ?: continue
-            when (val captured = capture.capture(raw, logOutcome = false)) {
-                is BankSmsCaptureResult.Captured -> {
-                    val result = parse.parseAndStore(captured.rawSms, captured.route, logOutcome = false)
-                    outcomes.merge(result::class.java.simpleName, 1, Int::plus)
-                    // Doubtful: a bank message the patterns could not read whole.
-                    if (result !is SmsIngestionResult.Parsed && result !is SmsIngestionResult.NonFinancial && result !is SmsIngestionResult.Duplicate) {
-                        val bank = (captured.route as? BankRoutingResult.Matched)?.adapter?.bank?.id
-                        cell(bank, YearMonth.from(at.atZone(ZONE))).doubtfulCount++
-                    }
-                }
-                else -> outcomes.merge(captured::class.java.simpleName, 1, Int::plus)
+    private suspend fun measure(container: AppContainer, messages: List<ProviderSmsRecord>, owner: OwnerSetUp,
+        liveDays: Long, target: File) {
+        container.runStartupMaintenance()
+        assertEquals(StartupMaintenanceOutcome.READY, withTimeout(120_000) { container.awaitStartupMaintenance() })
+        val steps = TreeMap<String, String>()
+
+        // 1. The first-run import.
+        val liveFrom = messages.last().receivedAt.minus(Duration.ofDays(liveDays)).takeIf { liveDays > 0 && it > messages.first().receivedAt }
+        val scan = container.historicalSmsScanner.scan(receivedBefore = liveFrom)
+        steps["1_import"] = "scanned=${scan.scanned} inserted=${scan.inserted} parsed=${scan.parsed} review=${scan.reviewRequired} " +
+            "nonFinancial=${scan.nonFinancial} unsupported=${scan.unsupported} notRelevant=${scan.notRelevant} failed=${scan.failed} " +
+            "failure=${scan.failure?.let { it::class.java.simpleName }}"
+
+        // 2. The first-run ownership step, and the refresh it ends with.
+        val ownership = container.onboardingOwnershipWorkflow
+        val found = ownership.loadSnapshot()
+        for (candidate in found.accounts.filter { it.ownership == OwnershipStatus.UNKNOWN && it.discoveredFromSms }) {
+            val account = AccountReference(candidate.bank, candidate.suffix)
+            if ("${candidate.bank.id}:${candidate.suffix}" in owner.notMine) ownership.markAccountExternal(account) else ownership.confirmAccountOwned(account)
+        }
+        var suggestedTypes = 0
+        var assumedDebit = 0
+        for (candidate in found.cards.filter { it.ownership == OwnershipStatus.UNKNOWN && it.discoveredFromSms }) {
+            val card = CardReference(candidate.bank, candidate.suffix)
+            val key = "${candidate.bank.id}:${candidate.suffix}"
+            if (key in owner.notMine) {
+                ownership.markCardExternal(card)
+                continue
+            }
+            ownership.confirmCardOwned(card)
+            if (candidate.cardType != null) continue
+            val type = owner.cardTypes[key] ?: container.settingsRegistryWorkflow.suggestedCardType(card)?.also { suggestedTypes++ }
+                ?: CardType.DEBIT.also { assumedDebit++ }
+            container.settingsRegistryWorkflow.configureCard(card, CardConfiguration(network = null, type = type,
+                role = CardRole.STANDALONE.takeIf { type == CardType.CREDIT }))
+        }
+        for (loan in container.loanRegistryRepository.listAll().filter { it.ownership == OwnershipStatus.UNKNOWN }) {
+            container.settingsRegistryWorkflow.confirmLoanOwned(LoanReference(loan.bank, loan.loanType))
+        }
+        steps["2_ownership"] = "accounts=${found.accounts.size} cards=${found.cards.size} card_types_suggested=$suggestedTypes card_types_assumed_debit=$assumedDebit"
+        steps["2_refresh"] = refresh(container)
+
+        // 3. The bank account set-up, then the automatic passes.
+        val patterns = container.messagePatternsWorkflow
+        val setUpFailures = mutableListOf<String>()
+        for ((bank, last4) in owner.bankAccounts) {
+            try {
+                val account = patterns.confirmPatternAccount(bank, last4)
+                patterns.configureBankAccount(patterns.load().generation, bank, account.id, Currency.SAR.name, personalLoan = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setUpFailures += "$bank: ${e.where()}"
             }
         }
+        steps["3_bank_account"] = "failures=$setUpFailures".masked()
+        steps["3_refresh"] = refresh(container)
+        steps["3_auto_review"] = autoReview(container)
 
-        // The owner's setup: what a bank's own message debits or credits is the owner's.
-        val confirm = OwnershipConfirmationService(accountRegistry, cardRegistry, loanRegistry)
-        val records = parsedRepo.listAll()
-        for (record in records.filter { it.event.parseStatus == ParseStatus.SUCCESS }) {
-            val event = record.event
-            val own = if (event.direction == MoneyDirection.INCOMING) event.destinationAccountRef else event.sourceAccountRef
-            if (own != null && own.bank == event.bank && !own.maskedNumber.isNullOrBlank()) confirm.confirmAccountOwned(own)
-            event.cardRef?.takeIf { it.bank == event.bank && !it.last4.isNullOrBlank() }?.let { confirm.confirmCardOwned(it) }
-            record.details.loanType?.let { confirm.confirmLoanOwned(LoanReference(event.bank, it)) }
+        // 4. The last days arrive one at a time.
+        val live = TreeMap<String, Int>()
+        val failReasons = mutableListOf<String>()
+        if (liveFrom != null) for (message in messages.filter { it.receivedAt >= liveFrom }) {
+            container.payLaterIntake.offer(message.sender, message.body, message.receivedAt)
+            val raw = runCatching { AndroidSmsMapper.toRawSms(message) }.getOrNull() ?: continue
+            val result = container.processRawSmsUseCase.ingest(raw, logOutcome = false)
+            live.merge(result::class.java.simpleName, 1, Int::plus)
+            if (result is SmsIngestionResult.Failed && failReasons.size < 5) {
+                failReasons += (result.message + " | " + (result.cause?.let { it::class.java.simpleName } ?: "")).masked()
+            }
         }
-        val reconciliation = TransactionReconciliationService(
-            parsedEventRepository = parsedRepo, rawSmsRepository = rawRepo, financialTransactionRepository = ftRepo,
-            ownershipResolver = OwnershipResolver(accountRegistry, cardRegistry, loanRegistry),
-            reviewRepository = RoomReviewRepository(db.reviewItemDao()), zoneId = ZONE, cardRegistry = cardRegistry,
-        )
-        val first = reconciliation.reconcileStoredEvents()
-        val second = reconciliation.reconcileStoredEvents()
+        steps["4_live"] = live.toString()
+        steps["4_refresh"] = refresh(container)
+        steps["4_auto_review"] = autoReview(container)
 
-        val bankOfEvent = records.associate { it.event.id to it.event.bank.id }
-        val transactions = ftRepo.listAll()
+        report(container, messages, steps, failReasons, target)
+    }
+
+    /** The app's own whole refresh of derived state; when it stops, one direct pass names the place. */
+    private suspend fun refresh(container: AppContainer): String = try {
+        container.refreshReviewQueue()
+        "complete"
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val direct = runCatching { container.transactionReconciliationService.reconcileStoredEventsDetailed() }
+        "incomplete: ${e.where()}; direct pass: " + direct.fold({ "${it.summary}" }, { it.where() })
+    }
+
+    /** The automatic pass, repeated while it still changes something, as it repeats on the phone after each change. */
+    private suspend fun autoReview(container: AppContainer): String {
+        val passes = mutableListOf<String>()
+        repeat(MAX_PASSES) {
+            val pass = container.autoReviewWorkflow.runPass()
+            passes += "approved=${pass.approvedPatterns} quieted=${pass.quietedMessages} shownAgain=${pass.shownAgain}"
+            if (!pass.changed) return passes.joinToString("; ")
+        }
+        return passes.joinToString("; ") + "; not settled"
+    }
+
+    private suspend fun report(container: AppContainer, messages: List<ProviderSmsRecord>, steps: Map<String, String>,
+        failReasons: List<String>, target: File) {
+        val records = container.parsedEventRepository.listAll()
+        val eventById = records.associateBy { it.event.id }
+        val transactions = container.financialTransactionRepository.listAll()
+        val cells = TreeMap<String, TreeMap<String, Cell>>()
+        fun cell(bank: String?, month: YearMonth) = cells.getOrPut(bank ?: "UNKNOWN") { TreeMap() }.getOrPut(month.toString()) { Cell() }
         val posted = hashSetOf<String>()
+        val movements = mutableListOf<JsonObject>()
         for (tx in transactions) {
             posted += tx.linkedParsedEventIds
             val month = YearMonth.from(tx.occurredAt.atZone(ZONE))
-            val eventBank = tx.linkedParsedEventIds.firstNotNullOfOrNull { bankOfEvent[it] }
+            val eventBank = tx.linkedParsedEventIds.firstNotNullOfOrNull { eventById[it]?.event?.bank?.id }
             val from = bankOf(tx.sourceContainerId)
             val to = bankOf(tx.destinationContainerId)
             val sar = sar(tx)
+            val bucket = when (tx.type) {
+                FinancialTransactionType.INCOME, FinancialTransactionType.EXTERNAL_TRANSFER_IN -> "income"
+                FinancialTransactionType.REFUND -> "refunds"
+                FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT, FinancialTransactionType.FEE,
+                FinancialTransactionType.CASH_WITHDRAWAL, FinancialTransactionType.EXTERNAL_TRANSFER_OUT -> "spending"
+                FinancialTransactionType.LOAN_REPAYMENT ->
+                    if (FinanceCompanyPolicy.isSettlement(tx)) "financing_paid_off_by_transfer" else "commitment_payments"
+                FinancialTransactionType.CREDIT_CARD_PAYMENT -> "commitment_payments"
+                FinancialTransactionType.ADJUSTMENT ->
+                    if (FinanceCompanyPolicy.insideOriginalType(tx) != null) "inside_financing_not_counted" else "other"
+                else -> if (from != null || to != null) "own_transfers" else "other"
+            }
+            movements += buildJsonObject {
+                put("at", tx.occurredAt.atZone(ZONE).toLocalDateTime().toString())
+                put("type", tx.type.name)
+                put("bucket", bucket)
+                put("amount", tx.amount.amount.toPlainString())
+                put("currency", tx.amount.currency.name)
+                put("sar", sar?.setScale(2, RoundingMode.HALF_EVEN)?.toPlainString())
+                put("from", tx.sourceContainerId)
+                put("to", tx.destinationContainerId)
+                put("message_bank", eventBank)
+                put("families", tx.linkedParsedEventIds.mapNotNull { eventById[it]?.event?.messageFamily?.name }.joinToString(","))
+                put("messages", tx.linkedParsedEventIds.size)
+            }
             if (sar == null) {
                 cell(from ?: to ?: eventBank, month).foreign++
                 continue
             }
-            when (tx.type) {
-                FinancialTransactionType.INCOME, FinancialTransactionType.EXTERNAL_TRANSFER_IN ->
-                    cell(to ?: from ?: eventBank, month).add("income", tx, sar)
-                FinancialTransactionType.REFUND -> cell(to ?: from ?: eventBank, month).add("refunds", tx, sar)
-                FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT, FinancialTransactionType.FEE,
-                FinancialTransactionType.CASH_WITHDRAWAL, FinancialTransactionType.EXTERNAL_TRANSFER_OUT ->
-                    cell(from ?: to ?: eventBank, month).add("spending", tx, sar)
-                FinancialTransactionType.LOAN_REPAYMENT -> cell(from ?: to ?: eventBank, month)
-                    .add(if (FinanceCompanyPolicy.isSettlement(tx)) "financing_paid_off_by_transfer" else "spending", tx, sar)
-                FinancialTransactionType.ADJUSTMENT -> cell(from ?: to ?: eventBank, month)
-                    .add(if (FinanceCompanyPolicy.insideOriginalType(tx) != null) "inside_financing_not_counted" else "other", tx, sar)
-                else -> if (from != null || to != null) {
+            when (bucket) {
+                "income", "refunds" -> cell(to ?: from ?: eventBank, month).add(bucket, tx, sar)
+                "own_transfers" -> {
                     // Money between the owner's own containers: it leaves one bank and reaches another, and is neither spending nor income.
                     if (from != null) cell(from, month).add("own_transfers_out", tx, sar)
                     if (to != null) cell(to, month).add("own_transfers_in", tx, sar)
-                } else cell(eventBank, month).add("other", tx, sar)
-            }
-        }
-        // A message that was read but reached no movement (waiting for its other side, or held back): not in any total above.
-        for (record in records) {
-            val event = record.event
-            if (event.id in posted || event.parseStatus == ParseStatus.NON_FINANCIAL) continue
-            val at = rawRepo.getById(event.rawSmsId)?.receivedAt ?: continue
-            val bucket = cell(event.bank.id, YearMonth.from(at.atZone(ZONE)))
-            val amount = event.amount?.takeIf { it.currency == Currency.SAR }?.amount ?: BigDecimal.ZERO
-            if (event.parseStatus == ParseStatus.SUCCESS) {
-                bucket.unpostedCount++
-                bucket.unpostedAmount = bucket.unpostedAmount.add(amount)
-            } else {
-                bucket.doubtfulAmount = bucket.doubtfulAmount.add(amount)
+                }
+                else -> cell(from ?: to ?: eventBank, month).add(bucket, tx, sar)
             }
         }
 
-        val states = PaymentSchedules.states(schedules.values.toList(), transactions, ZONE)
-        val report = buildJsonObject {
+        // Still asking the owner, and what was set aside as doubtful.
+        val quiet = container.autoDecisionStore.quietReviewIds()
+        val needsYou = container.autoReviewWorkflow.needsYou()
+        val waiting = container.reviewRepository.listRequired().filter { it.status == ReviewStatus.REQUIRED && it.id !in quiet }
+        val reviewRows = mutableListOf<JsonObject>()
+        for (review in waiting) {
+            val raw = container.rawSmsRepository.getById(review.rawSmsId)
+            val event = records.firstOrNull { it.event.rawSmsId == review.rawSmsId }?.event
+            val month = raw?.receivedAt?.let { YearMonth.from(it.atZone(ZONE)) }
+            if (month != null) cell(event?.bank?.id, month).waitingReviews++
+            reviewRows += buildJsonObject {
+                put("at", raw?.receivedAt?.atZone(ZONE)?.toLocalDateTime()?.toString())
+                put("bank", event?.bank?.id)
+                put("kind", review.kind.name)
+                put("reasons", review.reasons.joinToString(",").masked())
+                put("family", event?.messageFamily?.name)
+                put("parse_status", event?.parseStatus?.name)
+                put("amount", event?.amount?.amount?.toPlainString())
+            }
+        }
+        val doubtful = container.autoReviewWorkflow.standing()
+        val decisionsById = container.autoDecisionStore.load().records.associateBy { it.id }
+        val reader = com.baraa.masroof.engine.bank.patterns.PatternFactInterpreter(
+            (AppContainer::class.java.getDeclaredField("messagePatternStore").apply { isAccessible = true }.get(container)
+                as com.baraa.masroof.data.patterns.MessagePatternStore).load())
+        val rawById = container.rawSmsRepository.getByIds(doubtful.mapNotNull { decisionsById[it.id]?.rawSmsId }).associateBy { it.id }
+        val reviewReasons = container.reviewRepository.listAll().associate { it.rawSmsId to it.reasons.joinToString(",") }
+        for (movement in doubtful) {
+            val bucket = cell(movement.bankId, YearMonth.from(movement.occurredAt.atZone(ZONE)))
+            bucket.doubtfulCount++
+            if (movement.amount.currency == Currency.SAR) bucket.doubtfulAmount = bucket.doubtfulAmount.add(movement.amount.amount)
+        }
+        // A message that was read but reached no movement (waiting for its other side, or held back): not in any total above.
+        val unposted = mutableListOf<JsonObject>()
+        for (record in records) {
+            val event = record.event
+            if (event.id in posted || event.parseStatus != ParseStatus.SUCCESS) continue
+            if (event.messageFamily.name in INFORMATIONAL) continue
+            val at = container.rawSmsRepository.getById(event.rawSmsId)?.receivedAt ?: continue
+            val amount = event.amount?.takeIf { it.currency == Currency.SAR }?.amount ?: BigDecimal.ZERO
+            val bucket = cell(event.bank.id, YearMonth.from(at.atZone(ZONE)))
+            bucket.unpostedCount++
+            bucket.unpostedAmount = bucket.unpostedAmount.add(amount)
+            unposted += buildJsonObject {
+                put("at", at.atZone(ZONE).toLocalDateTime().toString())
+                put("bank", event.bank.id)
+                put("family", event.messageFamily.name)
+                put("direction", event.direction?.name)
+                put("amount", event.amount?.amount?.toPlainString())
+                put("currency", event.amount?.currency?.name)
+                put("source", event.sourceAccountRef?.let { "${it.bank.id}:${it.maskedNumber}" })
+                put("destination", event.destinationAccountRef?.let { "${it.bank.id}:${it.maskedNumber}" })
+                put("card", event.cardRef?.last4)
+            }
+        }
+
+        val decisions = container.autoDecisionStore.load().records
+        val addedByName = decisions.filter { it.kind == AutoDecisionRecord.KIND_ACCOUNT_ADDED && it.undoneAtEpochMillis == null }
+            .mapTo(hashSetOf()) { "${it.bankId}:${it.accountLast4}" }
+        val schedules = container.paymentScheduleStore.all()
+        val states = PaymentSchedules.states(schedules, transactions, ZONE)
+        val overview = runCatching { container.dashboardService.loadCurrentOverview() }
+        val json = buildJsonObject {
             put("messages", messages.size)
-            put("outcomes", JsonObject(outcomes.mapValues { JsonPrimitive(it.value) }))
-            put("first_pass", first.toString())
-            put("second_pass", second.toString())
+            put("first_message", messages.first().receivedAt.atZone(ZONE).toLocalDate().toString())
+            put("last_message", messages.last().receivedAt.atZone(ZONE).toLocalDate().toString())
+            put("steps", JsonObject(steps.mapValues { JsonPrimitive(it.value) }))
+            put("live_fail_reasons", JsonArray(failReasons.map { JsonPrimitive(it) }))
+            put("stored_messages", container.rawSmsRepository.listIdsByReceivedAt().size)
+            put("read_events", JsonObject(records.groupingBy { "${it.event.bank.id}:${it.event.parseStatus.name}" }.eachCount().toSortedMap().mapValues { JsonPrimitive(it.value) }))
             put("transactions", transactions.size)
+            put("needs_you", buildJsonObject {
+                put("total", needsYou.total)
+                put("messages", needsYou.messages)
+                put("format_questions", JsonArray(needsYou.patterns.map { buildJsonObject {
+                    put("bank", it.bankId); put("format", it.label); put("reason", it.reason.name); put("waiting", it.waiting)
+                } }))
+                put("doubtful_marks", needsYou.doubtful)
+                put("doubtful_amount", needsYou.doubtfulAmount?.amount?.toPlainString())
+                put("waiting_by_kind_and_reason", JsonObject(waiting.groupingBy { "${it.kind.name}:${it.reasons.sorted().joinToString("+").masked()}" }
+                    .eachCount().toSortedMap().mapValues { JsonPrimitive(it.value) }))
+                put("set_aside", JsonObject(decisions.filter { it.activeQuiet }.groupingBy { it.reason }.eachCount().toSortedMap().mapValues { JsonPrimitive(it.value) }))
+                put("formats_approved_automatically", decisions.count { it.kind == AutoDecisionRecord.KIND_PATTERN_APPROVED && it.undoneAtEpochMillis == null })
+            })
+            put("accounts", JsonArray(container.accountRegistryRepository.listAll().sortedBy { "${it.bank.id}:${it.maskedNumber}" }.map { buildJsonObject {
+                put("bank", it.bank.id); put("last4", it.maskedNumber); put("ownership", it.ownership.name); put("type", it.accountType.name)
+                put("added_from_owner_name", "${it.bank.id}:${it.maskedNumber}" in addedByName)
+                put("from_message", it.firstSeenRawSmsId != null)
+            } }))
+            put("cards", JsonArray(container.cardRegistryRepository.listAll().sortedBy { "${it.bank.id}:${it.last4}" }.map { buildJsonObject {
+                put("bank", it.bank.id); put("last4", it.last4); put("ownership", it.ownership.name); put("type", it.cardType?.name)
+                put("linked_account", it.linkedAccountMaskedNumber)
+            } }))
+            put("financings", JsonArray(container.loanRegistryRepository.listAll().map { buildJsonObject {
+                put("bank", it.bank.id); put("type", it.loanType.name); put("ownership", it.ownership.name)
+            } }))
             put("banks", JsonObject(cells.mapValues { (_, months) -> JsonObject(months.mapValues { (_, cell) -> cell.json() }) }))
+            overview.onFailure { put("overview_failed", it::class.java.simpleName) }
+            overview.onSuccess { current ->
+                put("commitments", JsonArray(current.commitmentsOverview.rows.map { row -> buildJsonObject {
+                    put("source", row.source.name); put("name", row.displayName); put("amount", row.amount.amount.toPlainString())
+                    put("expected", row.expectedDate?.toString()); put("status", row.status.name)
+                    put("installment", row.installmentNumber); put("of", row.installmentCount)
+                    put("schedule_remaining", row.scheduleRemaining?.amount?.toPlainString())
+                    put("paid_by_movement", row.paymentTransactionId != null)
+                } }))
+                put("financing_balances", JsonArray(current.loansOverview?.loans.orEmpty().map { loan -> buildJsonObject {
+                    put("bank", loan.bank.id); put("type", loan.loanType.name)
+                    put("remaining", loan.remainingBalance?.amount?.toPlainString())
+                    put("as_of", loan.remainingBalanceAsOf?.atZone(ZONE)?.toLocalDate()?.toString())
+                    put("installment", loan.latestInstallmentAmount?.amount?.toPlainString())
+                } }))
+                put("balances", JsonArray(current.accountBalances.map { balance -> buildJsonObject {
+                    put("bank", balance.bank.id); put("last4", balance.maskedNumber)
+                    put("reference", balance.opening.amount.toPlainString()); put("as_of", balance.asOfDate.toString())
+                    put("movement_since", balance.movementSinceOpening.amount.toPlainString())
+                    put("now", balance.opening.amount.add(balance.movementSinceOpening.amount).toPlainString())
+                    put("includes_doubtful", balance.includesDoubtful)
+                } }))
+            }
+            // The last balance each account's own messages stated, whatever the screens derive from it.
+            put("last_stated_balances", JsonArray(records.filter { it.details.availableBalance != null || it.details.negativeAvailableBalance != null }
+                .mapNotNull { record ->
+                    val event = record.event
+                    val own = event.cardRef?.let { "card:${it.bank.id}:${it.last4}" }
+                        ?: (if (event.direction?.name == "INCOMING") event.destinationAccountRef else event.sourceAccountRef)
+                            ?.let { "account:${it.bank.id}:${it.maskedNumber}" } ?: return@mapNotNull null
+                    val at = container.rawSmsRepository.getById(event.rawSmsId)?.receivedAt ?: return@mapNotNull null
+                    Triple(own, at, record.details.availableBalance?.amount ?: record.details.negativeAvailableBalance!!.amount.negate())
+                }.groupBy { it.first }.toSortedMap().map { (own, stated) ->
+                    val last = stated.maxBy { it.second }
+                    buildJsonObject { put("container", own); put("balance", last.third.toPlainString()); put("as_of", last.second.atZone(ZONE).toLocalDate().toString()) }
+                }))
             put("pay_later", JsonArray(states.groupBy { it.schedule.id }.values.map { payments ->
                 val schedule = payments.first().schedule
                 buildJsonObject {
@@ -226,10 +449,32 @@ class FiveBankPrivateMeasureTest {
                     }))
                 }
             }))
+            put("doubtful", JsonArray(doubtful.map { buildJsonObject {
+                put("at", it.occurredAt.atZone(ZONE).toLocalDateTime().toString()); put("bank", it.bankId)
+                put("amount", it.amount.amount.toPlainString()); put("currency", it.amount.currency.name)
+                put("incoming", it.incoming); put("account", it.accountLast4); put("own_move", it.ownMove)
+                // Why it was set aside, in the app's own words: no message text.
+                val decision = decisionsById[it.id]
+                put("reason", decision?.reason); put("pattern", decision?.patternLabel)
+                val event = decision?.rawSmsId?.let { id -> records.firstOrNull { record -> record.event.rawSmsId == id }?.event }
+                put("family", event?.messageFamily?.name); put("parse_status", event?.parseStatus?.name)
+                put("event_reasons", event?.confidence?.reasons?.joinToString(",")?.masked())
+                // The engine's own problem codes for a message it named but could not finish (codes only).
+                val raw = decision?.rawSmsId?.let { id -> rawById[id] }
+                if (raw != null && event != null && event.parseStatus != ParseStatus.SUCCESS) put("engine_codes", runCatching {
+                    reader.interpretRouted(com.baraa.masroof.engine.bank.MessageInput("measure", raw.sender, raw.body, raw.receivedAt),
+                        com.baraa.masroof.finance.value.BankId(event.bank.id)).diagnostics.map { it.code }.distinct().joinToString(",")
+                }.getOrElse { it::class.java.simpleName }.masked())
+                put("review_reasons", decision?.rawSmsId?.let { id -> reviewReasons[id] }?.masked())
+            } }))
+            put("waiting_reviews", JsonArray(reviewRows))
+            put("read_but_not_posted", JsonArray(unposted))
+            put("movements", JsonArray(movements))
         }
         target.absoluteFile.parentFile?.mkdirs()
-        target.writeText(Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), report), Charsets.UTF_8)
-        println("Private measure written (no message contents): ${messages.size} messages, ${transactions.size} movements")
+        target.writeText(Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), json), Charsets.UTF_8)
+        println("Private measure written (no message contents): ${messages.size} messages, ${transactions.size} movements, " +
+            "${needsYou.total} questions left")
     }
 
     /** One bank in one month. Amounts in riyals; [byType] is the same money by movement type. */
@@ -239,6 +484,7 @@ class FiveBankPrivateMeasureTest {
         var foreign = 0
         var doubtfulCount = 0
         var doubtfulAmount: BigDecimal = BigDecimal.ZERO
+        var waitingReviews = 0
         var unpostedCount = 0
         var unpostedAmount: BigDecimal = BigDecimal.ZERO
 
@@ -251,6 +497,7 @@ class FiveBankPrivateMeasureTest {
             for (name in BUCKETS) put(name, (totals[name] ?: BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString())
             put("doubtful_messages", doubtfulCount)
             put("doubtful_amount", doubtfulAmount.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString())
+            put("waiting_reviews", waitingReviews)
             put("read_but_not_posted", unpostedCount)
             put("read_but_not_posted_amount", unpostedAmount.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString())
             put("foreign_currency_movements_not_summed", foreign)
@@ -267,10 +514,22 @@ class FiveBankPrivateMeasureTest {
         else -> null
     }
 
+    /** Where a failure came from: its type, its text without numbers, and the first application frames. Never message text. */
+    private fun Throwable.where(): String = generateSequence(this) { it.cause }.take(3).joinToString(" <- ") { error ->
+        val incomplete = error as? com.baraa.masroof.application.transaction.ReconciliationIncompleteException
+        "${error::class.java.simpleName}(${error.message.orEmpty().masked().take(80)}${incomplete?.let { " count=${it.failureCount} stage=${it.stage}" }.orEmpty()}) at " +
+            error.stackTrace.filter { it.className.startsWith("com.baraa.masroof") }.take(4).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" }
+    }
+
+    /** Diagnostic text never carries a long number. */
+    private fun String.masked() = replace(Regex("\\d{4,}"), "<n>").take(900)
+
     private companion object {
         val ZONE: ZoneId = ZoneId.of("Asia/Riyadh")
-        const val PLACEHOLDER_ACCOUNT = "0000"
-        val BUCKETS = listOf("income", "spending", "refunds", "own_transfers_out", "own_transfers_in",
+        const val STORAGE = "private-measure"
+        const val MAX_PASSES = 8
+        val INFORMATIONAL = setOf("OTP", "NON_FINANCIAL", "BALANCE_NOTICE")
+        val BUCKETS = listOf("income", "spending", "refunds", "own_transfers_out", "own_transfers_in", "commitment_payments",
             "financing_paid_off_by_transfer", "inside_financing_not_counted", "other")
     }
 }

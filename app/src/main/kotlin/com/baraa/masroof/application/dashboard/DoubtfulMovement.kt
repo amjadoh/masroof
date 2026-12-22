@@ -22,8 +22,9 @@ data class DoubtfulMovement(
     /** Account digits the message named, when it named any. */
     val accountLast4: String? = null,
     /**
-     * A move between the owner's own account and card (a deposit from his credit card): it moves the account's
-     * balance but is neither income nor spending, so the month's totals leave it out.
+     * A move between the owner's own account and card (a deposit from his credit card), or a debt the bank named
+     * being settled (a card repayment, a financing installment): it moves the account's balance but is neither
+     * income nor spending, so the month's totals leave it out.
      */
     val ownMove: Boolean = false,
 )

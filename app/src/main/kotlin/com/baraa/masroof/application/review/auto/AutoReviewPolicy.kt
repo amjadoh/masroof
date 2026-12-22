@@ -140,7 +140,9 @@ object AutoReviewPolicy {
         if (!knownMovement && OFFER_WORDS.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
         // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
         val incoming = isIncoming(message.family, folded)
-        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) }
+        // A card repayment or a financing installment the bank itself named settles a debt: the balance moves, but it is
+        // not spending (the purchases on the card, and the installment due, already count).
+        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT
         return AutoReviewDecision.Quiet(if (isLarge(amount)) QuietReason.LARGE_UNREADABLE else QuietReason.SMALL_UNREADABLE,
             counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove)
     }
@@ -216,6 +218,8 @@ object AutoReviewPolicy {
         "declined", "rejected", "unsuccessful", "failed")
 
     /** Title wording of money moved between the owner's own account and card. */
+    private val SETTLES_A_DEBT = setOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT)
+
     private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "بين حساباتك", "بين حساباتي", "between your accounts")
 
     private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
