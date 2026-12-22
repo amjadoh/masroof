@@ -146,7 +146,7 @@ object CommitmentPaymentAlerts {
             val (title, text) = when (alert.kind) {
                 Kind.SHORT_BALANCE -> context.getString(R.string.payment_alert_short_title) to context.getString(
                     R.string.payment_alert_short_text, alert.name, amount, alert.payBy.toString(),
-                    "${(alert.available ?: BigDecimal.ZERO).toPlainString()} SAR")
+                    "${(alert.available ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR")
                 Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_title, alert.name) to context.getString(
                     R.string.payment_alert_ask_text, alert.name, amount, alert.payBy.toString())
             }

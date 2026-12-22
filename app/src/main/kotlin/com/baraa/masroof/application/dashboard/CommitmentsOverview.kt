@@ -67,6 +67,9 @@ data class CommitmentDashboardRow(
 internal val DISPLAY_ORDER = compareBy<CommitmentDashboardRow> { it.status == CommitmentPaymentStatus.PAID }
     .thenBy { it.expectedDate == null }.thenBy { it.expectedDate }.thenBy { it.displayName.lowercase() }
 
+/** A transfer to the lender ends the financing only when it is more than this many installments. */
+internal val PAYOFF_INSTALLMENTS = BigDecimal("2")
+
 /** A recurring charge that moves by less than this share (exchange rate noise) is not a price change. */
 internal val PRICE_CHANGE_SHARE = BigDecimal("0.10")
 
@@ -119,9 +122,13 @@ object CommitmentsOverviewBuilder {
             // A financing paid off before this period has nothing left to pay.
             .filterNot { commitment ->
                 settlements.any { paidOff ->
-                    // A transfer of one installment's size is that month's installment, not the end of the financing.
+                    // A transfer of one installment's size is that month's installment, and one of up to two
+                    // installments is a late month caught up or an installment with its fee: only more than that
+                    // ends the financing. A transfer from before the commitment was written closed an older one.
                     paidOff.occurredAt < start && FinanceCompanyPolicy.isSettlement(paidOff) &&
-                        paidOff.amount.currency == commitment.amount.currency && paidOff.amount.amount > commitment.amount.amount &&
+                        paidOff.occurredAt >= FinancialPeriodPolicy.toInclusiveStartInstant(commitment.transactionDate, zoneId) &&
+                        paidOff.amount.currency == commitment.amount.currency &&
+                        paidOff.amount.amount > commitment.amount.amount.multiply(PAYOFF_INSTALLMENTS) &&
                         matchesCommitmentPayment(paidOff, commitment, primaryCurrency, sarEquivalents,
                             source = sources[commitment.sourceTransactionId], identities = paymentIdentities)
                 }

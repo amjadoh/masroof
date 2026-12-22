@@ -151,7 +151,7 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
                     day = next.payment.dueDate.dayOfMonth.toString(),
                     month = AppDigits.display(formatLocalizedTransactionDate(next.payment.dueDate, "MMM")),
                     title = AppDigits.display(stringResource(R.string.schedule_payment_of, next.payment.number, payments.size)),
-                    meta = AppDigits.display(scheduleCountdown(days)),
+                    meta = AppDigits.display(com.baraa.masroof.presentation.dashboard.dueCountdown(days)),
                     state = stringResource(if (schedule.confirmed) R.string.data_state_confirmed else R.string.data_state_expected),
                     confirmed = schedule.confirmed,
                     amount = AppDigits.display(formatLocalizedMoney(next.amount)),
@@ -174,14 +174,6 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
 
 private const val MAX_SEGMENTS = 12
 private const val SOON_DAYS = 3L
-
-@Composable
-private fun scheduleCountdown(days: Long): String = when {
-    days < 0 -> stringResource(R.string.home_due_late_days, (-days).toInt())
-    days == 0L -> stringResource(R.string.home_due_today)
-    days == 1L -> stringResource(R.string.home_due_tomorrow)
-    else -> stringResource(R.string.home_due_in_days, days.toInt())
-}
 
 @Composable
 private fun AddScheduleSheet(accounts: List<ManagedAccountUi>, today: LocalDate, onDismiss: () -> Unit,

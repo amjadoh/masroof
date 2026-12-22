@@ -313,7 +313,7 @@ private fun TransactionListHeader(
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                if (allMonths) stringResource(R.string.tx_scope_hint_all_months, poolMonths).let { hint ->
+                if (allMonths) androidx.compose.ui.res.pluralStringResource(R.plurals.tx_scope_hint_all_months, poolMonths, poolMonths).let { hint ->
                     if (poolLoading) hint + " · " + stringResource(R.string.tx_scope_loading) else hint + " · " + stringResource(R.string.dashboard_summary_transactions_title, filteredCount)
                 } else stringResource(R.string.dashboard_summary_transactions_title, filteredCount),
                 Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

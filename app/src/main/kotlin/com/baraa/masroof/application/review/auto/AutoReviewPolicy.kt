@@ -84,8 +84,7 @@ data class WaitingMessage(
  */
 object AutoReviewPolicy {
     /**
-     * 2,000 SAR: above the 98th percentile of one person's card purchases and about an eighth of a typical
-     * month's spending, so one wrong guess at this size would visibly change a month. Smaller items are not
+     * 2,000 SAR: one wrong guess at this size would visibly change a month. Smaller items are not
      * worth a question; their error is small and the decision log keeps them reversible.
      */
     val LARGE_SAR: BigDecimal = BigDecimal("2000")

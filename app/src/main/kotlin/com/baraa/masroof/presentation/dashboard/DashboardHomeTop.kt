@@ -182,7 +182,7 @@ private fun cashDetail(banks: List<BankCash>): String? {
     val accounts = banks.flatMap { it.accounts }
     val newest = accounts.maxOfOrNull { it.asOf } ?: return null
     val days = java.time.temporal.ChronoUnit.DAYS.between(newest, LocalDate.now()).toInt()
-    val age = if (days <= 0) stringResource(R.string.home_due_today) else stringResource(R.string.home_balance_age_days, days)
+    val age = if (days <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, days, days)
     return AppDigits.display(stringResource(R.string.home_cash_detail,
         pluralStringResource(R.plurals.dashboard_balances_count, accounts.size, accounts.size), age))
 }
@@ -198,7 +198,7 @@ private fun bankTile(bank: BankCash, whole: Float?): GlanceBank {
         name = label,
         amount = bank.total?.let { AppDigits.display(formatLocalizedMoney(it)) },
         note = age?.let {
-            AppDigits.display(if (it <= 0) stringResource(R.string.home_balance_age_today) else stringResource(R.string.home_balance_age_days, it))
+            AppDigits.display(if (it <= 0) stringResource(R.string.home_balance_age_today) else pluralStringResource(R.plurals.home_balance_age, it, it))
         },
         share = if (whole != null && amount.signum() > 0) amount.toFloat() / whole else 0f,
         doubtful = bank.accountsWithoutBalance.isNotEmpty() || bank.accounts.any { it.doubtful },
@@ -281,12 +281,10 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
     val late = due.state == DueState.OVERDUE
     val soon = !late && days != null && days in 0..SOON_DAYS
     val whenText = when {
-        late && days != null -> stringResource(R.string.home_due_late_days, (-days).toInt())
+        late && days != null && days < 0 -> dueCountdown(days)
         late -> stringResource(R.string.home_due_late)
         days == null -> stringResource(R.string.home_due_no_date)
-        days == 0L -> stringResource(R.string.home_due_today)
-        days == 1L -> stringResource(R.string.home_due_tomorrow)
-        else -> stringResource(R.string.home_due_in_days, days.toInt())
+        else -> dueCountdown(days)
     }
     return GlanceDue(
         key = due.key,

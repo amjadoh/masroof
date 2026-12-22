@@ -168,6 +168,23 @@ class MoneyAtAGlanceTest {
             Instant.parse("2026-10-27T00:00:00Z"), Instant.parse("2026-11-27T00:00:00Z")))
     }
 
+    /** Invented lender. The owner's entry and a typed-in schedule for one debt: paid under one, it is not owed under the other. */
+    @Test fun aDebtPaidUnderTheOwnersEntryIsNotOwedAgainUnderItsSchedule() {
+        val today = LocalDate.parse("2026-11-16")
+        fun row(key: String, source: CommitmentDashboardSource, day: String, status: CommitmentPaymentStatus, amount: String = "1500") =
+            CommitmentDashboardRow(key, source, "TEST FINANCE COMPANY", Money.of(amount, Currency.SAR), LocalDate.parse(day), status)
+        val paidEntry = row("user", CommitmentDashboardSource.USER, "2026-11-25", CommitmentPaymentStatus.PAID)
+        val schedule = row("schedule:a#3", CommitmentDashboardSource.SCHEDULE, "2026-11-27", CommitmentPaymentStatus.UNPAID)
+        assertTrue(CommitmentDues.unique(listOf(paidEntry, schedule), today).isEmpty())
+        // The other way round, and a different amount is a different debt.
+        assertTrue(CommitmentDues.unique(listOf(paidEntry.copy(status = CommitmentPaymentStatus.UNPAID),
+            schedule.copy(status = CommitmentPaymentStatus.PAID)), today).isEmpty())
+        assertEquals(1, CommitmentDues.unique(listOf(paidEntry, row("schedule:b#1", CommitmentDashboardSource.SCHEDULE, "2026-11-27",
+            CommitmentPaymentStatus.UNPAID, "900")), today).size)
+        // Next month's payment of the same schedule is still owed.
+        assertEquals(1, CommitmentDues.unique(listOf(paidEntry, schedule.copy(key = "schedule:a#4", expectedDate = LocalDate.parse("2026-12-27"))), today).size)
+    }
+
     @Test fun unpaidLoanTakesTheSameDayNextMonthAfterItsLastInstallment() {
         val zone = ZoneId.of("Asia/Riyadh")
         val loan = LoanOverview(Bank("BANK_A"), LoanType.PERSONAL, "Loan", Money.of("5000", Currency.SAR), null,

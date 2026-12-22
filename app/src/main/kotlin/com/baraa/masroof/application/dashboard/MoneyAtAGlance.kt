@@ -288,6 +288,18 @@ object CommitmentDues {
             merged.getOrPut(keep.key) { mutableListOf() } += drop.key
         }
 
+        // The owner's entry and a schedule for the same debt: once a payment closed one of them, the other is not owed.
+        val paidTwins = distinct.filter { it.status == CommitmentPaymentStatus.PAID && it.expectedDate != null &&
+            (it.source == CommitmentDashboardSource.USER || it.source == CommitmentDashboardSource.SCHEDULE) }
+        for (row in dated) {
+            if (row.key in dropped) continue
+            if (row.source != CommitmentDashboardSource.USER && row.source != CommitmentDashboardSource.SCHEDULE) continue
+            val twin = paidTwins.firstOrNull { paid -> paid.source != row.source && sameAmount(paid.amount, row.amount) &&
+                kotlin.math.abs(ChronoUnit.DAYS.between(paid.expectedDate!!, row.expectedDate!!)) <= SAME_DATE_DAYS } ?: continue
+            dropped += row.key
+            merged.getOrPut(twin.key) { mutableListOf() } += row.key
+        }
+
         return unpaid.filter { it.key !in dropped }.map { row ->
             val late = row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT || row.expectedDate?.isBefore(today) == true
             CommitmentDue(

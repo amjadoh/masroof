@@ -75,8 +75,12 @@ class OwnAccountFromHolder(
         val id = FinancialContainerIdFactory.accountId(reference) ?: return false
         accounts.setOwnership(reference, OwnershipStatus.EXTERNAL)
         transactions.listByTypes(listOf(FinancialTransactionType.SELF_TRANSFER))
-            .filter { it.sourceContainerId == id && it.linkedParsedEventIds.size == 1 }
-            .forEach { transactions.update(it.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN, sourceContainerId = null)) }
+            .filter { it.linkedParsedEventIds.size == 1 && (it.sourceContainerId == id || it.destinationContainerId == id) }
+            .forEach {
+                // Money that came from it is someone else's again; money sent to it went to someone else.
+                transactions.update(if (it.sourceContainerId == id) it.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN, sourceContainerId = null)
+                    else it.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_OUT, destinationContainerId = null))
+            }
         return true
     }
 

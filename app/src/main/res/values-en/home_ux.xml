@@ -10,8 +10,6 @@
     <string name="home_cash_unset">Set your account balances once and the total shows here</string>
     <string name="home_due_today">Today</string>
     <string name="home_due_tomorrow">Tomorrow</string>
-    <string name="home_due_in_days">In %d days</string>
-    <string name="home_due_late_days">%d days late</string>
     <string name="home_due_no_date">No fixed date</string>
     <string name="home_cards_title">My cards</string>
     <string name="home_card_spent_cycle">Period spending</string>
@@ -23,7 +21,10 @@
     <string name="undo_ignored">Message ignored</string>
     <string name="undo_restored">Message restored</string>
     <string name="tx_scope_all_months">All months</string>
-    <string name="tx_scope_hint_all_months">Searching %d months</string>
+    <plurals name="tx_scope_hint_all_months">
+        <item quantity="one">Searching %d month</item>
+        <item quantity="other">Searching %d months</item>
+    </plurals>
     <string name="tx_scope_loading">Loading months…</string>
     <string name="tx_segment_all">All</string>
     <string name="tx_filter_type">Type</string>
@@ -60,7 +61,10 @@
     </plurals>
     <string name="home_balance_unknown">Balance not set</string>
     <string name="home_balance_age_today">Balance as of today</string>
-    <string name="home_balance_age_days">%d days ago</string>
+    <plurals name="home_balance_age">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
     <string name="home_net_label">Net</string>
     <string name="home_vs_last_same">Same outflow as last month</string>
     <string name="home_vs_last_less">%1$s less than last month</string>

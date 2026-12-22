@@ -13,8 +13,6 @@
     <string name="home_cash_unset">أدخل رصيد حساباتك مرة واحدة ويظهر مجموعها هنا</string>
     <string name="home_due_today">اليوم</string>
     <string name="home_due_tomorrow">غداً</string>
-    <string name="home_due_in_days">بعد %d يوم</string>
-    <string name="home_due_late_days">متأخر %d يوم</string>
     <string name="home_due_no_date">بدون موعد محدد</string>
     <string name="home_cards_title">بطاقاتي</string>
     <string name="home_card_spent_cycle">مصروف الفترة</string>
@@ -26,7 +24,14 @@
     <string name="undo_ignored">تم تجاهل الرسالة</string>
     <string name="undo_restored">رجعت الرسالة</string>
     <string name="tx_scope_all_months">كل الشهور</string>
-    <string name="tx_scope_hint_all_months">يبحث في %d شهر</string>
+    <plurals name="tx_scope_hint_all_months">
+        <item quantity="zero">يبحث في كل الشهور</item>
+        <item quantity="one">يبحث في شهر واحد</item>
+        <item quantity="two">يبحث في شهرين</item>
+        <item quantity="few">يبحث في %d شهور</item>
+        <item quantity="many">يبحث في %d شهر</item>
+        <item quantity="other">يبحث في %d شهر</item>
+    </plurals>
     <string name="tx_scope_loading">يحمّل الشهور…</string>
     <string name="tx_segment_all">الكل</string>
     <string name="tx_filter_type">نوع الحركة</string>
@@ -66,7 +71,14 @@
     </plurals>
     <string name="home_balance_unknown">الرصيد غير محدد</string>
     <string name="home_balance_age_today">رصيد اليوم</string>
-    <string name="home_balance_age_days">قبل %d يوم</string>
+    <plurals name="home_balance_age">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">قبل يوم</item>
+        <item quantity="two">قبل يومين</item>
+        <item quantity="few">قبل %d أيام</item>
+        <item quantity="many">قبل %d يوم</item>
+        <item quantity="other">قبل %d يوم</item>
+    </plurals>
     <string name="home_net_label">الصافي</string>
     <string name="home_vs_last_same">نفس مصروف الشهر الماضي</string>
     <string name="home_vs_last_less">أقل من الشهر الماضي بـ%1$s</string>

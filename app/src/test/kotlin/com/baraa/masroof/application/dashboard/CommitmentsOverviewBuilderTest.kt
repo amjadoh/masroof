@@ -761,6 +761,10 @@ class CommitmentsOverviewBuilderTest {
         assertTrue(rows(listOf(paidOff)).isEmpty())
         // An ordinary installment to the same lender closes nothing.
         assertEquals(1, rows(listOf(paidOff.copy(categoryId = null))).size)
+        // A transfer from before this commitment was written paid an older financing off, not this one.
+        assertEquals(1, rows(listOf(paidOff.copy(occurredAt = Instant.parse("2026-05-01T09:00:00Z")))).size)
+        // Two installments at once (a late month caught up, or one with its fee) is not the end of the financing.
+        assertEquals(1, rows(listOf(paidOff.copy(amount = Money.of("1400", Currency.SAR)))).size)
     }
 
     /**

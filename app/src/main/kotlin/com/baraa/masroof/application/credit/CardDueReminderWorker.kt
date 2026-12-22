@@ -185,7 +185,7 @@ object CommitmentDueReminders {
         val lines = fresh.map { reminder ->
             val amount = "${reminder.amount.setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString()} ${reminder.currency}"
             if (reminder.today) context.getString(R.string.commitment_reminder_today, reminder.name, amount)
-            else context.getString(R.string.commitment_reminder_soon, reminder.name, amount, reminder.daysLeft.toInt())
+            else context.resources.getQuantityString(R.plurals.commitment_reminder_soon, reminder.daysLeft.toInt(), reminder.name, amount, reminder.daysLeft.toInt())
         }
         val text = lines.joinToString("\n")
         val intent = Intent(context, MainActivity::class.java)

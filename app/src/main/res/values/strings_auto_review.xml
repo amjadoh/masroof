@@ -3,12 +3,19 @@
     <!-- Commitment reminders (CommitmentDueReminders) -->
     <string name="commitment_reminder_channel">تذكير مواعيد الالتزامات</string>
     <string name="commitment_reminder_title">موعد سداد قريب</string>
-    <string name="commitment_reminder_soon">%1$s: باقي على موعده %3$d أيام، المبلغ %2$s.</string>
+    <plurals name="commitment_reminder_soon">
+        <item quantity="zero">%1$s: موعده اليوم، المبلغ %2$s.</item>
+        <item quantity="one">%1$s: باقي على موعده يوم، المبلغ %2$s.</item>
+        <item quantity="two">%1$s: باقي على موعده يومين، المبلغ %2$s.</item>
+        <item quantity="few">%1$s: باقي على موعده %3$d أيام، المبلغ %2$s.</item>
+        <item quantity="many">%1$s: باقي على موعده %3$d يوم، المبلغ %2$s.</item>
+        <item quantity="other">%1$s: باقي على موعده %3$d يوم، المبلغ %2$s.</item>
+    </plurals>
     <string name="commitment_reminder_many">%1$d مواعيد سداد قريبة</string>
     <string name="commitment_reminder_today">%1$s: موعده اليوم، المبلغ %2$s.</string>
 
     <!-- Automatic decisions log, for screens (AutoReviewReader) -->
-    <string name="auto_review_log_title">قرارات المصروف التلقائية</string>
+    <string name="auto_review_log_title">قرارات مصروف التلقائية</string>
     <string name="auto_review_undo">تراجع</string>
     <string name="auto_review_undone">انلغى القرار، الرسالة رجعت لك</string>
     <string name="auto_review_pattern_approved">اعتمد صيغة %1$s وسجّل منها %2$d عملية على الحساب %3$s</string>
@@ -34,6 +41,6 @@
     <string name="doubtful_row_title">حركة ما انقرت كاملة</string>
     <string name="doubtful_section_title">قراءتها مشكوكة</string>
     <string name="doubtful_fix_title">تصحّحها؟</string>
-    <string name="doubtful_fix_body">رسالتها ما انقرت كاملة، فحسبنا مبلغها «مشكوك». نرجّعها لقائمة «تحتاج تصحيح» عشان تحدد نوعها، ولين تصححها ما تنحسب.</string>
+    <string name="doubtful_fix_body">رسالتها ما انقرت كاملة، فحسبنا مبلغها «مشكوك». نرجّعها هي والرسايل اللي بنفس صيغتها لقائمة «تحتاج تصحيح» عشان تحدد نوعها، ولين تصححها ما تنحسب.</string>
     <string name="doubtful_fix_confirm">رجّعها للتصحيح</string>
 </resources>

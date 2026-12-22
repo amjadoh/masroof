@@ -2,7 +2,10 @@
 <resources>
     <string name="commitment_reminder_channel">Commitment due reminders</string>
     <string name="commitment_reminder_title">Payment due soon</string>
-    <string name="commitment_reminder_soon">%1$s is due in %3$d days: %2$s.</string>
+    <plurals name="commitment_reminder_soon">
+        <item quantity="one">%1$s is due in %3$d day: %2$s.</item>
+        <item quantity="other">%1$s is due in %3$d days: %2$s.</item>
+    </plurals>
     <string name="commitment_reminder_many">%1$d payments due soon</string>
     <string name="commitment_reminder_today">%1$s is due today: %2$s.</string>
 
@@ -32,6 +35,6 @@
     <string name="doubtful_row_title">A movement not fully read</string>
     <string name="doubtful_section_title">Read with doubt</string>
     <string name="doubtful_fix_title">Fix it?</string>
-    <string name="doubtful_fix_body">Its message was not fully read, so its amount was counted as doubtful. It goes back to the needs-fixing list for you to set its type; until then it is not counted.</string>
+    <string name="doubtful_fix_body">Its message was not fully read, so its amount was counted as doubtful. It and the messages of the same format go back to the needs-fixing list for you to set their type; until then they are not counted.</string>
     <string name="doubtful_fix_confirm">Send it back to fix</string>
 </resources>
