@@ -3,6 +3,7 @@ package com.baraa.masroof.presentation.dashboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,9 +57,11 @@ import com.baraa.masroof.ui.glance.GlanceDoubtLine
 import com.baraa.masroof.ui.glance.GlanceDue
 import com.baraa.masroof.ui.glance.GlanceDueRuler
 import com.baraa.masroof.ui.glance.GlanceDueTimeline
+import com.baraa.masroof.ui.glance.GlanceEqualHeightRow
 import com.baraa.masroof.ui.glance.GlanceFlowCard
 import com.baraa.masroof.ui.glance.GlanceFlowSide
 import com.baraa.masroof.ui.glance.GlanceStatPair
+import com.baraa.masroof.ui.glance.GlanceSwipePages
 import com.baraa.masroof.ui.glance.GlanceTone
 import com.baraa.masroof.ui.glance.GlanceVault
 import com.baraa.masroof.ui.glance.glanceMoney
@@ -123,22 +126,6 @@ internal fun bankInitial(label: String): String {
     return name.firstOrNull()?.uppercase() ?: "?"
 }
 
-/** The one sentence at the top: what the week asks of you, or that nothing is close. */
-@Composable
-internal fun HomeSentence(glance: MoneyAtAGlance?, modifier: Modifier = Modifier) {
-    if (glance == null) return
-    val week = glance.dueWithin(WEEK_DAYS).filter { it.state == DueState.UPCOMING }
-    val next = week.firstOrNull()
-    val text = if (next == null) {
-        stringResource(R.string.home_sentence_calm)
-    } else {
-        val total = week.filter { it.amount.currency == next.amount.currency }.fold(Money.zero(next.amount.currency)) { sum, due -> sum + due.amount }
-        val day = next.dueDate?.let { formatLocalizedTransactionDate(it, "EEEE") }.orEmpty()
-        stringResource(R.string.home_sentence_week, formatLocalizedMoney(total), next.name, day)
-    }
-    Text(text, modifier.fillMaxWidth().testTag("home-sentence"), style = MasroofGlance.sentence)
-}
-
 /**
  * Money whose reading the app is not sure of, as one quiet line. [amount] comes from the logic layer; while it is
  * null or zero nothing is drawn. One tap opens those items.
@@ -150,19 +137,31 @@ internal fun HomeDoubtLine(amount: Money?, onOpen: () -> Unit, modifier: Modifie
         stringResource(R.string.home_doubt_open), onOpen, modifier)
 }
 
-/** All the cash in one number, what is owed beside it (never subtracted), then the banks: a split bar and a tile each. */
+/**
+ * All the cash in one number with what is owed beside it (never subtracted); swipe it sideways for the month's in and
+ * out. Under both: a split bar and a tile per bank.
+ */
 @Composable
-internal fun HomeCashCard(glance: MoneyAtAGlance?, onOpenAccounts: () -> Unit, onOpenDoubtful: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, onOpenDoubtful: () -> Unit,
+    onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier) {
+    val glance = state.glance
     val total = glance?.cashTotal
     val owed = glance?.owedThisMonth?.takeIf { total != null && it.amount.signum() > 0 }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        GlanceVault(
-            label = stringResource(R.string.home_cash_title),
-            amount = total?.let { AppDigits.display(formatLocalizedMoney(it)) },
-            emptyText = stringResource(R.string.home_cash_unset),
-            owedLabel = owed?.let { stringResource(R.string.home_owed_this_month) },
-            owedAmount = owed?.let { AppDigits.display(formatLocalizedMoney(it)) },
-            onClick = onOpenAccounts,
+        GlanceSwipePages(
+            firstDescription = stringResource(R.string.home_cash_title),
+            secondDescription = stringResource(R.string.home_month_flow_title),
+            first = {
+                GlanceVault(
+                    label = stringResource(R.string.home_cash_title),
+                    amount = total?.let { AppDigits.display(formatLocalizedMoney(it)) },
+                    emptyText = stringResource(R.string.home_cash_unset),
+                    owedLabel = owed?.let { stringResource(R.string.home_owed_this_month) },
+                    owedAmount = owed?.let { AppDigits.display(formatLocalizedMoney(it)) },
+                    onClick = onOpenAccounts,
+                )
+            },
+            second = { HomeInOutCard(state, onOpenExpense, onOpenIncome) },
         )
         val banks = glance?.banks.orEmpty()
         val whole = total?.amount?.takeIf { it.signum() > 0 }?.toFloat()
@@ -231,6 +230,8 @@ internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, o
         previousLegend = stringResource(R.string.home_flow_last_month),
         comparison = comparison?.first?.let(AppDigits::display),
         comparisonDown = comparison?.second,
+        compact = true,
+        title = stringResource(R.string.home_month_flow_title),
     )
 }
 
@@ -253,7 +254,7 @@ internal fun HomeUpcoming(glance: MoneyAtAGlance?, onOpenAll: () -> Unit, modifi
         HorizontalDivider(Modifier.padding(vertical = MasroofGlance.innerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
         GlanceDueTimeline(shown.map { dueShape(it) }, onOpen = { onOpenAll() })
         if (coming.size > shown.size) {
-            Text(stringResource(R.string.home_upcoming_more, coming.size - shown.size),
+            Text(pluralStringResource(R.plurals.home_upcoming_more, coming.size - shown.size, coming.size - shown.size),
                 Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget).clickable(onClick = onOpenAll)
                     .padding(top = MasroofGlance.innerGap),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -301,11 +302,12 @@ internal fun HomeCardsStrip(cards: List<CreditCardDashboardRow>, glance: List<Ca
     if (cards.isEmpty()) return
     MasroofSectionHeader(title = stringResource(R.string.home_cards_title), icon = MasroofIcons.cardPayment,
         onViewAll = onOpenAll, viewAllLabel = stringResource(R.string.dashboard_view_all))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("home-cards-strip"),
-        horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.carouselGap)) {
-        cards.forEach { card ->
-            HomeCardFace(card, glance.firstOrNull { it.bank == card.bank && it.last4 == card.last4 },
-                Modifier.width(MasroofGlance.cardFaceWidth)) { onOpenCard(card) }
+    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("home-cards-strip")) {
+        GlanceEqualHeightRow(MasroofSpacing.carouselGap) {
+            cards.forEach { card ->
+                HomeCardFace(card, glance.firstOrNull { it.bank == card.bank && it.last4 == card.last4 },
+                    Modifier.width(MasroofGlance.cardFaceWidth)) { onOpenCard(card) }
+            }
         }
     }
 }

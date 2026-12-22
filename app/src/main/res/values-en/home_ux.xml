@@ -14,7 +14,7 @@
     <string name="home_due_late_days">%d days late</string>
     <string name="home_due_no_date">No fixed date</string>
     <string name="home_cards_title">My cards</string>
-    <string name="home_card_spent_cycle">Spent this cycle</string>
+    <string name="home_card_spent_cycle">Period spending</string>
     <string name="home_card_available">Available</string>
     <string name="home_card_due">Pay by</string>
     <string name="home_card_no_data">Waiting for the first bank message</string>
@@ -58,8 +58,6 @@
         <item quantity="one">%d thing waits for you</item>
         <item quantity="other">%d things wait for you</item>
     </plurals>
-    <string name="home_sentence_week">This week you owe %1$s for %2$s on %3$s</string>
-    <string name="home_sentence_calm">Nothing due soon, all quiet</string>
     <string name="home_balance_unknown">Balance not set</string>
     <string name="home_balance_age_today">Balance as of today</string>
     <string name="home_balance_age_days">%d days ago</string>
@@ -87,10 +85,14 @@
     <string name="home_doubt_open">Review</string>
     <string name="home_flow_last_month">Last month</string>
     <string name="home_upcoming_day30">In 30 days</string>
-    <string name="home_upcoming_more">%1$d more, view all</string>
     <string name="commitments_next_30_title">Due in the next 30 days</string>
     <string name="commitments_all_clear">Nothing due in the next 30 days</string>
     <string name="detail_decided_auto">Masroof chose the type</string>
     <string name="detail_decided_you">You chose the type</string>
     <string name="card_face_owed_now">Owed now</string>
+    <string name="home_month_flow_title">Period in and out</string>
+    <plurals name="home_upcoming_more">
+        <item quantity="one">%d more, view all</item>
+        <item quantity="other">%d more, view all</item>
+    </plurals>
 </resources>

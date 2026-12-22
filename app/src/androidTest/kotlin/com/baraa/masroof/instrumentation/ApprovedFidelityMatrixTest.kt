@@ -113,6 +113,19 @@ class ApprovedFidelityMatrixTest {
             FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             val vertical = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+            if (page == "home") {
+                // The page behind the vault: the month's in and out, reached by a swipe or by the dots.
+                compose.onNodeWithTag("home-vault-dots").performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.waitForIdle()
+                instrumentation.waitForIdleSync()
+                Thread.sleep(600)
+                compose.waitForIdle()
+                val flow = compose.onRoot().captureToImage().asAndroidBitmap()
+                FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}-flow.png")).use { flow.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                flow.recycle()
+                compose.onNodeWithTag("home-vault-dots").performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.waitForIdle()
+            }
             if (page == "home" && compose.onAllNodes(vertical).fetchSemanticsNodes().isNotEmpty()) {
                 // The home is longer than two screens: keep a picture of each screenful on the way down.
                 for (step in 1..HOME_STEPS) {

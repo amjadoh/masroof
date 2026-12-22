@@ -330,18 +330,11 @@ private fun DashboardCustomizableSections(
         ) {
             when (entry.id) {
                 DashboardSectionId.HERO -> {
-                    // One sentence, then all the cash, then in and out against last month.
-                    HomeSentence(state.glance)
+                    // All the cash; swipe it for in and out against last month.
                     HomeDoubtLine(state.doubtfulReading, onOpenDoubtful)
                     Spacer(Modifier.height(MasroofSpacing.sectionGap))
-                    HomeCashCard(state.glance, onOpenAccountsSummary, onOpenDoubtful)
-                    Spacer(Modifier.height(MasroofGlance.blockGap))
-                    HomeInOutCard(
-                        state = state,
-                        onOpenExpense = onOpenExpenseDetails,
-                        onOpenIncome = onOpenIncomeDetails,
-                        modifier = Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY),
-                    )
+                    HomeCashCard(state, onOpenAccountsSummary, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
+                        Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY))
                 }
 
                 // The daily average is gone; the forecast door stays (one small card).

@@ -17,7 +17,7 @@
     <string name="home_due_late_days">متأخر %d يوم</string>
     <string name="home_due_no_date">بدون موعد محدد</string>
     <string name="home_cards_title">بطاقاتي</string>
-    <string name="home_card_spent_cycle">مصروف الدورة</string>
+    <string name="home_card_spent_cycle">مصروف الفترة</string>
     <string name="home_card_available">المتاح</string>
     <string name="home_card_due">السداد</string>
     <string name="home_card_no_data">ينتظر أول رسالة من البنك</string>
@@ -64,8 +64,6 @@
         <item quantity="many">%d شيء ينتظرك</item>
         <item quantity="other">%d شيء ينتظرك</item>
     </plurals>
-    <string name="home_sentence_week">مستحق هالأسبوع %1$s، أقربها %2$s يوم %3$s</string>
-    <string name="home_sentence_calm">ما فيه مستحقات قريبة</string>
     <string name="home_balance_unknown">الرصيد غير محدد</string>
     <string name="home_balance_age_today">رصيد اليوم</string>
     <string name="home_balance_age_days">قبل %d يوم</string>
@@ -93,10 +91,17 @@
     <string name="home_doubt_open">راجعها</string>
     <string name="home_flow_last_month">الشهر الماضي</string>
     <string name="home_upcoming_day30">بعد 30 يوم</string>
-    <string name="home_upcoming_more">و%1$d غيرها، عرض الكل</string>
     <string name="commitments_next_30_title">مواعيد السداد خلال 30 يوم</string>
     <string name="commitments_all_clear">ما فيه مستحقات خلال 30 يوم</string>
     <string name="detail_decided_auto">النوع محدد تلقائياً</string>
     <string name="detail_decided_you">النوع من اختيارك</string>
     <string name="card_face_owed_now">المستحق الآن</string>
+    <string name="home_month_flow_title">حركة الفترة</string>
+    <plurals name="home_upcoming_more">
+        <item quantity="one">وموعد ثاني، عرض الكل</item>
+        <item quantity="two">وموعدين ثانيين، عرض الكل</item>
+        <item quantity="few">و%d مواعيد ثانية، عرض الكل</item>
+        <item quantity="many">و%d موعد ثاني، عرض الكل</item>
+        <item quantity="other">و%d موعد ثاني، عرض الكل</item>
+    </plurals>
 </resources>

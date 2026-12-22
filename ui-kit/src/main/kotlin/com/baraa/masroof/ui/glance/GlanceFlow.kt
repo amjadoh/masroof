@@ -69,11 +69,14 @@ fun GlanceFlowCard(
     previousLegend: String? = null,
     comparison: String? = null,
     comparisonDown: Boolean? = null,
+    compact: Boolean = false,
+    title: String? = null,
 ) {
     MasroofCard(modifier.testTag("home-inout-card")) {
-        Column(verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-            FlowRow(income, MasroofGlance.flowIn())
-            FlowRow(outflow, MasroofGlance.flowOut())
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) MasroofGlance.hairGap else MasroofGlance.tightGap)) {
+            title?.let { Text(it, style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            FlowRow(income, MasroofGlance.flowIn(), compact)
+            FlowRow(outflow, MasroofGlance.flowOut(), compact)
             if (previousLegend != null && (income.previousFraction != null || outflow.previousFraction != null)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
                     Box(Modifier.size(MasroofGlance.flowTickWidth, MasroofGlance.legendTickHeight)
@@ -82,14 +85,16 @@ fun GlanceFlowCard(
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = MasroofGlance.innerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
+        HorizontalDivider(Modifier.padding(vertical = if (compact) MasroofGlance.tightGap else MasroofGlance.innerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
             Text(netLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(glanceMoney(netAmount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant), Modifier.weight(1f),
                 style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
-        if (comparison != null) {
+        if (comparison != null && compact) {
+            Text(comparison, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (comparison != null) {
             Surface(Modifier.padding(top = MasroofSpacing.sectionHeaderGap), shape = MasroofBadgeShape,
                 color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
                 Row(Modifier.padding(horizontal = MasroofSpacing.sectionGap, vertical = MasroofGlance.tightGap),
@@ -105,7 +110,7 @@ fun GlanceFlowCard(
 }
 
 @Composable
-private fun FlowRow(side: GlanceFlowSide, color: Color) {
+private fun FlowRow(side: GlanceFlowSide, color: Color, compact: Boolean) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -123,7 +128,8 @@ private fun FlowRow(side: GlanceFlowSide, color: Color) {
             Text(side.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(glanceMoney(side.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
-                style = MasroofGlance.figureLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                style = if (compact) MasroofGlance.figure else MasroofGlance.figureLarge, color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1)
         }
         Canvas(Modifier.fillMaxWidth().height(MasroofGlance.flowBarHeight + MasroofGlance.flowTickOverhang * 2)) {
             val top = MasroofGlance.flowTickOverhang.toPx()

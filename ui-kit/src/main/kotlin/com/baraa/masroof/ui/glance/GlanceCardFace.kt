@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,7 +29,7 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 data class GlanceCardStat(val label: String, val value: String, val hint: String? = null)
 
 /**
- * A credit card as a card: the bank's colour as the face, a letter instead of a logo, the last four digits, one
+ * A credit card as a card: the bank's colour as the face, the bank's short written mark instead of a logo, the last four digits, one
  * headline figure, and up to three small figures under a hairline. Text is sand on every bank colour (checked 4.5:1).
  */
 @Composable
@@ -62,10 +60,9 @@ fun GlanceCardFace(
                 verticalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-                    Box(Modifier.size(MasroofGlance.avatar).background(MasroofGlance.onFace, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(initial, style = MasroofGlance.avatarLetter, color = face, maxLines = 1)
-                    }
-                    Text(bankName, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MasroofGlance.onFace,
+                    GlanceBankMark(bankId, initial)
+                    Text(if (glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall, color = MasroofGlance.onFace,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(cardNumber, style = MasroofGlance.figureSmall, color = MasroofGlance.onFaceMuted, maxLines = 1)
                 }

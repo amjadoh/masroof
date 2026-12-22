@@ -46,6 +46,8 @@ object MasroofGlance {
         fontWeight = MasroofFontWeights.semiBold)
     val sentence = TextStyle(fontFamily = MasroofFontFamily, fontSize = 19.sp, lineHeight = 30.sp,
         fontWeight = MasroofFontWeights.bold)
+    val bankMarkText = TextStyle(fontFamily = MasroofFontFamily, fontSize = 13.sp, lineHeight = 20.sp,
+        fontWeight = MasroofFontWeights.bold)
     val avatarLetter = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 18.sp,
         fontWeight = MasroofFontWeights.bold)
     val dateDay = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 20.sp,
@@ -61,7 +63,12 @@ object MasroofGlance {
     val hairGap = 2.dp
     val avatar = 32.dp
     val avatarSmall = 26.dp
-    val bankTileWidth = 148.dp
+    val bankTileWidth = 164.dp
+    val markHorizontal = 10.dp
+    val markVertical = 4.dp
+    val pageDot = 6.dp
+    val pageDotActive = 18.dp
+    val swipeVelocity = 300f
     val splitBarHeight = 10.dp
     val splitBarRadius = 5.dp
     val flowBarHeight = 14.dp
@@ -124,6 +131,19 @@ object MasroofGlance {
         val base = MasroofBankColors.of(bankId) ?: faceNeutral
         return if (dark) lerp(base, Color.White, darkModeLift) else base
     }
+
+    /**
+     * How each bank writes its own short name: plain text, drawn in the bank's colour. Not a logo. Unknown banks
+     * return null and the caller shows a name instead.
+     */
+    fun bankShortMark(bankId: String): String? = shortMarks[bankId]
+
+    private val shortMarks = mapOf(
+        "BANK_SNB" to "SNB", "BANK_SAB" to "SAB", "BANK_ALRAJHI" to "الراجحي", "BANK_ALINMA" to "الإنماء",
+        "BANK_ALJAZIRA" to "الجزيرة", "BANK_RIYAD" to "الرياض", "BANK_ANB" to "ANB", "BANK_BSF" to "BSF",
+        "BANK_ALBILAD" to "البلاد", "BANK_BARQ" to "barq", "BANK_STC" to "stc bank", "BANK_D360" to "D360",
+        "BANK_EMIRATES_NBD" to "ENBD",
+    )
 
     /** Card face behind sand text: the bank colour mixed with ink. */
     fun bankFace(bankId: String): Color =

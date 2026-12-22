@@ -1,6 +1,11 @@
 package com.baraa.masroof.ui.glance
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +29,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -41,10 +51,14 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.ui.components.MasroofFitText
 import com.baraa.masroof.ui.components.MasroofOutlineIcons
+import com.baraa.masroof.ui.theme.MasroofBadgeShape
 import com.baraa.masroof.ui.theme.MasroofCardShape
+import kotlinx.coroutines.launch
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofShapes
 import com.baraa.masroof.ui.theme.MasroofSpacing
@@ -97,8 +111,9 @@ fun GlanceVault(
                     radius = MasroofGlance.vaultRippleStep.toPx() * (index + 1), center = center,
                     style = Stroke(MasroofGlance.vaultRippleStroke.toPx()))
             }
-        }) {
-            Column(Modifier.fillMaxWidth().padding(MasroofGlance.vaultPadding)) {
+        }, propagateMinConstraints = true) {
+            Column(Modifier.fillMaxWidth().padding(MasroofGlance.vaultPadding), verticalArrangement = Arrangement.SpaceBetween) {
+              Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
                     Text(label, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
@@ -112,6 +127,8 @@ fun GlanceVault(
                     MasroofFitText(glanceMoney(amount, MasroofGlance.vaultUnit, MasroofGlance.onVaultMuted),
                         MasroofGlance.vaultNumber, Modifier.fillMaxWidth().testTag("home-cash-total"), MasroofGlance.onVault)
                 }
+              }
+              Column(Modifier.fillMaxWidth()) {
                 if (owedLabel != null && owedAmount != null) {
                     Spacer(Modifier.height(MasroofGlance.innerGap))
                     Box(Modifier.fillMaxWidth().height(MasroofSpacing.borderWidth)
@@ -125,6 +142,7 @@ fun GlanceVault(
                             color = MasroofGlance.vaultAccent, maxLines = 1)
                     }
                 }
+              }
             }
         }
     }
@@ -164,7 +182,6 @@ fun GlanceBankStrip(
 ) {
     if (banks.isEmpty()) return
     val dark = MasroofGlance.isDark()
-    val colors = MasroofThemeExtras.extendedColors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         val holding = banks.filter { it.share > 0f }
         if (holding.size > 1) {
@@ -179,35 +196,127 @@ fun GlanceBankStrip(
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("home-bank-strip"),
             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.carouselGap)) {
             banks.forEach { bank ->
-                Surface(onClick = onOpen, shape = MasroofShapes.large, color = colors.cardSurface,
-                    border = BorderStroke(MasroofSpacing.borderWidth, colors.cardBorder),
-                    modifier = Modifier.widthIn(min = MasroofGlance.bankTileWidth).heightIn(min = MasroofGlance.touchTarget)) {
+                Surface(onClick = onOpen, shape = MasroofShapes.large, color = MasroofGlance.bankFace(bank.bankId),
+                    contentColor = MasroofGlance.onFace,
+                    modifier = Modifier.widthIn(min = MasroofGlance.bankTileWidth).heightIn(min = MasroofGlance.touchTarget)
+                        .semantics { contentDescription = bank.name }) {
                     Column(Modifier.padding(MasroofGlance.innerGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-                            GlanceBankAvatar(bank.bankId, bank.initial, small = true)
-                            Text(bank.name, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            GlanceBankMark(bank.bankId, bank.initial)
+                            if (!glanceMarkSaysName(bank.bankId)) {
+                                Text(bank.name, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, MasroofGlance.onFaceMuted) }
                                 ?: AnnotatedString(unknownAmount),
                                 style = if (bank.amount != null) MasroofGlance.figure else MasroofGlance.caption,
-                                color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                color = MasroofGlance.onFace, maxLines = 1)
                             if (bank.doubtful) {
                                 IconButton(onClick = onOpenDoubtful, modifier = Modifier.size(MasroofGlance.touchTarget)
                                     .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
                                     Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon),
-                                        tint = colors.highlightText)
+                                        tint = MasroofGlance.vaultAccent)
                                 }
                             }
                         }
                         bank.note?.let {
-                            Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(it, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 1)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** The bank's own short written name on a sand pill, in the bank's colour. [fallback] is used for banks without one. */
+@Composable
+fun GlanceBankMark(bankId: String, fallback: String, modifier: Modifier = Modifier) {
+    Box(modifier.background(MasroofGlance.onFace, MasroofBadgeShape)
+        .padding(horizontal = MasroofGlance.markHorizontal, vertical = MasroofGlance.markVertical), contentAlignment = Alignment.Center) {
+        Text(MasroofGlance.bankShortMark(bankId) ?: fallback, style = MasroofGlance.bankMarkText,
+            color = MasroofGlance.bankFace(bankId), maxLines = 1)
+    }
+}
+
+/** True when the mark already spells the bank's name in Arabic, so the name need not be repeated beside it. */
+fun glanceMarkSaysName(bankId: String): Boolean =
+    MasroofGlance.bankShortMark(bankId)?.any { it in '\u0600'..'\u06FF' } == true
+
+/**
+ * Two pages in one place: the first sets the height, the second is drawn to the same size, and a sideways drag (or a
+ * tap on the dots) moves between them. Used for the cash vault and the month's in-and-out behind it.
+ */
+@Composable
+fun GlanceSwipePages(
+    firstDescription: String,
+    secondDescription: String,
+    modifier: Modifier = Modifier,
+    first: @Composable () -> Unit,
+    second: @Composable () -> Unit,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val measured = remember { IntArray(1) }
+    fun settle(page: Int) { scope.launch { offset.animateTo(page * measured[0].toFloat(), tween(MasroofGlance.motionMillis / 2)) } }
+    val onSecond = measured[0] > 0 && offset.value > measured[0] / 2f
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Layout(content = { Box(propagateMinConstraints = true) { first() }; Box(propagateMinConstraints = true) { second() } },
+            modifier = Modifier.fillMaxWidth().clipToBounds().testTag("home-vault-pages").draggable(
+                orientation = Orientation.Horizontal,
+                state = rememberDraggableState { delta ->
+                    scope.launch { offset.snapTo((offset.value + if (rtl) delta else -delta).coerceIn(0f, measured[0].toFloat())) }
+                },
+                onDragStopped = { velocity ->
+                    val forward = if (rtl) velocity else -velocity
+                    settle(when {
+                        forward > MasroofGlance.swipeVelocity -> 1
+                        forward < -MasroofGlance.swipeVelocity -> 0
+                        offset.value > measured[0] / 2f -> 1
+                        else -> 0
+                    })
+                })) { measurables, constraints ->
+            val pageWidth = constraints.maxWidth
+            measured[0] = pageWidth
+            // The second page has no text that refits itself, so its natural height can be asked for up front.
+            val floor = measurables[1].minIntrinsicHeight(pageWidth)
+            val front = measurables[0].measure(Constraints(pageWidth, pageWidth, floor))
+            val back = measurables[1].measure(Constraints.fixed(pageWidth, front.height))
+            layout(pageWidth, front.height) {
+                val shift = offset.value.toInt()
+                front.placeRelative(-shift, 0)
+                back.placeRelative(pageWidth - shift, 0)
+            }
+        }
+        Row(Modifier.heightIn(min = MasroofGlance.touchTarget).testTag("home-vault-dots")
+            .clickable(onClickLabel = if (onSecond) firstDescription else secondDescription) { settle(if (onSecond) 0 else 1) }
+            .padding(horizontal = MasroofSpacing.sectionGap)
+            .semantics { contentDescription = if (onSecond) secondDescription else firstDescription },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+            listOf(!onSecond, onSecond).forEach { active ->
+                Box(Modifier.size(if (active) MasroofGlance.pageDotActive else MasroofGlance.pageDot, MasroofGlance.pageDot)
+                    .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape))
+            }
+        }
+    }
+}
+
+/** A sideways row whose children all take the height of the tallest, even when their text refits itself. */
+@Composable
+fun GlanceEqualHeightRow(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    SubcomposeLayout(modifier) { constraints ->
+        val tallest = subcompose("probe", content).maxOfOrNull { it.measure(Constraints()).height } ?: 0
+        val placed = subcompose("shown", content).map { it.measure(Constraints(minHeight = tallest, maxHeight = tallest)) }
+        val space = gap.roundToPx()
+        val total = placed.sumOf { it.width } + space * (placed.size - 1).coerceAtLeast(0)
+        layout(total.coerceAtLeast(constraints.minWidth), tallest) {
+            var x = 0
+            placed.forEach { it.placeRelative(x, 0); x += it.width + space }
         }
     }
 }
