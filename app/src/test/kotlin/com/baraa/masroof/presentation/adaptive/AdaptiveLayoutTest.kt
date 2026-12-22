@@ -220,6 +220,25 @@ class AdaptiveLayoutTest {
         }
     }
 
+    /** Both columns move together, and the last thing on the page ends above the edge of the page. */
+    @Test fun theWholePageScrollsToItsEnd() = windows.forEach { window ->
+        show(window) {
+            val scroll = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+            val page = compose.onAllNodes(scroll).let { it[it.fetchSemanticsNodes().lastIndex] }
+            val cash = compose.onNodeWithTag("home-cash-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+            val coming = compose.onNodeWithTag("home-upcoming-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+            page.performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, 90f) }
+            compose.waitForIdle()
+            assertEquals("$window", cash - 90f, compose.onNodeWithTag("home-cash-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
+            assertEquals("$window", coming - 90f, compose.onNodeWithTag("home-upcoming-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
+            page.performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, 100_000f) }
+            compose.waitForIdle()
+            val end = compose.onNodeWithText("إعادة استيراد الرسائل").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+            val tiles = all("home-bank-tile").maxOf { it.bottom }
+            assertTrue("$window $end", maxOf(end, tiles) <= bounds("page").bottom)
+        }
+    }
+
     /** Folding recreates the activity: the chosen page and the place on the page come back. */
     @Test fun foldingKeepsThePageAndTheScroll() = show(open) { scenario ->
         compose.onNodeWithTag("home-vault-dots").performClick()
