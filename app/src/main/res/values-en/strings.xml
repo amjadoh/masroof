@@ -631,6 +631,7 @@
     <string name="finished_show">Show</string>
     <string name="finished_hide">Hide</string>
     <string name="finished_ended_on">Ended %1$s</string>
+    <string name="finished_paid_label">Paid, from the transactions recorded in the app</string>
     <string name="finished_paid_hint">The amount is what the app saw in recorded payments. There may be earlier ones.</string>
     <string name="loan_paid_off_action">I paid it in full</string>
     <string name="loan_paid_off_undo">Undo, not finished</string>

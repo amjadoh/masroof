@@ -643,6 +643,7 @@
     <string name="finished_show">عرض</string>
     <string name="finished_hide">إخفاء</string>
     <string name="finished_ended_on">خلص %1$s</string>
+    <string name="finished_paid_label">المدفوع من العمليات المسجلة في التطبيق</string>
     <string name="finished_paid_hint">المبلغ هو اللي شافه التطبيق من عمليات السداد، وممكن يكون فيه سداد قبله.</string>
     <string name="loan_paid_off_action">سددته كامل</string>
     <string name="loan_paid_off_undo">تراجع، ما خلص</string>

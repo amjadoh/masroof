@@ -68,7 +68,8 @@ internal fun FinishedRow(name: String, paid: String, endedOn: java.time.LocalDat
 internal fun FinishedLoansSection(loans: List<LoanOverview>, onUndo: (LoanOverview) -> Unit, startExpanded: Boolean = false) {
     if (loans.isEmpty()) return
     FinishedSection(stringResource(R.string.loans_finished_title, loans.size), "loans-finished", startExpanded) {
-        MasroofText(stringResource(R.string.finished_paid_hint), style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.baraa.masroof.presentation.common.MasroofGuidanceLabel(stringResource(R.string.finished_paid_label), stringResource(R.string.finished_paid_hint),
+            style = MasroofGlance.caption)
         loans.forEach { loan ->
             val end = loan.end ?: return@forEach
             FinishedRow(loan.displayLabel + " · " + com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank),

@@ -89,9 +89,9 @@ object LoanOverviewBuilder {
      */
     private fun lastPaymentAround(closed: Instant, facts: List<LoanFact>, payments: List<FinancialTransaction>): Instant {
         val granted = facts.firstOrNull { !it.installment && it.at.isAfter(closed) }?.at
-        val until = minOf(closed.plus(LATE_MESSAGE), granted ?: Instant.MAX)
+        val until = closed.plus(LATE_MESSAGE)
         return (facts.filter { it.installment }.map { it.at } + payments.map { it.occurredAt })
-            .filter { it.isAfter(closed) && it.isBefore(until) }.maxOrNull() ?: closed
+            .filter { it.isAfter(closed) && !it.isAfter(until) && (granted == null || it.isBefore(granted)) }.maxOrNull() ?: closed
     }
 
     private val LATE_MESSAGE: java.time.Duration = java.time.Duration.ofDays(1)

@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ApprovedFidelityMatrixTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanRunning", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
+    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
 
     @Test fun captureProductionPages_ar_light() = captureProductionPages("ar", false)
     @Test fun captureProductionPages_ar_dark() = captureProductionPages("ar", true)
@@ -243,11 +243,9 @@ class ApprovedFidelityMatrixTest {
                 smsLoading = false, reclassifying = false, reclassifySuccess = false, ignoring = false, error = null,
                 onBack = {}, onReclassify = {}, onIgnore = {}, ownedCards = financial.ownedCards,
             )
-            "loanRunning" -> com.baraa.masroof.presentation.dashboard.LoanDetailScreen(
-                loan = FidelityFixtures.runningLoan(), state = state, onBack = {}, onOpenTransaction = {})
-            "loanPaidOff" -> LoansSummaryScreen(state = state.copy(loansOverview = FidelityFixtures.loansPaidOffThisPeriod()), onBack = {}, onOpenLoan = {})
-            "loansFinishedClosed" -> LoansSummaryScreen(state = state.copy(loansOverview = FidelityFixtures.loansWithArchive()), onBack = {}, onOpenLoan = {})
-            "loansFinishedOpen" -> LoansSummaryScreen(state = state.copy(loansOverview = FidelityFixtures.loansWithArchive()), onBack = {}, onOpenLoan = {},
+            "loanPaidOff" -> LoansSummaryScreen(state = financial.copy(loansOverview = FidelityFixtures.loansPaidOffThisPeriod()), onBack = {}, onOpenLoan = {})
+            "loansFinishedClosed" -> LoansSummaryScreen(state = financial.copy(loansOverview = FidelityFixtures.loansWithArchive()), onBack = {}, onOpenLoan = {})
+            "loansFinishedOpen" -> LoansSummaryScreen(state = financial.copy(loansOverview = FidelityFixtures.loansWithArchive()), onBack = {}, onOpenLoan = {},
                 finishedExpanded = true)
             "loans" -> LoansSummaryScreen(
                 state = financial,
