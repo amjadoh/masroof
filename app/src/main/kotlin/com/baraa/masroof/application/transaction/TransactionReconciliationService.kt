@@ -333,15 +333,6 @@ class TransactionReconciliationService(
                 continue
             }
             var userConfirmed = record.automationConfirmed
-            if (isBankRepeat(event.rawSmsId) && !preservesExplicitUserDecision(event.rawSmsId)) {
-                // The first copy carries the movement; a copy posted by an older version is taken back.
-                financialTransactionRepository.deleteIfExclusiveRawSmsLink(event.rawSmsId)
-                if (!financialTransactionRepository.isRawSmsLinked(event.rawSmsId)) {
-                    ignored++
-                    settledRawSmsIds += event.rawSmsId
-                    continue
-                }
-            }
             if (reviewRepository != null) {
                 val review = reviewRepository.findByRawSmsId(event.rawSmsId)
                 if (review?.status == ReviewStatus.RESOLVED &&
@@ -1149,23 +1140,6 @@ class TransactionReconciliationService(
         return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
     }
 
-    /**
-     * The bank sent one message again under a new id: the same sender and the same text, word for word, within two
-     * minutes of an earlier copy. Only a text that states its own date and time counts, so two real movements never
-     * share it; the earliest copy is the movement and every later one is a repeat.
-     */
-    private suspend fun isBankRepeat(rawSmsId: String): Boolean {
-        val raw = rawSmsRepository.getById(rawSmsId) ?: return false
-        if (!STATED_TIME.containsMatchIn(raw.body) || !STATED_DATE.containsMatchIn(raw.body)) return false
-        val from = raw.receivedAt.minus(BANK_REPEAT_WINDOW)
-        return listOf(true, false).any { live ->
-            rawSmsRepository.listCrossSourceNearDuplicates(raw.sender, raw.bodyHash, from, raw.receivedAt, live).any { other ->
-                // Strictly earlier: two inbox rows of one instant are the provider's own two messages, kept as they are.
-                other.id != raw.id && other.receivedAt < raw.receivedAt
-            }
-        }
-    }
-
     /** Cash put into the owner's own account ([CashDepositPolicy]): the message names no sender and its title says so. */
     private suspend fun isCashDeposit(event: ParsedEvent, destinationOwnership: OwnershipStatus): Boolean =
         event.messageFamily == MessageFamily.TRANSFER_IN && event.sourceAccountRef == null &&
@@ -1177,10 +1151,6 @@ class TransactionReconciliationService(
     private companion object {
         /** [com.baraa.masroof.application.interpretation.AutomaticInterpretationWriteGuard] refusals of outdated evidence. */
         val STALE_EVIDENCE_REFUSALS = setOf("stale_family_inference", "stale_pattern_definition")
-        /** Every repeat seen in real bank traffic arrived within two minutes of its first copy. */
-        val BANK_REPEAT_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(2)
-        val STATED_TIME = Regex("(?<![0-9])[0-9]{1,2}:[0-9]{2}(?![0-9])")
-        val STATED_DATE = Regex("(?<![0-9])[0-9]{1,4}[-/][0-9]{1,2}[-/][0-9]{1,4}(?![0-9])")
     }
 
     private suspend fun upgradePersist(
