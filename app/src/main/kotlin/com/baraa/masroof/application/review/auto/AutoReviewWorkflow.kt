@@ -50,7 +50,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -99,6 +99,8 @@ class AutoReviewWorkflow(
     private val patterns: AutoPatternApproval?,
     private val onChanged: suspend () -> Unit = {},
     private val now: () -> Instant = Instant::now,
+    /** Takes back an account added automatically as the owner's; false when it could not. */
+    private val undoAccount: suspend (AutoDecisionRecord) -> Boolean = { false },
 ) : AutoReviewReader, DoubtfulMovementSource {
     private val mutex = Mutex()
     @Volatile private var lastStillAsks: List<PatternStillAsks> = emptyList()
@@ -149,6 +151,7 @@ class AutoReviewWorkflow(
         val ok = when (record.kind) {
             AutoDecisionRecord.KIND_PATTERN_APPROVED -> patterns?.undo(record) == true
             AutoDecisionRecord.KIND_MESSAGE_QUIETED -> true
+            AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -273,7 +276,11 @@ class AutoReviewWorkflow(
 
     private fun AutoDecisionRecord.toView() = AutoDecisionView(
         id = id,
-        kind = if (kind == AutoDecisionRecord.KIND_PATTERN_APPROVED) AutoDecisionKind.PATTERN_APPROVED else AutoDecisionKind.MESSAGE_QUIETED,
+        kind = when (kind) {
+            AutoDecisionRecord.KIND_PATTERN_APPROVED -> AutoDecisionKind.PATTERN_APPROVED
+            AutoDecisionRecord.KIND_ACCOUNT_ADDED -> AutoDecisionKind.ACCOUNT_ADDED
+            else -> AutoDecisionKind.MESSAGE_QUIETED
+        },
         at = Instant.ofEpochMilli(atEpochMillis),
         bankId = bankId,
         quietReason = QuietReason.entries.firstOrNull { it.name == reason },

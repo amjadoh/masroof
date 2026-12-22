@@ -278,7 +278,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             availableBalance = balance, occurredAtLocal = times.singleOrNull(),
             occurredAt = input.receivedAt.takeIf {receiptTime && family !in INFORMATIONAL}, outstandingBalance = details.due,
             labeledForeignAmount = details.foreign ?: amount?.takeIf { it.currency != com.baraa.masroof.finance.value.Currency.SAR }, internationalFee = details.fee?.takeIf { family in setOf(MessageFamily.PURCHASE,MessageFamily.REFUND) }, exchangeRate = details.rate,
-            paymentDueDate = details.dueDate, transactionReference = details.reference, counterparty = details.counterparty,
+            paymentDueDate = details.dueDate, transactionReference = details.reference, counterparty = details.counterparty ?: senderAfterAccount(source, family, labels(ExtractionField.SOURCE_ACCOUNT)),
             biller = details.biller, billerCode = details.billerCode, bankNetwork = network.kind,
             cardChannel = observed.card, purchaseChannel = observed.purchase, loanType = observed.loan,
             salaryIncomeWording = observed.salary,
@@ -301,6 +301,20 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         private val SECONDARY = listOf("رسوم:", "available balance", "balance", "الرصيد المتاح", "الرصيد", "due amount", "outstanding balance", "المبلغ المستحق", "fee amount", "مبلغ الرسوم", "tax amount", "مبلغ الضريبة", "minimum amount", "minimum payment", "الحد الادني للسداد", "foreign amount", "المبلغ الاجنبي", "international fee", "رسوم العمليات الدولية")
         private val AMOUNT_ROLES = listOf("ب", "بقيمة", "بمبلغ")
         private val INFORMATIONAL = setOf(MessageFamily.NON_FINANCIAL, MessageFamily.BALANCE_NOTICE)
+        private val SENDER_AFTER_ACCOUNT = Regex("[*x]{0,4}[0-9]{3,6}[*x]{0,4}[ \\t;,،-]+([^0-9*].*)")
+
+        /**
+         * The sender's name written after the sender's masked account on one line of an incoming transfer
+         * («من *1111 FIRST PERSON», «من1111;FIRST PERSON»). It never changes which message parses: it only fills a
+         * counterparty no labelled line gave, so the holder of the sending account is known.
+         */
+        private fun senderAfterAccount(source: SourceText, family: MessageFamily, sourceLabels: List<String>): String? {
+            if (family != MessageFamily.TRANSFER_IN || sourceLabels.isEmpty()) return null
+            return RoleLineReader(source, mapOf("sender" to sourceLabels), mutableListOf()).read("sender").mapNotNull { line ->
+                SENDER_AFTER_ACCOUNT.matchEntire(line.original.trim())?.groupValues?.get(1)?.trim()
+                    ?.takeIf { name -> name.any(Char::isLetter) && name.length <= 160 }
+            }.distinct().singleOrNull()
+        }
         private val SUPPORTED = INFORMATIONAL + setOf(MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.WITHDRAWAL, MessageFamily.FEE, MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP, MessageFamily.BILL_PAYMENT, MessageFamily.FINANCING_INSTALLMENT, MessageFamily.TRANSFER_IN, MessageFamily.TRANSFER_OUT)
     }
 }

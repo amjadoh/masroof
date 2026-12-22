@@ -5,7 +5,9 @@ import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.assembly.TransactionAssembler
 import com.baraa.masroof.domain.assembly.TransactionTiming
 import com.baraa.masroof.domain.matching.BankTransferFeePolicy
+import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
 import com.baraa.masroof.domain.matching.TransactionMatcher
+import com.baraa.masroof.domain.rules.CashDepositPolicy
 import com.baraa.masroof.domain.matching.TransferMatchCandidate
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
@@ -66,6 +68,8 @@ class TransactionReconciliationService(
     private val automaticWrite: (suspend (List<ParsedEventRecord>, Set<String>, suspend () -> FinancialTransactionSaveResult) -> FinancialTransactionSaveResult)? = null,
     private val confirmedLoanPayments: ConfirmedLoanPaymentsWorkflow? = null,
     private val cardRegistry: com.baraa.masroof.domain.repository.CardRegistryRepository? = null,
+    /** Finds the owner's own account behind an incoming transfer no other message pairs with. */
+    private val ownAccountFromHolder: OwnAccountFromHolder? = null,
 ) {
     suspend fun reconcileStoredEvents(): ReconciliationSummary =
         reconcileStoredEventsDetailed().summary
@@ -307,6 +311,7 @@ class TransactionReconciliationService(
         scope: AffectedScope? = null,
     ): ReconciliationReport {
         val evidence = records.associateBy { it.event.rawSmsId }
+        val ownAccountsBefore = ownAccountFromHolder?.addedCount ?: 0
         var assembledSingle = 0
         var matchedPairs = 0
         var pendingMatch = 0
@@ -625,8 +630,11 @@ class TransactionReconciliationService(
             if (scope != null && candidate.event.rawSmsId !in scope.rawSmsIds) continue
             if (candidate.event.rawSmsId in matchedRawSmsIds) continue
             if (financialTransactionRepository.isRawSmsLinked(candidate.event.rawSmsId)) continue
+            val ownSource = ownAccountFromHolder?.ownSource(candidate.event, candidate.destinationOwnership)
             when (
-                val unmatched = TransactionAssembler.assembleUnmatchedOwnedTransfer(
+                val unmatched = if (ownSource != null || isCashDeposit(candidate.event, candidate.destinationOwnership)) {
+                    TransactionAssembler.assembleTransferFromOwnAccount(candidate, ownSource, zoneId)
+                } else TransactionAssembler.assembleUnmatchedOwnedTransfer(
                     candidate = candidate,
                     pendingCounterparts = stillOpen.filter {
                         it.event.rawSmsId != candidate.event.rawSmsId
@@ -696,6 +704,16 @@ class TransactionReconciliationService(
             failed += fees.failed
             failedRawSmsIds += fees.failedRawSmsIds
         }
+
+        // An account added in this pass also explains its older transfers, wherever they are in the history.
+        val accountAdded = (ownAccountFromHolder?.addedCount ?: 0) != ownAccountsBefore
+        val fromOwnAccounts = upgradeIncomeFromOwnAccounts(
+            if (scope == null || !accountAdded) records
+            else loadByRawSmsIds(financialTransactionRepository.listRawSmsIdsForTransactions(
+                financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).map { it.id })),
+        )
+        failed += fromOwnAccounts.failed
+        failedRawSmsIds += fromOwnAccounts.failedRawSmsIds
 
         val healedLoans = upgradeStaleFeeFinancingInstallments(records, scope)
         assembledSingle += healedLoans.assembledSingle
@@ -1062,6 +1080,42 @@ class TransactionReconciliationService(
             settledRawSmsIds = settledRawSmsIds,
         )
     }
+
+    /**
+     * Incoming transfers posted as money from someone else before their sending account was known as the
+     * owner's ([OwnAccountFromHolder]), or before a cash deposit stopped being income: each is re-saved under its
+     * own id as a self-transfer (from that account, or from cash).
+     * A row the user decided by hand, and a row whose sender is still unknown, stay as they are.
+     */
+    private suspend fun upgradeIncomeFromOwnAccounts(records: List<ParsedEventRecord>): UpgradePassResult {
+        val finder = ownAccountFromHolder
+        var failed = 0
+        val failedIds = linkedSetOf<String>()
+        for (record in records) {
+            val event = record.event
+            if (event.messageFamily != MessageFamily.TRANSFER_IN) continue
+            val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
+            if (posted.type != FinancialTransactionType.EXTERNAL_TRANSFER_IN || posted.linkedParsedEventIds.size != 1) continue
+            if (preservesExplicitUserDecision(event.rawSmsId)) continue
+            val destinationOwnership = event.destinationAccountRef?.let { ownershipResolver.resolveAccount(it) } ?: continue
+            val sourceId = if (isCashDeposit(event, destinationOwnership)) null else {
+                val ownSource = finder?.ownSource(event, destinationOwnership) ?: continue
+                FinancialContainerIdFactory.accountId(ownSource)?.takeIf { it != posted.destinationContainerId } ?: continue
+            }
+            val healed = posted.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = sourceId)
+            if (!financialTransactionRepository.update(healed)) {
+                failed++
+                failedIds += event.rawSmsId
+            }
+        }
+        return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
+    }
+
+    /** Cash put into the owner's own account ([CashDepositPolicy]): the message names no sender and its title says so. */
+    private suspend fun isCashDeposit(event: ParsedEvent, destinationOwnership: OwnershipStatus): Boolean =
+        event.messageFamily == MessageFamily.TRANSFER_IN && event.sourceAccountRef == null &&
+            destinationOwnership == OwnershipStatus.OWNED &&
+            CashDepositPolicy.isCashDeposit(rawSmsRepository.getById(event.rawSmsId)?.body)
 
     private enum class UpgradePersistOutcome { Saved, Already, Kept, Failed }
 

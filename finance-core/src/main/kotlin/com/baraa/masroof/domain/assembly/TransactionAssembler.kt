@@ -322,6 +322,39 @@ object TransactionAssembler {
     }
 
     /**
+     * An incoming transfer of the owner's own money, proven by the caller: from the owner's account in a bank
+     * that reports nothing ([ownSource]), or cash the owner deposited (null). One SELF_TRANSFER, never income.
+     */
+    fun assembleTransferFromOwnAccount(
+        candidate: TransferMatchCandidate,
+        ownSource: AccountReference?,
+        fallbackZone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): Outcome {
+        val event = candidate.event
+        if (event.messageFamily != MessageFamily.TRANSFER_IN || candidate.destinationOwnership != OwnershipStatus.OWNED) {
+            return Outcome.PendingMatch
+        }
+        if (event.amount == null) return Outcome.NeedsReview(listOf("missing_amount"))
+        val destinationId = event.destinationAccountRef?.let(FinancialContainerIdFactory::accountId)
+            ?: return Outcome.NeedsReview(listOf("destination_not_durable"))
+        val sourceId = ownSource?.let {
+            FinancialContainerIdFactory.accountId(it) ?: return Outcome.NeedsReview(listOf("source_not_durable"))
+        }
+        if (sourceId == destinationId) return Outcome.PendingMatch
+        return Outcome.Assembled(
+            transaction = FinancialTransaction.fromSingleEvent(
+                event = event,
+                type = FinancialTransactionType.SELF_TRANSFER,
+                occurredAt = TransactionTiming.effectiveOccurredAt(candidate, fallbackZone),
+                sourceContainerId = sourceId,
+                destinationContainerId = destinationId,
+                occurredAtZone = TransactionTiming.zoneFor(event.bank, fallback = fallbackZone).id,
+            ),
+            rawSmsIds = listOf(event.rawSmsId),
+        )
+    }
+
+    /**
      * Assemble a mutually unique OUT↔IN pair into one SELF_TRANSFER when both
      * local known-bank endpoints resolve OWNED.
      */
