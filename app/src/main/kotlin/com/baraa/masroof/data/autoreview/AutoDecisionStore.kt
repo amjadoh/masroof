@@ -53,6 +53,9 @@ data class AutoDecisionRecord(
         const val KIND_CARD_PAYMENT_PROVEN = "CARD_PAYMENT_PROVEN"
         /** A biller learned as the way the owner pays a financing in another bank. [patternId] holds the biller code. */
         const val KIND_LOAN_BILLER_LEARNED = "LOAN_BILLER_LEARNED"
+        /** Two messages of one operation joined as one movement. [rawSmsId] is the message that lost its own row. */
+        const val KIND_MESSAGES_JOINED = "MESSAGES_JOINED"
+        const val REASON_SAME_OPERATION = "SAME_OPERATION"
         const val REASON_CARD_LIMIT = "CARD_LIMIT"
         const val REASON_DEBITS_MATCH = "DEBITS_MATCH"
         /** The bank's message names the owner's account by its last digits. */

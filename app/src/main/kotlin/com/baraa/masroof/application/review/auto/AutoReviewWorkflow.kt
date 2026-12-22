@@ -51,7 +51,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -113,7 +113,8 @@ class AutoReviewWorkflow(
 
     suspend fun runPass(): AutoReviewPassReport = mutex.withLock {
         val approved = patterns?.run()?.also { lastStillAsks = it.stillAsks }?.approved.orEmpty()
-        val proven = prove()
+        // Proofs are an extra: when one stops, the waiting messages are still decided below.
+        val proven = try { prove() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { 0 }
         val changes = reconcile()
         AutoReviewPassReport(approved.size, changes.quieted, changes.revealed, proven).also { if (it.changed || changes.replaced > 0) onChanged() }
     }
@@ -165,7 +166,8 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_PATTERN_APPROVED -> patterns?.undo(record) == true
             AutoDecisionRecord.KIND_MESSAGE_QUIETED -> true
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
-            AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED -> undoProof(record)
+            AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED,
+            AutoDecisionRecord.KIND_MESSAGES_JOINED -> undoProof(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -233,6 +235,9 @@ class AutoReviewWorkflow(
                         body = message.body,
                         countedSimilar = structure != null && structure in precedent.counted,
                         ignoredSimilar = structure != null && structure in precedent.ignored,
+                        namesInstrument = event == null || event.cardRef != null || event.sourceAccountRef != null || event.destinationAccountRef != null,
+                        namesMerchant = event == null || !event.merchant.isNullOrBlank(),
+                        otherSidePosted = AutoReviewPolicy.isCardAdvance(message.body) && depositPosted(event?.bank?.id, message.body, message.receivedAt),
                         askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
                     )).let { if (it is AutoReviewDecision.Quiet) it.copy(bankId = event?.bank?.id) else it }
                 }
@@ -268,6 +273,15 @@ class AutoReviewWorkflow(
         accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove,
     )
 
+    /** The account's own message of a cash advance: the same sum put into this bank's account within minutes. */
+    private suspend fun depositPosted(bankId: String?, body: String, at: Instant): Boolean {
+        val amount = AutoReviewPolicy.movementAmountIn(AutoReviewPolicy.fold(body)) ?: return false
+        return transactions.listOccurredBetween(at.minus(SAME_OPERATION), at.plus(SAME_OPERATION).plusMillis(1)).any { posted ->
+            posted.amount == amount && posted.type == com.baraa.masroof.domain.model.FinancialTransactionType.SELF_TRANSFER &&
+                posted.sourceContainerId == null && posted.destinationContainerId?.contains(":$bankId:") == true
+        }
+    }
+
     private data class Precedent(val counted: Set<String>, val ignored: Set<String>)
 
     /**
@@ -298,6 +312,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> AutoDecisionKind.ACCOUNT_ADDED
             AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> AutoDecisionKind.CARD_PAYMENT_PROVEN
             AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED -> AutoDecisionKind.LOAN_BILLER_LEARNED
+            AutoDecisionRecord.KIND_MESSAGES_JOINED -> AutoDecisionKind.MESSAGES_JOINED
             else -> AutoDecisionKind.MESSAGE_QUIETED
         },
         at = Instant.ofEpochMilli(atEpochMillis),

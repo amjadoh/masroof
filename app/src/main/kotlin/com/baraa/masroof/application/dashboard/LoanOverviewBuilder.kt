@@ -88,6 +88,7 @@ object LoanOverviewBuilder {
                 latestInstallmentAsOf = installment?.second,
                 salaryPeriodPayment = periodPayment,
                 salaryPeriodLabel = salaryPeriodLabel,
+                principalLeft = if (remaining != null) null else principalLeft(loan, parsedRecords, rawSmsById, salaryPeriodEnd, primaryCurrency),
             )
         }.sortedBy { it.displayLabel }
 
@@ -96,6 +97,21 @@ object LoanOverviewBuilder {
             salaryPeriodLabel = salaryPeriodLabel,
             currency = primaryCurrency,
         )
+    }
+
+    private fun principalLeft(loan: LoanRegistryEntry, parsedRecords: List<ParsedEventRecord>, rawSmsById: Map<String, RawSms>,
+        asOfExclusive: Instant, currency: Currency): Money? {
+        val ofLoan = parsedRecords.filter { it.event.bank == loan.bank && it.details.loanType == loan.loanType }
+            .mapNotNull { record -> rawSmsById[record.event.rawSmsId]?.receivedAt?.takeIf { it.isBefore(asOfExclusive) }?.let { it to record } }
+        val granted = ofLoan.filter { (_, record) -> record.event.messageFamily == MessageFamily.NON_FINANCIAL }
+            .mapNotNull { (at, record) -> record.details.outstandingBalance?.takeIf { it.currency == currency }?.let { at to it } }
+        val since = granted.minOfOrNull { it.first } ?: return null
+        val paid = ofLoan.filter { (at, record) -> record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT && !at.isBefore(since) &&
+            record.event.parseStatus == com.baraa.masroof.domain.model.ParseStatus.SUCCESS }
+            .mapNotNull { (_, record) -> record.event.amount?.takeIf { it.currency == currency } }
+        val left = granted.fold(java.math.BigDecimal.ZERO) { sum, (_, money) -> sum + money.amount } -
+            paid.fold(java.math.BigDecimal.ZERO) { sum, money -> sum + money.amount }
+        return Money.of(left.max(java.math.BigDecimal.ZERO).toPlainString(), currency)
     }
 
     private fun loanKey(bankId: String, loanType: LoanType): String =

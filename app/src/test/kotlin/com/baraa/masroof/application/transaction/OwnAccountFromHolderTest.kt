@@ -193,6 +193,8 @@ class OwnAccountFromHolderTest {
         incoming("set-up", "900.00", "5555", "TEST FATHER FAMILY", "2026-05-21T10:00:00")
         incoming("brother", "500.00", "2222", "OTHER FATHER FAMILY", "2026-05-22T10:00:00")
         incoming("two-words", "500.00", "3333", "TEST FAMILY", "2026-05-23T10:00:00")
+        // The father's name is another: a cousin who shares the first, the grandfather's and the family name.
+        incoming("cousin", "500.00", "6666", "TEST GRAND FAMILY", "2026-05-25T10:00:00")
         incoming("out-of-order", "500.00", "4444", "TEST GRAND FATHER FAMILY", "2026-05-24T10:00:00")
         reconciliation.reconcileStoredEvents()
 
@@ -200,10 +202,25 @@ class OwnAccountFromHolderTest {
         assertEquals("account:BANK_OTHER:1111", ftRepo.findByRawSmsId("short")?.sourceContainerId)
         assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("set-up")?.type)
         assertEquals("account:BANK_LENDER:5555", ftRepo.findByRawSmsId("set-up")?.sourceContainerId)
-        for (id in listOf("brother", "two-words", "out-of-order")) {
+        for (id in listOf("brother", "two-words", "out-of-order", "cousin")) {
             assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId(id)?.type)
         }
         assertEquals(listOf(AccountReference(OwnAccountFromHolder.OTHER_BANK, "1111")), added)
+    }
+
+    /** The shorter name is a relative's whole name: the user said the account it was seen on is not his. */
+    @Test
+    fun aShorterNameSeenOnSomeoneElsesAccountProvesNothing() = runBlocking {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00", name = FULL_NAME)
+        val relative = AccountReference(OwnAccountFromHolder.OTHER_BANK, "7777")
+        accounts.observe(relative, "pair-in")
+        accounts.setOwnership(relative, OwnershipStatus.EXTERNAL)
+        leg("his", SNB, MessageFamily.TRANSFER_OUT, "80.00", MAIN, relative, "TEST FATHER FAMILY", "2026-05-12T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        incoming("short", "1300.00", "1111", "TEST FATHER FAMILY", "2026-05-20T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("short")?.type)
+        assertTrue(added.isEmpty())
     }
 
     /** «حوالة واردة محلية … من *1111 NAME»: the sender's bank is not named, only the account's last digits. */

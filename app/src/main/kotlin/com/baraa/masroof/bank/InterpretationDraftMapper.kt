@@ -48,7 +48,7 @@ class InterpretationDraftMapper(private val extraValidator: ParsedEventValidator
             exchangeRate = facts.exchangeRate,internationalFee = facts.internationalFee?.money(),labeledForeignAmount = facts.labeledForeignAmount?.money(),
             loanType = facts.loanType?.let { LoanType.valueOf(it.name) },debitSourceAccountLast4 = facts.debitSourceAccountLast4,salaryIncomeWording = facts.salaryIncomeWording,
             negativeAvailableBalance = facts.negativeAvailableBalance?.money(),
-            transferFee = facts.transferFee?.money()?.takeIf { rawFamily == MessageFamily.TRANSFER_OUT && it.amount.signum() > 0 })
+            transferFee = facts.transferFee?.money()?.takeIf { rawFamily in setOf(MessageFamily.TRANSFER_OUT, MessageFamily.WITHDRAWAL) && it.amount.signum() > 0 })
         val draft = ParsedEventDraft(rawSmsId = input.evidenceId, bank = routedBank, messageFamily = family,
             direction = facts.direction?.let { MoneyDirection.valueOf(it.name) },amount = amount,
             purchaseChannel = facts.purchaseChannel?.let { PurchaseChannel.valueOf(it.name) },

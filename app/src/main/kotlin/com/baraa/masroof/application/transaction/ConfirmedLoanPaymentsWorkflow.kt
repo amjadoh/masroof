@@ -39,6 +39,8 @@ class ConfirmedLoanPaymentsWorkflow(
     private val reviews: ReviewRepository,
     private val inTransaction: suspend (suspend () -> Unit) -> Unit,
     private val onChanged: () -> Unit = {},
+    /** Billers the app learned by itself: replaying them never claims to be the user's own decision. */
+    private val learnedCodes: () -> Set<String> = { emptySet() },
 ) {
     private fun biller(record: ParsedEventRecord): String? =
         (record.details.billerCode ?: record.details.biller)?.trim()?.takeIf { it.matches(Regex("[0-9]{1,16}")) }
@@ -131,7 +133,8 @@ class ConfirmedLoanPaymentsWorkflow(
         LoanPaymentPreview(current.generation, rule, corrections, totals, unconfirmed)
     }
 
-    suspend fun confirm(preview: LoanPaymentPreview) = gate.withExclusiveAccess {
+    /** [byUser] false: the rule was proven, not chosen, so no review is stamped as the user's own decision. */
+    suspend fun confirm(preview: LoanPaymentPreview, byUser: Boolean = true) = gate.withExclusiveAccess {
         val current = store.load()
         check(current.generation == preview.generation) { "Preview expired" }
         require(loans.resolve(target(preview.rule)) == OwnershipStatus.OWNED)
@@ -146,8 +149,9 @@ class ConfirmedLoanPaymentsWorkflow(
                     val record = effectiveEvents.listEffectiveByRawSmsIds(ids).single()
                     check(!preservesManualDecision(record) && corrected(before, record, rule) == after) { "Evidence changed; preview again" }
                     check(transactions.update(after)) { "Loan correction failed" }
-                    reviews.findByRawSmsId(record.event.rawSmsId)?.let { review ->
-                        check(reviews.markResolved(review.id, ReviewResolutionKind.USER_FINANCIAL_TYPE,
+                    reviews.findByRawSmsId(record.event.rawSmsId)?.takeIf { byUser || it.resolutionKind == null }?.let { review ->
+                        check(reviews.markResolved(review.id, if (byUser) ReviewResolutionKind.USER_FINANCIAL_TYPE
+                            else ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED,
                             java.time.Instant.now(), after.id) != null) { "Loan correction decision was not saved" }
                     }
                 }
@@ -165,7 +169,7 @@ class ConfirmedLoanPaymentsWorkflow(
      * Learns the billers whose payments an owned financing consumed exactly, in two different months, and applies each
      * like a confirmed one. Returns biller code to financing for the decision log; [skip] holds codes the user took back.
      */
-    suspend fun learn(skip: Set<String>, zone: java.time.ZoneId): Map<String, LoanReference> {
+    suspend fun learn(skip: Set<String>, zone: java.time.ZoneId, now: java.time.Instant): Map<String, LoanReference> {
         val known = gate.withAccess { store.load() }.confirmedLoanPayments.mapTo(hashSetOf()) { it.billerCode }
         val bills = transactions.listByTypes(listOf(FinancialTransactionType.BILL_PAYMENT))
         if (bills.isEmpty()) return emptyMap()
@@ -192,7 +196,7 @@ class ConfirmedLoanPaymentsWorkflow(
             if (type == FinancialTransactionType.LOAN_REPAYMENT && row.destinationContainerId?.startsWith("loan:$bank:") != true) return@mapNotNull null
             FinancingDebit(bank, row.occurredAt, row.amount.amount)
         }
-        val proven = FinancingBillerProof.find(payments.map { it.second }, debits, zone)
+        val proven = FinancingBillerProof.find(payments.map { it.second }, debits, zone, now)
             // Money already in the financing's own bank does not need a biller.
             .filter { (code, bank) -> payments.none { it.second.billerCode == code && it.first == bank } }
         val learned = linkedMapOf<String, LoanReference>()
@@ -200,7 +204,7 @@ class ConfirmedLoanPaymentsWorkflow(
             val loan = owned.getValue(bank)
             val preview = preview(loan, code)
             if (preview.transactionCount == 0) continue
-            confirm(preview)
+            confirm(preview, byUser = false)
             learned[code] = loan
         }
         return learned
@@ -217,6 +221,8 @@ class ConfirmedLoanPaymentsWorkflow(
                     if (tx.destinationContainerId != FinancialContainerIdFactory.loanId(Bank(rule.loanBankId), LoanType.valueOf(rule.loanType))) continue
                     val record = effectiveEvents.listEffectiveByRawSmsIds(transactions.listRawSmsIds(tx.id)).singleOrNull() ?: continue
                     if (record.event.messageFamily != MessageFamily.BILL_PAYMENT || biller(record) != billerCode) continue
+                    // A payment the user himself called a financing payment stays as he said.
+                    if (preservesManualDecision(record)) continue
                     check(transactions.update(tx.copy(type = FinancialTransactionType.BILL_PAYMENT, destinationContainerId = null))) { "Bill was not restored" }
                 }
                 store.saveConfirmedLoanPayments(current.generation, current.confirmedLoanPayments - rule)
@@ -241,8 +247,9 @@ class ConfirmedLoanPaymentsWorkflow(
                 val record = records.singleOrNull() ?: continue
                 if (preservesManualDecision(record)) continue
                 check(transactions.update(corrected(tx, record, rule))) { "Confirmed loan correction incomplete" }
-                reviews.findByRawSmsId(record.event.rawSmsId)?.let { review ->
-                    check(reviews.markResolved(review.id, ReviewResolutionKind.USER_FINANCIAL_TYPE,
+                val byUser = rule.billerCode !in learnedCodes()
+                reviews.findByRawSmsId(record.event.rawSmsId)?.takeIf { byUser || it.resolutionKind == null }?.let { review ->
+                    check(reviews.markResolved(review.id, if (byUser) ReviewResolutionKind.USER_FINANCIAL_TYPE else ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED,
                         java.time.Instant.now(), tx.id) != null) { "Loan correction decision was not saved" }
                 }
             }

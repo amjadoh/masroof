@@ -76,15 +76,19 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         val firstEnd = source.text.indexOf('\n', lineStart).let { if (it < 0) source.text.length else it }
         // A fixed courtesy header is not financial authority. Only an explicitly
         // configured balance/statement title on the next meaningful line may follow it.
-        if (source.text.substring(lineStart, firstEnd).trim() in setOf("عزيزي العميل،", "عزيزي العميل,")) {
+        // A rule whose own cue is a sentence («تم سداد …») may follow a greeting that carries the customer's name.
+        val sentences = snapshot.rules.associateWith { it.observations["title.sentence"].orEmpty() }
+        val greeting = source.text.substring(lineStart, firstEnd).trim()
+        val greetsByName = GREETINGS.any { source.phrase(it).find(greeting)?.range?.first == 0 }
+        if (greetsByName || greeting in setOf("عزيزي العميل،", "عزيزي العميل,")) {
             val next = (firstEnd until source.text.length).firstOrNull { source.text[it].isLetterOrDigit() } ?: -1
             if (next >= 0) {
                 val nextStart = source.text.lastIndexOf('\n', next).let { it + 1 }
                 val nextEnd = source.text.indexOf('\n', nextStart).let { if (it < 0) source.text.length else it }
                 val nextTitle = source.text.substring(nextStart, nextEnd).trimStart()
-                if (snapshot.rules.filter { it.family == MessageFamily.BALANCE_NOTICE }.any { rule ->
+                if (!greetsByName && snapshot.rules.filter { it.family == MessageFamily.BALANCE_NOTICE }.any { rule ->
                     rule.phrases.any { source.phrase(it).find(nextTitle)?.range?.first == 0 }
-                }) lineStart = nextStart
+                } || sentences.values.flatten().any { source.phrase(it).find(nextTitle)?.range?.first == 0 }) lineStart = nextStart
             }
         }
         val lineEnd = source.text.indexOf('\n', lineStart).let { if (it < 0) source.text.length else it }
@@ -133,6 +137,8 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             }
         }
         val family = matching.firstOrNull()?.family ?: MessageFamily.UNKNOWN
+        // The bank speaks of its own financing in the title itself: no separate line names the lender.
+        val financingSentence = inference == null && matching.isNotEmpty() && matching.all { sentences.getValue(it).isNotEmpty() && it.observations["loan.personal"].orEmpty().isNotEmpty() }
         val direction = matching.firstOrNull()?.direction ?: MoneyDirection.UNKNOWN
         if (family==MessageFamily.UNKNOWN) {
             problem("UNKNOWN_FAMILY",Blocker.UNKNOWN_FAMILY)
@@ -223,6 +229,12 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             .any { source.phrase(it).containsMatchIn(title) }
         val amount = if (family in INFORMATIONAL) null else primary.money(ExtractionField.AMOUNT, standaloneAmount,
             matching.flatMap { it.observations["amount.title"].orEmpty() })
+        // A financing just granted is a notice, but the sum it names is what the owner now owes.
+        val granted = if (financingSentence && family == MessageFamily.NON_FINANCIAL) primary.money(ExtractionField.AMOUNT) else null
+        // A withdrawal states what the machine gave and what it charged on two lines: two amounts, never one.
+        val withdrawalFee = if (family != MessageFamily.WITHDRAWAL) null else matching.flatMap { it.observations["fee.withdrawal"].orEmpty() }.distinct()
+            .flatMap { label -> Regex("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).toList() }
+            .mapNotNull { match -> evidence += source.evidence("extract.money.withdrawal-fee", "FEE", match.range); MoneyGrammar.read(match) }.distinct().singleOrNull()
         val card = primary.card()
         val sourceObservedValue = defaults?.sourceObservedValue
         val account = primary.account(ExtractionField.SOURCE_ACCOUNT, defaults?.source?.maskedNumber?.takeIf {
@@ -249,7 +261,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         }
         if (family in setOf(MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP) && card == null) problem("MISSING_CARD_ROLE")
         if (family == MessageFamily.BILL_PAYMENT && details.biller == null) problem("MISSING_BILLER_ROLE")
-        if (family == MessageFamily.FINANCING_INSTALLMENT && details.counterparty == null) problem("MISSING_FINANCING_ROLE")
+        if (family == MessageFamily.FINANCING_INSTALLMENT && details.counterparty == null && !financingSentence) problem("MISSING_FINANCING_ROLE")
         if (details.foreign != null && amount != null && details.foreign.currency == amount.currency && details.foreign != amount)
             problem("CONFLICTING_FOREIGN_PRINCIPAL", Blocker.CONFLICTING_FACTS)
         val observations = matching.flatMap { it.observations.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.flatten().distinct() }
@@ -276,11 +288,11 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             destinationAccount = destination?.let { AccountReference(destinationBank, it) },
             card = card?.let { CardReference(banks.single(), it) }, merchant = merchant,
             availableBalance = balance, occurredAtLocal = times.singleOrNull(),
-            occurredAt = input.receivedAt.takeIf {receiptTime && family !in INFORMATIONAL}, outstandingBalance = details.due,
+            occurredAt = input.receivedAt.takeIf {receiptTime && family !in INFORMATIONAL}, outstandingBalance = details.due ?: granted, transferFee = withdrawalFee?.takeIf { it.amount.signum() > 0 },
             labeledForeignAmount = details.foreign ?: amount?.takeIf { it.currency != com.baraa.masroof.finance.value.Currency.SAR }, internationalFee = details.fee?.takeIf { family in setOf(MessageFamily.PURCHASE,MessageFamily.REFUND) }, exchangeRate = details.rate,
             paymentDueDate = details.dueDate, transactionReference = details.reference, counterparty = details.counterparty ?: senderAfterAccount(source, family, labels(ExtractionField.SOURCE_ACCOUNT)),
             biller = details.biller, billerCode = details.billerCode, bankNetwork = network.kind,
-            cardChannel = observed.card, purchaseChannel = observed.purchase, loanType = observed.loan,
+            cardChannel = observed.card, purchaseChannel = observed.purchase, loanType = observed.loan ?: LoanType.PERSONAL.takeIf { financingSentence },
             salaryIncomeWording = observed.salary,
             debitSourceAccountLast4 = account?.takeIf { observed.card == CardChannel.DEBIT && family in setOf(MessageFamily.PURCHASE, MessageFamily.REFUND) },
             executionState = if (family in INFORMATIONAL || blockers.isNotEmpty()) null else "EXECUTED",
@@ -293,12 +305,13 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
     }
 
     companion object {
-        const val VERSION = "bank-rules-independent-v20"
+        const val VERSION = "bank-rules-independent-v21"
         private const val MAX_BODY = 16000
         private val INCOMING = listOf("حوالة واردة", "حوالة مالية واردة", "حوالة فورية واردة", "تحويل وارد", "incoming transfer", "fund transfer credited", "salary credited")
         private val OUTGOING = listOf("حوالة صادرة", "حوالة مالية صادرة", "حوالة فورية صادرة", "تحويل صادر", "outgoing transfer", "fund transfer debited", "transfer sent")
         private val TRANSFER_CONTEXT = INCOMING + OUTGOING + listOf("fund transfer", "حوالة", "تحويل")
         private val SECONDARY = listOf("رسوم:", "available balance", "balance", "الرصيد المتاح", "الرصيد", "due amount", "outstanding balance", "المبلغ المستحق", "fee amount", "مبلغ الرسوم", "tax amount", "مبلغ الضريبة", "minimum amount", "minimum payment", "الحد الادني للسداد", "foreign amount", "المبلغ الاجنبي", "international fee", "رسوم العمليات الدولية")
+        private val GREETINGS = listOf("مرحبا", "مرحباً", "هلا", "أهلا", "أهلاً")
         private val AMOUNT_ROLES = listOf("ب", "بقيمة", "بمبلغ")
         private val INFORMATIONAL = setOf(MessageFamily.NON_FINANCIAL, MessageFamily.BALANCE_NOTICE)
         /** What follows the account is the other side of the transfer, not a person. */

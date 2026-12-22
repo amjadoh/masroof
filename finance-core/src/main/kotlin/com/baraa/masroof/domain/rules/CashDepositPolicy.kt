@@ -9,6 +9,7 @@ object CashDepositPolicy {
     private val WALLET_FILL = listOf("اضافة اموال", "adding money to account")
     private val TITLES = listOf(
         "ايداع صراف", "ايداع نقدي", "ايداع نقد", "ايداع عبر الصراف", "cash deposit", "atm deposit", "cdm deposit",
+        "ايداع من بطاقة",
     ) + WALLET_FILL
 
     /** The card that filled a wallet, as its message writes it: a masked group of exactly four digits. */

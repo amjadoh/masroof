@@ -70,6 +70,77 @@ class StcArabicReadingTest {
         assertEquals(listOf("stc-sarie-in-rs"), older.matches.map { it.first.id })
     }
 
+    @Test fun anAtmWithdrawalKeepsItsFeeBesideTheAmount() {
+        val result = read("سحب صراف آلي\nالبطاقة: ***4545؛ VISA\nالمبلغ: 300 SAR\nالرسوم: 7 SAR\nفي: TESTBK00112233 MAKKAH\nبتاريخ: 12/10/26 18:06")
+        assertEquals(MessageFamily.WITHDRAWAL, result.facts.family)
+        assertEquals("300.00", result.facts.amount?.amount?.toPlainString())
+        assertEquals("7.00", result.facts.transferFee?.amount?.toPlainString())
+        assertEquals("4545", result.facts.card?.last4)
+        assertEquals(result.diagnostics.toString(), ParseStatus.SUCCESS, result.status)
+        assertNull(read("سحب صراف آلي\nالبطاقة: ***4545؛ VISA\nالمبلغ: 300 SAR\nالرسوم: 0 SAR\nفي: TEST\nبتاريخ: 12/10/26 18:06").facts.transferFee)
+    }
+
+    @Test fun onlinePurchasesAndTheirRefundsAndReversalsRead() {
+        fun online(title: String) = read("$title\nمبلغ العملية 41.90 SAR\nلدى متجر الاختبار\nالدفع عبر الإنترنت\nرقم الحساب ******7123\nتاريخ العملية 12/10/2026 الوقت 18:06")
+        val bought = online("عملية شراء اون لاين")
+        assertEquals(bought.diagnostics.toString(), ParseStatus.SUCCESS, bought.status)
+        assertEquals(MessageFamily.PURCHASE, bought.facts.family)
+        assertEquals("7123", bought.facts.sourceAccount?.maskedNumber)
+        assertEquals("متجر الاختبار", bought.facts.merchant)
+        val returned = online("استرجاع شراء اون لاين")
+        assertEquals(returned.diagnostics.toString(), ParseStatus.SUCCESS, returned.status)
+        assertEquals(MessageFamily.REFUND, returned.facts.family)
+        assertEquals("7123", returned.facts.destinationAccount?.maskedNumber)
+        val reversed = read("عكس عملية\nالى: فلان الاختبار\n6 SAR :المبلغ\nفي: متجر الاختبار\nبتاريخ: 12/10/26 18:06")
+        assertEquals(MessageFamily.REFUND, reversed.facts.family)
+        assertEquals("6.00", reversed.facts.amount?.amount?.toPlainString())
+    }
+
+    @Test fun aFeeIsDatedByItsOwnLine() {
+        val fee = read("خصم رسوم\nالسبب: إصدار بطاقة وضريبة\nالمبلغ: 11.5 ر.س\nمن: 4545\nبتاريخ: 2026-10-12 18:06:00")
+        assertEquals(fee.diagnostics.toString(), ParseStatus.SUCCESS, fee.status)
+        assertEquals(MessageFamily.FEE, fee.facts.family)
+        assertEquals("11.50", fee.facts.amount?.amount?.toPlainString())
+        assertEquals("2026-10-12T18:06", fee.facts.occurredAtLocal.toString())
+    }
+
+    @Test fun financingSentencesReadAfterAGreetingAndNoticesAreNotMovements() {
+        for (greeting in listOf("مرحبا فلان\n", "مرحباً فلان الاختبار،\n\n", "مرحبا فلان، ")) {
+            val paid = read("${greeting}تم سداد دفعة التمويل [منتج الاختبار] بمبلغ 210.75 رس بنجاح!")
+            assertEquals(greeting, MessageFamily.FINANCING_INSTALLMENT, paid.facts.family)
+            assertEquals("210.75", paid.facts.amount?.amount?.toPlainString())
+            assertEquals(com.baraa.masroof.engine.bank.LoanType.PERSONAL, paid.facts.loanType)
+            val granted = read("${greeting}تم قبول تمويلك بنجاح! راح يتم إيداع مبلغ بقيمة 2400.5 ر.س في حسابك الأساسي خلال دقايق.")
+            assertEquals(greeting + granted.diagnostics, ParseStatus.NON_FINANCIAL, granted.status)
+            assertNull(granted.facts.amount)
+            assertEquals("2400.50", granted.facts.outstandingBalance?.amount?.toPlainString())
+        }
+        assertEquals(ParseStatus.NON_FINANCIAL, read("تم تنشيط المستفيد: فلان الاختبار").status)
+        // The same words about something that did not happen prove nothing.
+        assertTrue(read("مرحبا فلان\nلم تم سداد دفعة التمويل [منتج] بمبلغ 210.75 رس").status != ParseStatus.SUCCESS)
+    }
+
+    @Test fun zerosPastTheSecondDecimalAreTheSameAmountAndOtherDigitsAreNot() {
+        fun bought(amount: String) = read("شراء mada (Atheer)\nعبر:*4545\nبـ:$amount SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:06")
+        assertEquals("37.50", bought("37.5000").facts.amount?.amount?.toPlainString())
+        assertTrue(bought("37.505").status != ParseStatus.SUCCESS)
+    }
+
+    /** The user taught this purchase himself before the app had a rule for it: his definition reads it, with no conflict. */
+    @Test fun aFormatTheUserTaughtAndApprovedWinsOverTheRuleThatCameLater() {
+        val body = "شراء mada (Atheer)\nعبر:*4545\nبـ:37 SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:06"
+        val taught = com.baraa.masroof.engine.bank.patterns.SavedMessagePattern.fromChoices("mine", "BANK_STC", "STC Bank", "PURCHASE", body,
+            listOf("card" to "*4545", "amount" to "37 SAR", "merchant" to "متجر الاختبار", "occurred_at" to "12/10/26 18:06").map { (field, value) ->
+                com.baraa.masroof.engine.bank.patterns.FieldChoice(field, body.indexOf(value), body.indexOf(value) + value.length) })
+            .copy(factContract = PatternFactContract(MessageFamily.PURCHASE, MoneyDirection.OUTGOING, cardBank = BankId("BANK_STC")))
+        val bank = configuration.banks.single().let { it.copy(patterns = it.patterns + taught) }
+        val result = PatternFactInterpreter(configuration.copy(banks = listOf(bank))).interpretRouted(
+            MessageInput("fictional", "STC Bank", body.replace("37 SAR", "41 SAR"), Instant.parse("2026-10-12T15:06:00Z"), true), BankId("BANK_STC"))
+        assertEquals(result.diagnostics.toString(), ParseStatus.SUCCESS, result.status)
+        assertEquals("mine", result.patternProvenance?.patternId)
+        assertEquals("41.00", result.facts.amount?.amount?.toPlainString())
+    }
+
     @Test fun aWithdrawalWithTheShortCurrencyWordReads() {
         val result = read("سحب صراف\nبـ:Mada *4545\nبـ:200 رس\nفي: 12/10/26 18:06")
         assertEquals("200.00", result.facts.amount?.amount?.toPlainString())

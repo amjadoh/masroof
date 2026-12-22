@@ -25,7 +25,7 @@ object ParsedEventMapper {
         val availableDecimal = if (details.negativeAvailableBalance != null) availableMagnitude?.toBigDecimal()?.negate()?.toPlainString() else availableMagnitude
         val (outstandingDecimal, outstandingCurrency) =
             MoneyPersistence.toColumns(details.outstandingBalance)
-        // Transfer families reuse the fee columns for the stated transfer fee (schema v18).
+        // Transfers and withdrawals reuse the fee columns for the fee stated beside the amount (schema v18).
         val (internationalFeeDecimal, internationalFeeCurrency) =
             MoneyPersistence.toColumns(details.internationalFee ?: details.transferFee)
         val (labeledForeignDecimal, labeledForeignCurrency) =
@@ -113,7 +113,7 @@ object ParsedEventMapper {
 
     fun toDetails(entity: ParsedEventEntity): ParsedEventDetails {
         val fee = MoneyPersistence.fromColumns(entity.internationalFeeDecimal, entity.internationalFeeCurrency)
-        val transfer = entity.messageFamily in setOf(MessageFamily.TRANSFER_IN.name, MessageFamily.TRANSFER_OUT.name)
+        val transfer = entity.messageFamily in setOf(MessageFamily.TRANSFER_IN.name, MessageFamily.TRANSFER_OUT.name, MessageFamily.WITHDRAWAL.name)
         return ParsedEventDetails(
             transactionReference = entity.transactionReference,
             availableBalance = MoneyPersistence.fromColumns(

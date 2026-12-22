@@ -11,6 +11,7 @@ import java.time.ZoneId
 /** Invented amounts, billers and banks. */
 class MoneyProofsTest {
     private val zone = ZoneId.of("Asia/Riyadh")
+    private val later = Instant.parse("2026-12-01T00:00:00Z")
     private fun at(value: String) = Instant.parse(value)
     private fun reading(at: String, remaining: String, change: String?) =
         CardLimitReading(at(at), BigDecimal(remaining), change?.let(::BigDecimal))
@@ -45,12 +46,30 @@ class MoneyProofsTest {
             // An installment, a late fee and the next installment: together what was paid.
             debit("BANK_TESTFIN", "2026-05-27T20:00:00Z", "690.00"), debit("BANK_TESTFIN", "2026-05-27T20:30:00Z", "60.00"),
             debit("BANK_TESTFIN", "2026-06-01T00:10:00Z", "700.00"))
-        assertEquals(mapOf("905" to "BANK_TESTFIN"), FinancingBillerProof.find(payments, debits, zone))
+        assertEquals(mapOf("905" to "BANK_TESTFIN"), FinancingBillerProof.find(payments, debits, zone, later))
         // One month may be chance, and so may the same month twice.
-        assertTrue(FinancingBillerProof.find(payments.take(1), debits, zone).isEmpty())
+        assertTrue(FinancingBillerProof.find(payments.take(1), debits, zone, later).isEmpty())
         // A biller whose payments the debits do not add up to, or that came too long before them.
-        assertTrue(FinancingBillerProof.find(payments.map { it.copy(amount = it.amount + BigDecimal("0.01")) }, debits, zone).isEmpty())
-        assertTrue(FinancingBillerProof.find(payments.map { it.copy(at = it.at.minusSeconds(8 * 86_400L)) }, debits, zone).isEmpty())
+        assertTrue(FinancingBillerProof.find(payments.map { it.copy(amount = it.amount + BigDecimal("0.01")) }, debits, zone, later).isEmpty())
+        assertTrue(FinancingBillerProof.find(payments.map { it.copy(at = it.at.minusSeconds(8 * 86_400L)) }, debits, zone, later).isEmpty())
+    }
+
+    @Test
+    fun oneDebitProvesOnePaymentAndAPaymentNothingUsedSpeaksAgainstItsBiller() {
+        val two = listOf(paid("905", "2026-03-27T07:00:00Z", "700.00"), paid("905", "2026-04-27T07:00:00Z", "700.00"))
+        val debits = listOf(debit("BANK_TESTFIN", "2026-04-01T00:10:00Z", "700.00"), debit("BANK_TESTFIN", "2026-05-01T00:10:00Z", "700.00"))
+        assertEquals(mapOf("905" to "BANK_TESTFIN"), FinancingBillerProof.find(two, debits, zone, later))
+        // Two bills across a month's end and one debit after them: the debit belongs to one of them only.
+        val close = listOf(paid("905", "2026-03-31T07:00:00Z", "700.00"), paid("905", "2026-04-01T07:00:00Z", "700.00"))
+        assertTrue(FinancingBillerProof.find(close, listOf(debit("BANK_TESTFIN", "2026-04-02T00:10:00Z", "700.00")), zone, later).isEmpty())
+        // A third payment no debit used: the biller is not (only) the financing's.
+        assertTrue(FinancingBillerProof.find(two + paid("905", "2026-06-10T07:00:00Z", "55.00"), debits, zone, later).isEmpty())
+        // Unless its days are not over yet.
+        assertEquals(mapOf("905" to "BANK_TESTFIN"), FinancingBillerProof.find(two + paid("905", "2026-06-10T07:00:00Z", "55.00"), debits, zone, at("2026-06-12T00:00:00Z")))
+        // Two billers with proof for one financing: neither.
+        val both = two + two.map { it.copy(billerCode = "911", at = it.at.plusSeconds(60)) }
+        val twice = debits + debits.map { it.copy(at = it.at.plusSeconds(60)) }
+        assertTrue(FinancingBillerProof.find(both, twice, zone, later).isEmpty())
     }
 
     @Test
@@ -59,7 +78,7 @@ class MoneyProofsTest {
         val debits = listOf("BANK_TESTFIN", "BANK_OTHERFIN").flatMap { bank ->
             listOf(debit(bank, "2026-04-01T00:10:00Z", "700.00"), debit(bank, "2026-05-01T00:10:00Z", "700.00"))
         }
-        assertTrue(FinancingBillerProof.find(payments, debits, zone).isEmpty())
+        assertTrue(FinancingBillerProof.find(payments, debits, zone, later).isEmpty())
     }
 
     @Test

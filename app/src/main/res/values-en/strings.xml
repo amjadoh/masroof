@@ -625,6 +625,7 @@
     <string name="approved_accounts_daily">Daily expenses across accounts</string>
     <string name="approved_credit_daily">Daily credit card expenses</string>
     <string name="approved_all_expenses">All daily expenses</string>
+    <string name="loan_principal_left">Left of the borrowed sum (without profit)</string>
     <string name="approved_loan_remaining">Remaining loan amount</string>
     <string name="approved_last_installment">Last recorded installment</string>
     <string name="approved_installment_date">Last installment date</string>

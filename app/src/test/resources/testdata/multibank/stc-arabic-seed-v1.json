@@ -98,6 +98,122 @@
         "reference": "*QX13"
       },
       "teach": false
+    },
+    {
+      "id": "stc-internal-plain-out-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "حوالة داخلية\nبـ: 1310.45ر.س\nإلى: TEST PERSON L\nفي:11/10/26 10:01",
+      "fields": {
+        "amount": "1310.45ر.س",
+        "counterparty": "TEST PERSON L",
+        "occurred_at": "11/10/26 10:01"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-internal-plain-out-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "حوالة داخلية\nبـ: 77.00ر.س\nإلى: TEST PERSON M\nفي:12/10/26 10:02",
+      "fields": {
+        "amount": "77.00ر.س",
+        "counterparty": "TEST PERSON M",
+        "occurred_at": "12/10/26 10:02"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-internal-plain-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة داخلية\nبـ: 64.10ر.س\nمن: TEST PERSON N\nفي:13/10/26 10:03",
+      "fields": {
+        "amount": "64.10ر.س",
+        "counterparty": "TEST PERSON N",
+        "occurred_at": "13/10/26 10:03"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-internal-plain-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة داخلية\nبـ: 18.00 ر.س\nمن: TEST PERSON P\nفي:14/10/26 10:04",
+      "fields": {
+        "amount": "18.00 ر.س",
+        "counterparty": "TEST PERSON P",
+        "occurred_at": "14/10/26 10:04"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-local-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة واردة محلية\n845SR\nمن TEST PERSON Q\nمن TESTBANK\nمن661\n15-10-2026 10:05",
+      "fields": {
+        "amount": "845SR",
+        "counterparty": "TEST PERSON Q",
+        "counterparty_bank": "TESTBANK",
+        "account_reference": "661",
+        "occurred_at": "15-10-2026 10:05"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-local-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة واردة محلية\n92.50SR\nمن TEST PERSON R\nمن OTHERBANK\nمن662\n16-10-2026 10:06",
+      "fields": {
+        "amount": "92.50SR",
+        "counterparty": "TEST PERSON R",
+        "counterparty_bank": "OTHERBANK",
+        "account_reference": "662",
+        "occurred_at": "16-10-2026 10:06"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-internal-out-money-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "حوالة داخلية صادرة\nبـ:256 ر.س\nإلى: TEST PERSON S\nالى:663\nفي:17/10/26 10:07",
+      "fields": {
+        "amount": "256 ر.س",
+        "counterparty": "TEST PERSON S",
+        "account_reference": "663",
+        "occurred_at": "17/10/26 10:07"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-internal-out-money-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "حوالة داخلية صادرة\nبـ:SAR 31\nإلى: TEST PERSON T\nالى:664\nفي:18/10/26 10:08",
+      "fields": {
+        "amount": "SAR 31",
+        "counterparty": "TEST PERSON T",
+        "account_reference": "664",
+        "occurred_at": "18/10/26 10:08"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-qattah-money-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "دفع قطة\nمبلغ:19.35ر.س\nإلى: TEST PERSON U\nفي:19/10/26 10:09",
+      "fields": {
+        "amount": "19.35ر.س",
+        "counterparty": "TEST PERSON U",
+        "occurred_at": "19/10/26 10:09"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-qattah-money-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "دفع قطة\nمبلغ:SAR 22.70\nإلى: TEST PERSON V\nفي:20/10/26 10:10",
+      "fields": {
+        "amount": "SAR 22.70",
+        "counterparty": "TEST PERSON V",
+        "occurred_at": "20/10/26 10:10"
+      },
+      "teach": false
     }
   ]
 }

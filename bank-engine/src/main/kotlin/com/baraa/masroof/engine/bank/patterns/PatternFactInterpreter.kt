@@ -135,8 +135,11 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
         // A taught pattern may complete an incomplete recognized role of the same family, never contradict it.
         val completesRole = roleResult != null && roleResult.status != ParseStatus.SUCCESS && matches.size == 1 &&
             roleResult.facts.family != MessageFamily.UNKNOWN && matches.single().first.factContract?.family == roleResult.facts.family
+        // A built-in rule that came after users had taught these messages gives way to the format they approved.
+        val yields = matches.size == 1 && activeRoles.isNotEmpty() && activeRoles.all { pattern ->
+            pattern.roleProfile!!.rules.single().observations["taught.wins"].orEmpty().isNotEmpty() }
         // A matching preview-only template keeps its approval offer unless a recognized role is active.
-        if (roleResult != null && !completesRole && (taught.isEmpty() || activeRoles.isNotEmpty())) {
+        if (roleResult != null && !completesRole && !yields && (taught.isEmpty() || activeRoles.isNotEmpty())) {
             if (matches.isNotEmpty()) return unresolved("PATTERN_CONFLICT", Blocker.CONFLICTING_FACTS)
             val selected = activeRoles.firstOrNull() ?: roles.firstOrNull {
                 it.enabled && roleResult.familyInference != null && it.factContract?.family == roleResult.facts.family
@@ -149,7 +152,7 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             return withLinks(roleResult, linked).copy(version = InterpretationVersion(1, "message-pattern-roles-v1", "$fingerprint:${stamp.id}:${stamp.revision}"),
                 patternProvenance = PatternProvenance(fingerprint, stamp.id, stamp.revision, emptySet(), false, roleProfile = true))
         }
-        if (roleResult?.blockers?.contains(Blocker.CONFLICTING_FACTS) == true)
+        if (!yields && roleResult?.blockers?.contains(Blocker.CONFLICTING_FACTS) == true)
             return unresolved("PATTERN_PROFILE_CONTEXT_CONFLICT", Blocker.CONFLICTING_FACTS).let {
                 it.copy(diagnostics = it.diagnostics + roleResult.diagnostics)
             }

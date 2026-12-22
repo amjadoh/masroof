@@ -285,20 +285,17 @@ object TransactionMatcher {
 
     /**
      * True when [short] is the owner's [full] name written shorter, as another bank prints it: both unmasked,
-     * [short] three words or more, the same first and last word, and every word of [short] in [full] in order
-     * (a bank that drops the grandfather's name). Two words are never enough: brothers share the family name.
+     * [short] three words or more, and exactly one middle name left out after the father's (a bank that drops the
+     * grandfather's name). First name, father's name and family name all agree. Two words are never enough: brothers
+     * share the family name; nor is a name that skips the father's: that is another branch of the family.
      */
     fun isShortFormOfHolderName(full: String?, short: String?): Boolean {
         val a = HolderName.of(full)?.takeUnless { it.masked } ?: return false
         val b = HolderName.of(short)?.takeUnless { it.masked } ?: return false
         val long = a.visible.split(' ')
         val brief = b.visible.split(' ')
-        if (brief.size < 3 || brief.size >= long.size || brief.first() != long.first() || brief.last() != long.last()) return false
-        var next = 0
-        for (word in brief) {
-            next = long.subList(next, long.size).indexOf(word).takeIf { it >= 0 }?.let { next + it + 1 } ?: return false
-        }
-        return true
+        if (brief.size < 3 || brief.size != long.size - 1 || brief[0] != long[0] || brief[1] != long[1] || brief.last() != long.last()) return false
+        return (2 until long.size - 1).any { dropped -> long.filterIndexed { index, _ -> index != dropped } == brief }
     }
 
     /** A name complete enough to identify a holder: unmasked, two words or more. */

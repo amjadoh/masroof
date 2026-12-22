@@ -111,7 +111,8 @@ internal class ExampleTemplate private constructor(
                     append('(').append(if (selection.allowEmpty) "[^\\n]{0,160}" else fieldPattern).append(')')
                     cursor = end
                 }
-                append(literal(source.text.substring(cursor)))
+                // A message may or may not end with a blank line; what follows allows both.
+                append(literal(source.text.substring(cursor).trimEnd(' ', '\n')))
                 append("[ \\n]*\\z")
             }
             return ExampleTemplate(sender, label, ordered, Regex(expression))

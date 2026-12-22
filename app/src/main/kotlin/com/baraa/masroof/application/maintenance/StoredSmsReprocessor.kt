@@ -30,12 +30,16 @@ class StoredSmsReprocessor(
     private val processingRetryRepository: ProcessingRetryRepository,
     private val appLogService: AppLogService? = null,
 ) {
-    suspend fun reprocessAll(): ReparseAllStoredEventsResult {
+    suspend fun reprocessAll(): ReparseAllStoredEventsResult = reprocess(rawSmsRepository.listIdsByReceivedAt())
+
+    /** The same pass over [ids] only. */
+    suspend fun reprocess(ids: List<String>): ReparseAllStoredEventsResult {
         appLogService?.info(AppLogCategories.PARSE, "Reparse started")
         var refreshedCount = 0
         var failedCount = 0
         val reparsed = mutableListOf<String>()
-        for (rawSmsId in rawSmsRepository.listIdsByReceivedAt()) {
+        for (rawSmsId in ids) {
+            kotlinx.coroutines.yield()
             val raw = rawSmsRepository.getById(rawSmsId) ?: continue
             when (processRawSms.reparseAndStore(raw, historicalBatch = true, refreshSuccessfulUnposted = true)) {
                 is SmsIngestionResult.Duplicate,

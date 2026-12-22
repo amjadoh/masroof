@@ -223,8 +223,9 @@ interface ParsedEventDao {
     @Query(
         """
         SELECT * FROM parsed_event
-        WHERE messageFamily = 'FINANCING_INSTALLMENT'
-          AND loanType IS NOT NULL
+        WHERE loanType IS NOT NULL
+          AND (messageFamily = 'FINANCING_INSTALLMENT'
+            OR messageFamily = 'NON_FINANCIAL' AND outstandingBalanceDecimal IS NOT NULL)
         ORDER BY id
         """,
     )

@@ -16,6 +16,11 @@ data class LoanOverview(
     val latestInstallmentAsOf: Instant? = null,
     val salaryPeriodPayment: SignedMoneyAmount,
     val salaryPeriodLabel: String?,
+    /**
+     * What the bank's messages granted, minus the payments read since, for a bank that never states a remaining balance.
+     * It leaves out the profit no message mentions, so it is never shown or added up as the bank's own balance.
+     */
+    val principalLeft: Money? = null,
 )
 
 data class LoansOverview(

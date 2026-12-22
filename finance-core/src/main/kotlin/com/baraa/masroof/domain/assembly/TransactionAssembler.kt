@@ -224,6 +224,7 @@ object TransactionAssembler {
     }
 
     private fun Outcome.Assembled.withOutgoingFee(event: ParsedEvent, fee: Money?): Outcome.Assembled {
+        if (event.messageFamily == MessageFamily.WITHDRAWAL) return copy(companions = feeCompanion(transaction, fee))
         if (event.messageFamily != MessageFamily.TRANSFER_OUT) return this
         if (fee == null && transaction.type == FinancialTransactionType.EXTERNAL_TRANSFER_OUT) {
             // The bank's fee hides inside the amount; the transfer is the rest, the fee what the bank kept.

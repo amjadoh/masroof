@@ -6,7 +6,8 @@ import java.util.Locale
 
 /** One bounded grammar for principal and secondary money. Never rounds unsupported precision. */
 internal object MoneyGrammar {
-    private const val NUMBER = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?"
+    /** Zeros past the second decimal say nothing and are allowed; any other extra digit is still refused. */
+    private const val NUMBER = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2}0*)?"
     const val CURRENCY = "(?:sar|sr|usd|eur|gbp|ريال سعودي|ريال|ر\\.س\\.?|رس)"
     // The currency may touch the number (SAR100 / 100SAR); the lookahead still rejects 100SARX.
     const val VALUE = "(?:(?<c1>$CURRENCY)[ \\t]*(?<n1>$NUMBER)|(?<n2>$NUMBER)[ \\t]*(?<c2>$CURRENCY))(?![\\p{L}\\p{N}_.,+\\-−])"
@@ -27,6 +28,6 @@ internal object MoneyGrammar {
             "ريال", "ريال سعودي", "ر.س", "ر.س.", "رس", "sr" -> "SAR"
             else -> currency.uppercase(Locale.ROOT)
         }
-        return runCatching { Money.of(number.replace(",", ""), Currency.valueOf(code)) }.getOrNull()
+        return runCatching { Money.of(number.replace(",", "").let { if ('.' in it) it.trimEnd('0').trimEnd('.') else it }, Currency.valueOf(code)) }.getOrNull()
     }
 }

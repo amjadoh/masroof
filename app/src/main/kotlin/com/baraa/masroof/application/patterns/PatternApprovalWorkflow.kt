@@ -74,8 +74,12 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
         if (owned.isEmpty()) return emptyList()
         val unlinked = bank.currentPatterns.filter(::readsAnUnlinkedReference)
         // One reader per candidate link (pattern, account, ending), shortest ending first.
+        // Three digits name an account only when no other known account of the bank ends with them, whoever owns it:
+        // the message may be about a relative's account the app has merely seen.
+        val known = accounts.listAll().filter { it.bank.id == bankId }.map { it.maskedNumber.trim() }.distinct()
         val candidates = unlinked.flatMap { pattern -> owned.flatMap { account ->
-            listOf(account.maskedNumber.takeLast(3), account.maskedNumber).distinct().map { reference ->
+            listOf(account.maskedNumber.takeLast(3), account.maskedNumber).distinct()
+                .filter { reference -> known.none { it != account.maskedNumber && it.endsWith(reference) } }.map { reference ->
                 Triple(pattern, account, reference) to PatternFactInterpreter(config.copy(banks = config.banks.map {
                     if (it === bank) it.copy(patterns = it.patterns + linked(pattern, bankId, account.maskedNumber, reference)) else it
                 }))

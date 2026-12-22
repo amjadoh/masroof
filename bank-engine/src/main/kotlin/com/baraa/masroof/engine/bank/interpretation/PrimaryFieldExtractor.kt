@@ -225,6 +225,6 @@ internal class PrimaryFieldExtractor(
         private val PLACE = Regex("^[ \\t]*:?[ \\t]*\\p{L}")
         private val MIDDLE_MASK = Regex("([0-9]{3,4})[*x]+([0-9]{3})")
         private val TITLE_CARD = Regex("\\A[ \\n]*شراء +[*x]+([0-9]{4})[*x]* *(?=\\n|$)")
-        private val TIME_LABELS = setOf("", "في", "on", "date", "time", "transaction time", "تاريخ العملية", "تاريخ", "التاريخ")
+        private val TIME_LABELS = setOf("", "في", "on", "date", "time", "transaction time", "تاريخ العملية", "تاريخ", "التاريخ", "بتاريخ")
     }
 }

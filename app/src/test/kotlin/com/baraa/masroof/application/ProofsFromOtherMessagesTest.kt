@@ -149,6 +149,51 @@ class ProofsFromOtherMessagesTest {
         assertEquals(FinancialTransactionType.LOAN_REPAYMENT, c.posted(firstDebit).type)
     }
 
+    /** An update brought a format: messages waiting since before it are read once, and what the user decided stays. */
+    @Test
+    fun waitingMessagesAreReadAgainOnceAfterAnUpdateAndTheUsersDecisionsStay() = fixture { c ->
+        c.onboardingPreferencesRepository.setOnboardingCompleted(true)
+        ownCard(c, STC, "4545", CardType.PREPAID)
+        fun body(amount: String) = "شراء mada (Atheer)\nعبر:*4545\nبـ:$amount SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:06"
+        suspend fun asBeforeTheUpdate(id: String, text: String): String {
+            val sms = AndroidSmsMapper.toRawSms(ProviderSmsRecord(null, STC_SENDER, text, at("2026-10-12T15:06:00Z")))
+            c.processRawSmsUseCase.ingest(sms, logOutcome = false)
+            c.financialTransactionRepository.deleteIfExclusiveRawSmsLink(sms.id)
+            val read = requireNotNull(c.parsedEventRepository.findByRawSmsId(sms.id)) { id }
+            c.parsedEventRepository.save(read.event.copy(messageFamily = com.baraa.masroof.domain.model.MessageFamily.UNKNOWN, amount = null, cardRef = null,
+                purchaseChannel = null, merchant = null, parseStatus = com.baraa.masroof.domain.model.ParseStatus.REVIEW_REQUIRED))
+            c.reviewRepository.upsertRequired(sms.id, com.baraa.masroof.domain.model.ReviewKind.NEEDS_REVIEW, listOf("unknown_message_family"), at("2026-10-12T15:06:00Z"))
+            return sms.id
+        }
+        val waiting = asBeforeTheUpdate("waiting", body("37"))
+        val ignored = asBeforeTheUpdate("ignored", body("38"))
+        c.reviewWorkflowService.resolveAsNonFinancial(c.reviewRepository.findByRawSmsId(ignored)!!.id)
+        c.rereadWaitingAfterUpdateBestEffort()
+        assertEquals("37.00", c.posted(waiting).amount.amount.setScale(2).toPlainString())
+        assertNull(c.financialTransactionRepository.findByRawSmsId(ignored))
+        // Once per update: a later start reads nothing again.
+        val second = asBeforeTheUpdate("second", body("39"))
+        c.rereadWaitingAfterUpdateBestEffort()
+        assertNull(c.financialTransactionRepository.findByRawSmsId(second))
+    }
+
+    @Test
+    fun aLearnedBillerIsNeverStampedAsTheUsersOwnDecision() = fixture { c ->
+        setUp(c, SNB, "2345", "8765")
+        setUp(c, FIN, "1234", null, personalLoan = true)
+        val ids = listOf("2026-03-27T07:00:00Z" to "2026-03-31T21:12:00Z", "2026-04-26T07:00:00Z" to "2026-04-30T21:12:00Z").mapIndexed { i, (paid, taken) ->
+            val id = c.send("b$i", SNB_SENDER, bill("700.00", "905", "27/03/26 10:0$i"), at(paid))
+            c.reviewRepository.upsertRequired(id, com.baraa.masroof.domain.model.ReviewKind.NEEDS_REVIEW, listOf("needs_review"), at(paid))
+            c.send("d$i", FIN_SENDER, installment("700.00", if (i == 0) "2026-04-01" else "2026-05-01", "00:10"), at(taken))
+            id
+        }
+        settle(c)
+        for (id in ids) {
+            assertEquals(FinancialTransactionType.LOAN_REPAYMENT, c.posted(id).type)
+            assertTrue(c.reviewRepository.findByRawSmsId(id)?.resolutionKind != com.baraa.masroof.domain.model.ReviewResolutionKind.USER_FINANCIAL_TYPE)
+        }
+    }
+
     @Test
     fun stcFormatsPostByThemselvesAndFillingTheWalletIsNotIncome() = fixture { c ->
         val wallet = c.messagePatternsWorkflow.confirmPatternAccount(STC, "7123")
@@ -192,6 +237,142 @@ class ProofsFromOtherMessagesTest {
     }
 
     @Test
+    fun aFinancingInsideTheWalletIsADebtItsPaymentsLowerItAndNothingCountsTwice() = fixture { c ->
+        setUp(c, STC, "7123", null, personalLoan = true)
+        val granted = c.send("granted", STC_SENDER, "مرحبا فلان\nتم قبول تمويلك بنجاح! راح يتم إيداع مبلغ بقيمة 1200.0 ر.س في حسابك الأساسي", at("2026-10-01T09:00:00Z"))
+        val paid = c.send("paid", STC_SENDER, "مرحبا فلان\nتم سداد دفعة التمويل [منتج الاختبار] بمبلغ 310.25 رس بنجاح!", at("2026-10-12T09:00:00Z"))
+        settle(c)
+        c.refreshReviewQueue()
+        assertNull("a notice of money to come is not income", c.financialTransactionRepository.findByRawSmsId(granted))
+        assertEquals(FinancialTransactionType.LOAN_REPAYMENT, c.posted(paid).type)
+        assertEquals("account:$STC:7123", c.posted(paid).sourceContainerId)
+        assertEquals("loan:$STC:PERSONAL", c.posted(paid).destinationContainerId)
+        assertTrue(c.autoReviewWorkflow.standing().isEmpty())
+        val overview = c.dashboardService.loadOverview(com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(java.time.LocalDate.parse("2026-10-15")))
+        val loan = overview.loansOverview!!.loans.single { it.bank.id == STC }
+        assertEquals("889.75", loan.principalLeft?.amount?.setScale(2)?.toPlainString())
+        // The bank never stated a balance, so none is claimed.
+        assertNull(loan.remainingBalance)
+        assertEquals("310.25", loan.latestInstallmentAmount?.amount?.setScale(2)?.toPlainString())
+        assertTrue(overview.commitmentsOverview.rows.any { it.loanKey == "$STC:PERSONAL" })
+    }
+
+    @Test
+    fun anAtmFeeIsItsOwnRowAndACashAdvanceFromTheOwnersCardIsOneMove() = fixture { c ->
+        setUp(c, STC, "7123", null)
+        ownCard(c, STC, "4545", CardType.PREPAID)
+        setUp(c, SNB, "2345", "8765")
+        val cash = c.send("cash", STC_SENDER, "سحب صراف آلي\nالبطاقة: ***4545؛ VISA\nالمبلغ: 300 SAR\nالرسوم: 7 SAR\nفي: TEST\nبتاريخ: 12/10/26 18:06", at("2026-10-12T15:06:00Z"))
+        c.send("card-side", SNB_SENDER, "سحب من بطاقة ائتمانية\nمن بطاقة **8765\nالى حساب *2345\nرسوم 0 SAR\nمبلغ 640.00 SAR\nفي 12/10/26 18:10\nالصرف المتبقي 90.00 SAR", at("2026-10-12T15:10:00Z"))
+        val deposit = c.send("account-side", SNB_SENDER, "ايداع من بطاقة ائتمان\nمبلغ 640SAR\nحساب2345*\nفي12/10/26 18:10", at("2026-10-12T15:10:02Z"))
+        settle(c)
+        c.refreshReviewQueue()
+        settle(c)
+        assertEquals("300.00", c.posted(cash).amount.amount.setScale(2).toPlainString())
+        val fee = requireNotNull(c.financialTransactionRepository.getById(c.posted(cash).id + ":fee"))
+        assertEquals("7.00", fee.amount.amount.setScale(2).toPlainString())
+        assertEquals("account:$STC:7123", fee.sourceContainerId)
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, c.posted(deposit).type)
+        assertEquals("account:$SNB:2345", c.posted(deposit).destinationContainerId)
+        assertTrue(c.autoReviewWorkflow.standing().toString(), c.autoReviewWorkflow.standing().isEmpty())
+    }
+
+    @Test
+    fun noticesThatNameMoneyWithoutMovingItCountNowhere() = fixture { c ->
+        c.send("wallet", "SAB", "عزيزي العميل،\nمبروك! تم إيداع 25.50 ر.س في محفظة متجر الاختبار الخاصة بك!", at("2026-10-02T07:47:00Z"))
+        c.send("bill", "SAB", "القيمة المستحقة على بطاقتك VISA في تاريخ 21/10/2026 بحد ادنى 55.00 ريال والاعلى 1,100.00 ورقم سداد 5550001112 الرجاء تجاهل هذه الرسالة في حال تم الدفع", at("2026-10-03T07:47:00Z"))
+        c.send("warning", "alinma", "شراء عبر نقاط بيع: 4,321 SAR\n\nلا تخاف .. هذا تذكير\nلا تشارك بياناتك المالية مع أحد عشان ما تكون عرضة للاحتيال", at("2026-10-04T07:47:00Z"))
+        c.send("offer", STC_SENDER, "شراء أكثر وتوفير أكثر\nاحصل على خصم لما تشتري بـ500 ر.س", at("2026-10-05T07:47:00Z"))
+        settle(c)
+        assertTrue(c.autoReviewWorkflow.standing().toString(), c.autoReviewWorkflow.standing().isEmpty())
+        assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+    }
+
+    @Test
+    fun alinmaAmountsInTheTitleRead() = fixture { c ->
+        setUp(c, ALINMA, "5432", null)
+        ownCard(c, ALINMA, "9191", CardType.DEBIT)
+        val bought = c.send("pos", "alinma", "شراء عبر نقاط البيع 73 SAR\nبطاقة مدى 9191*\nمن TEST SHOP\nفي 18:06 26-10-12", at("2026-10-12T15:06:00Z"))
+        val received = c.send("in", "alinma", "\nحوالة واردة محلية 210 SAR\nمن فلان الاختب*\nلـ*5432\n26-10-12 18:07", at("2026-10-12T15:07:00Z"))
+        settle(c)
+        assertEquals(FinancialTransactionType.EXPENSE, c.posted(bought).type)
+        assertEquals("73.00", c.posted(bought).amount.amount.setScale(2).toPlainString())
+        assertEquals("account:$ALINMA:5432", c.posted(received).destinationContainerId)
+    }
+
+    /** The bank's own message is there but could not be read completely, before or after its code: the code posts nothing. */
+    @Test
+    fun aConfirmationThatIsOnlyDoubtfulStopsTheCodeInBothOrders() {
+        for (minutes in listOf(-1L, 1L)) fixture { c ->
+            setUp(c, SNB, "2345", "8765")
+            val codeAt = at("2026-05-10T09:00:00Z")
+            c.send("p1", SNB_SENDER, purchase("60", "09/05/26 12:00", "40.00"), at("2026-05-09T09:00:00Z"))
+            val code = c.send("code", SNB_SENDER, code("300"), codeAt)
+            // It names an account that is not the owner's, so it cannot post.
+            c.send("said", SNB_SENDER, repayment("300", "340.00", "*9999"), codeAt.plusSeconds(minutes * 60))
+            c.send("p2", SNB_SENDER, purchase("30", "10/05/26 15:00", "310.00"), at("2026-05-10T12:00:00Z"))
+            settle(c)
+            assertNull("order $minutes", c.financialTransactionRepository.findByRawSmsId(code))
+        }
+    }
+
+    /** The code failed and the owner paid the card from another bank: that movement already counts. */
+    @Test
+    fun theSameSumPaidFromAnotherAccountStopsTheCode() = fixture { c ->
+        setUp(c, SNB, "2345", "8765")
+        setUp(c, STC, "7123", null)
+        c.send("p1", SNB_SENDER, purchase("60", "09/05/26 12:00", "40.00"), at("2026-05-09T09:00:00Z"))
+        val code = c.send("code", SNB_SENDER, code("300"), at("2026-05-10T09:00:00Z"))
+        c.send("other", STC_SENDER, "حوالة داخلية صادرة\nبـ: 300.00ر.س\nإلى: فلان الاختبار\nحساب:5514*\nفي:10/05/26 13:00", at("2026-05-10T10:00:00Z"))
+        c.send("p2", SNB_SENDER, purchase("30", "10/05/26 15:00", "310.00"), at("2026-05-10T12:00:00Z"))
+        settle(c)
+        assertNull(c.financialTransactionRepository.findByRawSmsId(code))
+    }
+
+    /** The bank's message comes after the code was already posted: it counts and the code's movement goes, once and for all. */
+    @Test
+    fun theRealConfirmationTakesTheCodesMovementOffAndALaterEqualRepaymentDoesNot() = fixture { c ->
+        setUp(c, SNB, "2345", "8765")
+        // After the first pass only recent days are looked at, so these are recent.
+        val start = Instant.now().minus(Duration.ofDays(4))
+        fun after(hours: Long) = start.plus(Duration.ofHours(hours))
+        c.send("p1", SNB_SENDER, purchase("60", "09/05/26 12:00", "40.00"), after(0))
+        val code = c.send("code", SNB_SENDER, code("300"), after(24))
+        c.send("p2", SNB_SENDER, purchase("290", "10/05/26 15:00", "50.00"), after(27))
+        settle(c)
+        assertNotNull(c.financialTransactionRepository.findByRawSmsId(code))
+        // Next day, another repayment of the same sum: it starts from the later limit, so both count.
+        val second = c.send("second", SNB_SENDER, repayment("300", "350.00", "*2345"), after(48))
+        settle(c)
+        assertNotNull(c.financialTransactionRepository.findByRawSmsId(second))
+        assertNotNull(c.financialTransactionRepository.findByRawSmsId(code))
+        // Then the late message about the code itself: it starts from the limit before the code.
+        val late = c.send("late", SNB_SENDER, repayment("300", "340.00", "*2345"), after(49))
+        settle(c)
+        assertNotNull(c.financialTransactionRepository.findByRawSmsId(late))
+        assertNull(c.financialTransactionRepository.findByRawSmsId(code))
+        assertEquals(2, c.financialTransactionRepository.listAll().count { it.type == FinancialTransactionType.CREDIT_CARD_PAYMENT })
+        assertEquals(0, c.autoReviewWorkflow.runPass().proven)
+    }
+
+    @Test
+    fun aTransferToANamedPersonIsNeverHiddenByAFeeOfTheSameSumAndAJoinCanBeUndone() = fixture { c ->
+        setUp(c, FIN, "1234", null, personalLoan = true)
+        val toPerson = c.send("person", FIN_SENDER, "حوالة صادرة\nمن: XX1234\nإلى: فلان بن فلان الاختبار\nمبلغ: 40.00 SAR", at("2026-09-15T09:50:00Z"))
+        val fee = c.send("fee", FIN_SENDER, lateFee("40.00", "2026-09-15", "12:54"), at("2026-09-15T09:54:00Z"))
+        val plain = c.send("plain", FIN_SENDER, "حوالة صادرة\nمن: XX1234\nمبلغ: 90.00 SAR", at("2026-09-20T09:30:00Z"))
+        val installment = c.send("installment", FIN_SENDER, installment("90.00", "2026-09-20", "12:39"), at("2026-09-20T09:39:00Z"))
+        settle(c)
+        c.refreshReviewQueue()
+        c.financialTransactionRepository.findByRawSmsId(toPerson)?.let { assertTrue(it.id != c.posted(fee).id) }
+        assertEquals(c.posted(installment).id, c.posted(plain).id)
+        val join = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.MESSAGES_JOINED }
+        assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(join.id))
+        c.refreshReviewQueue()
+        assertTrue(c.posted(plain).id != c.posted(installment).id)
+    }
+
+    @Test
     fun aWalletFilledFromTheOwnersCardIsOneMoveNotAPurchaseAndAnotherCardsPurchaseStays() = fixture { c ->
         val wallet = c.messagePatternsWorkflow.confirmPatternAccount(STC, "7123")
         c.messagePatternsWorkflow.configureBankAccount(c.messagePatternsWorkflow.load().generation, STC, wallet.id, "SAR", personalLoan = false)
@@ -217,6 +398,8 @@ class ProofsFromOtherMessagesTest {
     private fun code(amount: String) = "لا تشارك رمز التفعيل 0000\nسداد بطاقة إئتمانية\nمبلغ SAR $amount"
     private fun purchase(amount: String, time: String, left: String) =
         "شراء-POS\nبـ$amount SAR\nمن متجر الاختبار\nإئتمانية **8765 (أثير)\nفي $time\nالصرف المتبقي $left SAR"
+    private fun repayment(amount: String, left: String, account: String) =
+        "سداد بطاقة ائتمانية\nمن حساب $account\nالى بطاقة **8765\nمبلغ SAR $amount.00\nفي 10/05/26 12:01\nالصرف المتبقي SAR $left"
     private fun bill(amount: String, biller: String, time: String) =
         "سداد فاتورة\nبطاقة ائتمانية **8765\nمبلغ $amount SAR\nمفوتر $biller\nفي $time\nالرصيد المتبقي 900.00 SAR"
     private fun installment(amount: String, day: String, time: String) =
@@ -283,6 +466,7 @@ class ProofsFromOtherMessagesTest {
         const val SNB = "BANK_SNB"
         const val SNB_SENDER = "SNB-AlAhli"
         const val STC = "BANK_STC"
+        const val ALINMA = "BANK_ALINMA"
         const val STC_SENDER = "STC Bank"
         const val FIN = "BANK_EMIRATES_NBD"
         const val FIN_SENDER = "EmiratesNBD"

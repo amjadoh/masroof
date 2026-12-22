@@ -138,7 +138,7 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
                 val mine = installed[bundled.id]
                 when {
                     bundled.id in prior.deletedPatternIds -> null
-                    mine == null -> bundled
+                    mine == null -> bundled.withSetUpOf(prior)
                     // A confirmed bank setup (a contract with its own currency) is the user's decision.
                     upgradeRoles && mine.factContract?.currency == null &&
                         mine.roleProfile != null && bundled.roleProfile != null && mine.enabled &&
@@ -159,6 +159,28 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
             return prior.copy(senders = senders,
                 patterns = keepRecent(prior.patterns.filterNot { it.id in upgraded && it.roleProfile != null } + updates))
         }
+
+        /**
+         * The owner already said which account receives this bank's messages that name none, and its currency. A rule
+         * that arrives later with an update takes the same answer: it reads messages the answer was always about.
+         */
+        private fun com.baraa.masroof.engine.bank.patterns.SavedMessagePattern.withSetUpOf(prior: BankMessagePatterns): com.baraa.masroof.engine.bank.patterns.SavedMessagePattern {
+            val contract = factContract?.takeIf { roleProfile != null && it.accountBindings.isEmpty() && it.family in SET_UP_FAMILIES } ?: return this
+            val answers = prior.currentPatterns.filter { it.roleProfile != null }.mapNotNull { it.factContract }
+                .filter { it.currency != null }.flatMap { known -> known.accountBindings.filter { it.field == null &&
+                    it.role != com.baraa.masroof.engine.bank.patterns.PatternAccountRole.CARD }.map { Triple(it.bank, it.last4, known.currency) } }.distinct()
+            val (bank, last4, currency) = answers.singleOrNull() ?: return this
+            val incoming = contract.direction == com.baraa.masroof.engine.bank.MoneyDirection.INCOMING
+            return copy(factContract = contract.copy(version = 2, currency = currency, accountBindings = listOf(
+                com.baraa.masroof.engine.bank.patterns.PatternAccountBinding(
+                    if (incoming) com.baraa.masroof.engine.bank.patterns.PatternAccountRole.DESTINATION
+                    else com.baraa.masroof.engine.bank.patterns.PatternAccountRole.SOURCE, bank, last4))))
+        }
+
+        private val SET_UP_FAMILIES = setOf(com.baraa.masroof.engine.bank.MessageFamily.PURCHASE, com.baraa.masroof.engine.bank.MessageFamily.TRANSFER_IN,
+            com.baraa.masroof.engine.bank.MessageFamily.TRANSFER_OUT, com.baraa.masroof.engine.bank.MessageFamily.REFUND,
+            com.baraa.masroof.engine.bank.MessageFamily.WITHDRAWAL, com.baraa.masroof.engine.bank.MessageFamily.FEE,
+            com.baraa.masroof.engine.bank.MessageFamily.FINANCING_INSTALLMENT)
 
         private fun com.baraa.masroof.engine.bank.patterns.PatternFactContract.unlinked() = copy(version = 1, accountBindings = emptyList())
 

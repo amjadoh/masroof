@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.transaction
 
 import com.baraa.masroof.application.review.UnconfirmedOtpFinder
+import com.baraa.masroof.application.review.auto.AutoReviewPolicy
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.text.ArabicTextFolding
 import com.baraa.masroof.data.autoreview.AutoDecisionRecord
@@ -48,24 +49,29 @@ class ProvenCardPayments(
 ) {
     @Volatile private var historyChecked = false
 
-    /** Returns how many repayments were posted. The whole history once per process, then only the recent days. */
+    /**
+     * Returns how many movements changed: repayments posted, and earlier ones taken off because the bank's own message
+     * for them arrived. The whole history once per process, then only the recent days.
+     */
     suspend fun run(): Int {
         val until = now()
         val records = parsed.listReceivedBetween(if (historyChecked) until.minus(RECENT) else Instant.EPOCH, until.plusMillis(1))
         val creditCards = cards.listAll().filter { it.ownership == OwnershipStatus.OWNED && it.cardType == CardType.CREDIT }
             .groupBy { it.bank }
-        var posted = 0
+        var changed = 0
         for ((bank, owned) in creditCards) {
             val ofBank = records.filter { it.event.bank == bank }
             val codes = ofBank.filter { it.event.messageFamily == MessageFamily.OTP }
             if (codes.isEmpty()) continue
             val account = bankAccount(bank.id) ?: continue
-            val raws = rawMessages.getByIds((codes + ofBank.filter { it.event.cardRef != null }).map { it.event.rawSmsId }).associateBy { it.id }
+            val raws = rawMessages.getByIds(ofBank.map { it.event.rawSmsId }).associateBy { it.id }
             val readings = owned.associate { card -> CardReference(card.bank, card.last4).let { reference ->
                 reference to ofBank.filter { it.event.cardRef == reference }.mapNotNull { record ->
                     raws[record.event.rawSmsId]?.let { reading(record, it.body, it.receivedAt) }
                 }
             } }
+            // Every message in which the bank itself speaks of a card repayment, read completely or not.
+            val confirmations = ofBank.mapNotNull { record -> raws[record.event.rawSmsId]?.let { confirmation(record, it.body, it.receivedAt) } }
             // Repeated codes of one amount between two card messages are one operation: only the last can have gone through.
             val repayments = codes.mapNotNull { record ->
                 val raw = raws[record.event.rawSmsId] ?: return@mapNotNull null
@@ -74,14 +80,25 @@ class ProvenCardPayments(
                 Code(record, raw.receivedAt, operation.amount.amount)
             }.sortedBy { it.at }
             for ((index, code) in repayments.withIndex()) {
+                val posted = transactions.findByRawSmsId(code.record.event.rawSmsId)
+                val proven = posted?.categoryId == CardLimitProof.CATEGORY
+                if (proven && confirmations.any { confirms(it, code, readings.values.flatten()) }) {
+                    if (takeOff(code)) changed++
+                    continue
+                }
+                if (posted != null) continue
                 val card = readings.filterValues { CardLimitProof.provesRepayment(code.amount, code.at, it) }.keys.singleOrNull() ?: continue
-                val next = readings.getValue(card).filter { it.at.isAfter(code.at) }.minOf { it.at }
+                val ofCard = readings.getValue(card)
+                val before = ofCard.filter { !it.at.isAfter(code.at) }.maxOf { it.at }
+                val next = ofCard.filter { it.at.isAfter(code.at) }.minOf { it.at }
                 if (repayments.drop(index + 1).any { it.amount.compareTo(code.amount) == 0 && it.at.isBefore(next) }) continue
-                if (post(code, card, account, next)) posted++
+                if (confirmations.any { confirms(it, code, ofCard) }) continue
+                if (paidFromElsewhere(code, account, before, next, records)) continue
+                if (post(code, card, account)) changed++
             }
         }
         historyChecked = true
-        return posted
+        return changed
     }
 
     /** Takes a proven repayment back; the log keeps its message from being posted again. */
@@ -93,29 +110,92 @@ class ProvenCardPayments(
 
     private data class Code(val record: ParsedEventRecord, val at: Instant, val amount: BigDecimal)
 
-    private suspend fun post(code: Code, card: CardReference, account: AccountReference, next: Instant): Boolean {
+    /** The bank's own message of a card repayment. [limitBefore] is the limit it leaves once its amount is taken out again. */
+    private data class Confirmation(val at: Instant, val amount: BigDecimal, val limitBefore: BigDecimal?)
+
+    private fun confirmation(record: ParsedEventRecord, body: String, at: Instant): Confirmation? {
+        val folded = MessageNormalizer().normalize(body).comparisonBody
+        val family = record.event.messageFamily
+        val speaksOfOne = family == MessageFamily.CARD_PAYMENT ||
+            family != MessageFamily.OTP && REPAYMENT_WORDS.any { folded.lineSequence().firstOrNull { line -> line.isNotBlank() }.orEmpty().contains(it) }
+        if (!speaksOfOne) return null
+        val amount = (record.event.amount ?: AutoReviewPolicy.movementAmountIn(folded))?.takeIf { it.currency == Currency.SAR }?.amount ?: return null
+        return Confirmation(at, amount, remainingLimit(body)?.minus(amount))
+    }
+
+    /**
+     * Whether [message] is the bank's message for [code]. One that states the limit says so itself: without its amount
+     * the limit is one from before the code. A later repayment of the same amount starts from a later limit. One that
+     * states no limit is taken as this code's when it is near: posting twice is worse than waiting.
+     */
+    private fun confirms(message: Confirmation, code: Code, readings: List<CardLimitReading>): Boolean {
+        if (message.amount.compareTo(code.amount) != 0) return false
+        if (message.at.isBefore(code.at.minus(NEARBY)) || message.at.isAfter(code.at.plus(LATE_CONFIRMATION))) return false
+        val limit = message.limitBefore ?: return true
+        val from = readings.filter { !it.at.isAfter(code.at) }.maxOfOrNull { it.at } ?: return true
+        val later = readings.filter { it.at.isAfter(code.at) && it.at.isBefore(message.at) }
+        val startsBefore = readings.any { !it.at.isAfter(code.at) && !it.at.isBefore(from.minus(NEARBY)) && it.remaining.compareTo(limit) == 0 }
+        return startsBefore || later.none { it.remaining.compareTo(limit) == 0 }
+    }
+
+    /**
+     * The same sum left another place of the owner's between the two card messages: he may have paid the card from
+     * there after this code failed. Then the limit rose, but not from [account], and that movement is already counted.
+     */
+    private suspend fun paidFromElsewhere(code: Code, account: AccountReference, before: Instant, next: Instant,
+        records: List<ParsedEventRecord>): Boolean {
+        val accountId = FinancialContainerIdFactory.accountId(account)
+        if (transactions.listOccurredBetween(before.minus(NEARBY), next.plus(NEARBY)).any {
+                it.sourceContainerId != null && it.sourceContainerId != accountId && it.amount.currency == Currency.SAR &&
+                    it.amount.amount.compareTo(code.amount) == 0 }) return true
+        val outgoing = records.filter { it.event.messageFamily in LEAVES && it.event.amount?.currency == Currency.SAR &&
+            it.event.amount?.amount?.compareTo(code.amount) == 0 &&
+            (it.event.bank != account.bank || it.event.sourceAccountRef != null && it.event.sourceAccountRef != account) }
+        if (outgoing.isEmpty()) return false
+        val times = rawMessages.getByIds(outgoing.map { it.event.rawSmsId }).map { it.receivedAt }
+        return times.any { !it.isBefore(before.minus(NEARBY)) && !it.isAfter(next.plus(NEARBY)) }
+    }
+
+    private suspend fun post(code: Code, card: CardReference, account: AccountReference): Boolean {
         val rawId = code.record.event.rawSmsId
-        if (transactions.isRawSmsLinked(rawId) || rawId in decisions.load().askAgainRawSmsIds) return false
+        if (rawId in decisions.load().askAgainRawSmsIds) return false
         val review = reviews.findByRawSmsId(rawId)
         if (review?.resolutionKind != null && review.resolutionKind != ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED) return false
-        val cardId = FinancialContainerIdFactory.cardId(card)
-        // The bank's own message for it did come, late or read another way: that one counts.
-        if (transactions.listOccurredBetween(code.at.minus(NEARBY), next.plus(NEARBY)).any {
-                it.destinationContainerId == cardId && it.amount.currency == Currency.SAR && it.amount.amount.compareTo(code.amount) == 0 }) return false
         val event = code.record.event.copy(amount = com.baraa.masroof.core.money.Money.of(code.amount.toPlainString(), Currency.SAR))
         val transaction = FinancialTransaction.fromSingleEvent(
             event = event, type = FinancialTransactionType.CREDIT_CARD_PAYMENT, occurredAt = code.at,
-            sourceContainerId = FinancialContainerIdFactory.accountId(account), destinationContainerId = cardId,
+            sourceContainerId = FinancialContainerIdFactory.accountId(account), destinationContainerId = FinancialContainerIdFactory.cardId(card),
             occurredAtZone = TransactionTiming.zoneFor(event.bank).id,
         ).copy(categoryId = CardLimitProof.CATEGORY)
-        if (transactions.save(transaction, listOf(rawId)) != FinancialTransactionSaveResult.Saved) return false
-        if (review != null) reviews.markResolved(review.id, ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED, now(), transaction.id)
-        decisions.update { log -> log.copy(records = log.records + AutoDecisionRecord(
+        // The line that undoes it is written first: a stop in between leaves a line with no movement, never the reverse.
+        val line = AutoDecisionRecord(
             id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, atEpochMillis = now().toEpochMilli(),
             bankId = event.bank.id, reason = AutoDecisionRecord.REASON_CARD_LIMIT, rawSmsId = rawId, accountLast4 = account.maskedNumber,
-            messageCount = 1, postedCount = 1, amount = code.amount.toPlainString(), currency = Currency.SAR.name)) }
+            messageCount = 1, postedCount = 1, amount = code.amount.toPlainString(), currency = Currency.SAR.name)
+        decisions.update { log -> log.copy(records = log.records.filterNot { it.isOpenLineOf(rawId) } + line) }
+        val saved = try { transactions.save(transaction, listOf(rawId)) == FinancialTransactionSaveResult.Saved } catch (e: Exception) {
+            if (!transactions.isRawSmsLinked(rawId)) decisions.update { log -> log.copy(records = log.records.filterNot { it.id == line.id }) }
+            throw e
+        }
+        if (!saved) {
+            decisions.update { log -> log.copy(records = log.records.filterNot { it.id == line.id }) }
+            return false
+        }
+        if (review != null) reviews.markResolved(review.id, ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED, now(), transaction.id)
         return true
     }
+
+    /** The bank's own message came after all: it counts, and the movement made from the code goes with its line. */
+    private suspend fun takeOff(code: Code): Boolean {
+        val rawId = code.record.event.rawSmsId
+        if (!transactions.deleteIfExclusiveRawSmsLink(rawId)) return false
+        val at = now().toEpochMilli()
+        decisions.update { log -> log.copy(records = log.records.map { if (it.isOpenLineOf(rawId)) it.copy(settledAtEpochMillis = at) else it }) }
+        return true
+    }
+
+    private fun AutoDecisionRecord.isOpenLineOf(rawId: String) = kind == AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN && rawSmsId == rawId &&
+        undoneAtEpochMillis == null && settledAtEpochMillis == null
 
     private fun reading(record: ParsedEventRecord, body: String, at: Instant): CardLimitReading? {
         val remaining = remainingLimit(body) ?: return null
@@ -132,6 +212,11 @@ class ProvenCardPayments(
     companion object {
         private val RECENT: Duration = Duration.ofDays(14)
         private val NEARBY: Duration = Duration.ofMinutes(10)
+        /** The bank's message for a code may come this late and still be about it. */
+        private val LATE_CONFIRMATION: Duration = Duration.ofDays(3)
+        private val REPAYMENT_WORDS = listOf("سداد بطاق", "سداد البطاق", "تسديد", "card payment").map { ArabicTextFolding.foldForComparison(it) }
+        /** Families in which money leaves an account for a debt or for someone. */
+        private val LEAVES = setOf(MessageFamily.CARD_PAYMENT, MessageFamily.BILL_PAYMENT, MessageFamily.TRANSFER_OUT)
         private val LABELS = listOf("الصرف المتبقي", "الرصيد المتبقي").joinToString("|") { Regex.escape(ArabicTextFolding.foldForComparison(it)) }
         private const val CURRENCY = "(?:sar|sr|ريال|ر\\.?س\\.?)"
         private val REMAINING = Regex("(?:$LABELS)\\s*:?\\s*$CURRENCY?\\s*(-?)\\s*(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)")

@@ -7,6 +7,7 @@ import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.core.text.ArabicTextFolding
 import com.baraa.masroof.domain.model.ExplicitBankSelection
 import com.baraa.masroof.domain.model.MessageFamily
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import com.baraa.masroof.parsing.normalizer.MessageNormalizer
 import java.math.BigDecimal
 
@@ -74,6 +75,12 @@ data class WaitingMessage(
     val ignoredSimilar: Boolean = false,
     /** The user undid an automatic decision for this message or its structure. */
     val askAgain: Boolean = false,
+    /** The reading found a card or an account of the owner's side. */
+    val namesInstrument: Boolean = true,
+    /** The reading found a shop. */
+    val namesMerchant: Boolean = true,
+    /** A move of the same amount into the owner's account at the same bank was posted within minutes. */
+    val otherSidePosted: Boolean = false,
 )
 
 /**
@@ -142,11 +149,23 @@ object AutoReviewPolicy {
         if (!knownMovement && CASH_BACK.any { folded.contains(it) } && SHOP_WALLET.containsMatchIn(folded)) {
             return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
         }
+        // What a card owes and until when: the bill is coming, nothing was paid.
+        if (!knownMovement && CARD_BILL.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
+        // «شراء» and an amount are not a purchase by themselves: an advertisement or an awareness message has both. One that
+        // names no card and no account, and no shop either (or is worded as an offer), moved nothing.
+        if (message.family == MessageFamily.PURCHASE && !message.namesInstrument &&
+            (!message.namesMerchant || OFFER_WORDS.any { folded.contains(it) })) {
+            return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
+        }
+        // The card's side of a cash advance whose deposit is posted already: one move, told twice.
+        if (message.otherSidePosted && CARD_ADVANCE.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
         val incoming = isIncoming(message.family, folded)
         // A card repayment or a financing installment the bank itself named settles a debt: the balance moves, but it is
         // not spending (the purchases on the card, and the installment due, already count).
-        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT
+        // So does a bill to a finance company, whatever else could not be read.
+        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT ||
+            message.family == MessageFamily.BILL_PAYMENT && FinanceCompanyPolicy.isFinanceCompany(title)
         return AutoReviewDecision.Quiet(if (isLarge(amount)) QuietReason.LARGE_UNREADABLE else QuietReason.SMALL_UNREADABLE,
             counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove)
     }
@@ -171,6 +190,9 @@ object AutoReviewPolicy {
     internal fun movementAmountIn(folded: String): Money? = folded.lineSequence()
         .filter { line -> NOT_THE_MOVEMENT.none { line.contains(it) } }
         .firstNotNullOfOrNull { amountIn(it) }
+
+    /** «سحب من بطاقة ائتمانية … الى حساب»: the card's side of money the owner moved to his account. */
+    internal fun isCardAdvance(body: String): Boolean = titleOf(fold(body)).let { title -> CARD_ADVANCE.any { title.contains(it) } }
 
     private fun titleOf(folded: String): String = folded.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
 
@@ -224,7 +246,7 @@ object AutoReviewPolicy {
     /** Title wording of money moved between the owner's own account and card. */
     private val SETTLES_A_DEBT = setOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT)
 
-    private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "بين حساباتك", "بين حساباتي", "between your accounts")
+    private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "سحب من بطاقة ائتمانية", "بين حساباتك", "بين حساباتي", "between your accounts")
 
     private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
 
@@ -249,7 +271,9 @@ object AutoReviewPolicy {
     private val OFFER_WORDS = words("عروض", "العرض", "احصل", "استمتع", "قسيمة", "لفترة محدودة", "اطلب تمويلك",
         "offer", "voucher", "limited time")
 
-    private val CASH_BACK = words("استرداد نقدي", "كاش باك", "cashback", "cash back")
+    private val CASH_BACK = words("استرداد نقدي", "كاش باك", "cashback", "cash back", "تم ايداع", "تم إيداع")
+    private val CARD_BILL = words("القيمة المستحقة على بطاقتك")
+    private val CARD_ADVANCE = words("سحب من بطاقة ائتمانية")
 
     /** «محفظة <اسم المتجر>»: a wallet named after someone else. «محفظتك» or «المحفظة» may be the account itself. */
     private val SHOP_WALLET by lazy {

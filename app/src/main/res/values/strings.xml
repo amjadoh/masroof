@@ -637,6 +637,7 @@
     <string name="approved_accounts_daily">المصاريف اليومية لجميع الحسابات</string>
     <string name="approved_credit_daily">المصاريف اليومية للبطاقات الائتمانية</string>
     <string name="approved_all_expenses">جميع المصاريف اليومية</string>
+    <string name="loan_principal_left">المتبقي من أصل التمويل (بدون الأرباح)</string>
     <string name="approved_loan_remaining">المبلغ المتبقي</string>
     <string name="approved_last_installment">آخر قسط مسجل</string>
     <string name="approved_installment_date">تاريخ آخر قسط</string>

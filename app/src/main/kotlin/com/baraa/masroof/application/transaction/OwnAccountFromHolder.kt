@@ -50,8 +50,8 @@ class OwnAccountFromHolder(
         val candidates = registered.filter { it.bank != event.bank && it.maskedNumber.trim().endsWith(suffix) &&
             (source.bank == Bank.UNKNOWN || it.bank == source.bank || it.bank == OTHER_BANK) }
         val named = TransactionMatcher.isFullHolderName(event.counterparty) &&
-            ownerNames().any { TransactionMatcher.sameHolderName(it, event.counterparty) ||
-                TransactionMatcher.isShortFormOfHolderName(it, event.counterparty) }
+            ownerNames().let { names -> names.any { TransactionMatcher.sameHolderName(it, event.counterparty) } ||
+                names.any { TransactionMatcher.isShortFormOfHolderName(it, event.counterparty) } && !isSomeoneElsesName(event.counterparty, registered) }
         // Already decided: an account added here, or one in the bank the message names, needs no name again. The same
         // last digits in some other bank prove nothing without the owner's name: a stranger's account can share them.
         candidates.singleOrNull { it.ownership == OwnershipStatus.OWNED }?.let { known ->
@@ -67,6 +67,18 @@ class OwnAccountFromHolder(
         addedCount++
         onAdded(reference, event)
         return reference
+    }
+
+    /**
+     * A shorter name may also be a relative's whole name. It proves nothing once the same name was seen on an account
+     * the user said is not his.
+     */
+    private suspend fun isSomeoneElsesName(name: String?, registered: List<com.baraa.masroof.domain.model.AccountRegistryEntry>): Boolean {
+        val others = registered.filter { it.ownership == OwnershipStatus.EXTERNAL }
+            .mapNotNullTo(hashSetOf()) { FinancialContainerIdFactory.accountId(AccountReference(it.bank, it.maskedNumber)) }
+        if (others.isEmpty()) return false
+        return transactions.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN, FinancialTransactionType.EXTERNAL_TRANSFER_OUT))
+            .any { (it.sourceContainerId in others || it.destinationContainerId in others) && TransactionMatcher.sameHolderName(it.counterparty, name) }
     }
 
     /**
