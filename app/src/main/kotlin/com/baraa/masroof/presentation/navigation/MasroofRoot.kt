@@ -406,7 +406,7 @@ private fun MasroofContent(
                             openSettings(launch = SettingsLaunchRequest(SettingsDestination.CommitmentDetail(id)))
                         }
                     }
-                }, onOpenPayment = ::openTransaction)
+                }, onOpenPayment = ::openTransaction, actions = dashboardViewModel.owedActions)
             HomeDestination.DailyExpenses -> com.baraa.masroof.presentation.dashboard.DailyExpensesScreen(
                 state = dashboardState, onBack = ::pop,
                 onOpenTransaction = ::openTransaction)

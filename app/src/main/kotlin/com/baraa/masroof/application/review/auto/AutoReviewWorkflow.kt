@@ -51,7 +51,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -167,7 +167,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_MESSAGE_QUIETED -> true
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
             AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED,
-            AutoDecisionRecord.KIND_MESSAGES_JOINED -> undoProof(record)
+            AutoDecisionRecord.KIND_MESSAGES_JOINED, AutoDecisionRecord.KIND_LOAN_CLOSED -> undoProof(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -313,6 +313,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> AutoDecisionKind.CARD_PAYMENT_PROVEN
             AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED -> AutoDecisionKind.LOAN_BILLER_LEARNED
             AutoDecisionRecord.KIND_MESSAGES_JOINED -> AutoDecisionKind.MESSAGES_JOINED
+            AutoDecisionRecord.KIND_LOAN_CLOSED -> AutoDecisionKind.LOAN_CLOSED
             else -> AutoDecisionKind.MESSAGE_QUIETED
         },
         at = Instant.ofEpochMilli(atEpochMillis),

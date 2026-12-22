@@ -269,7 +269,7 @@ class MainActivity : FragmentActivity() {
                             reviewViewModel.refresh()
                         },
                     ) {
-                    MasroofRoot(
+                    com.baraa.masroof.presentation.common.UndoBarHost { MasroofRoot(
                         onboardingViewModel = onboardingViewModel,
                         dashboardViewModel = dashboardViewModel,
                         reviewViewModel = reviewViewModel,
@@ -302,7 +302,7 @@ class MainActivity : FragmentActivity() {
                         onRequestRestoreBackup = {
                             onboardingImportLauncher.launch(arrayOf("*/*"))
                         },
-                    )
+                    ) }
                     }
                     if (appLock.locked) {
                         com.baraa.masroof.presentation.security.AppLockOverlay(appLock)

@@ -55,6 +55,8 @@ data class AutoDecisionRecord(
         const val KIND_LOAN_BILLER_LEARNED = "LOAN_BILLER_LEARNED"
         /** Two messages of one operation joined as one movement. [rawSmsId] is the message that lost its own row. */
         const val KIND_MESSAGES_JOINED = "MESSAGES_JOINED"
+        /** A loan the messages showed to be over. [patternId] holds the loan type, [messageAtEpochMillis] the moment of the proof. */
+        const val KIND_LOAN_CLOSED = "LOAN_CLOSED"
         const val REASON_SAME_OPERATION = "SAME_OPERATION"
         const val REASON_CARD_LIMIT = "CARD_LIMIT"
         const val REASON_DEBITS_MATCH = "DEBITS_MATCH"

@@ -42,7 +42,8 @@ class DashboardProjectionBuilder(
     private val doubtfulMovements: DoubtfulMovementSource = DoubtfulMovementSource.NONE,
     private val paymentSchedules: com.baraa.masroof.application.commitment.PaymentScheduleSource =
         com.baraa.masroof.application.commitment.PaymentScheduleSource.NONE,
-    private val loanClosures: LoanClosureStore = LoanClosureStore.NONE,
+    private val loanMarks: LoanMarkStore = LoanMarkStore.NONE,
+    private val onLoansRead: (LoansOverview) -> Unit = {},
 ) {
     private val cardsProjection = CardsDashboardProjection(
         financialTransactionRepository = financialTransactionRepository,
@@ -55,7 +56,8 @@ class DashboardProjectionBuilder(
         evidenceSource = evidenceSource,
         sarEquivalentResolver = sarEquivalentResolver,
         paymentSchedules = paymentSchedules,
-        loanClosures = loanClosures,
+        loanMarks = loanMarks,
+        onLoansRead = onLoansRead,
     )
 
     /** [transactions] are the selected period's stored transactions. */

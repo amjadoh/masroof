@@ -160,4 +160,27 @@ class PaymentSchedulesTest {
         sourceContainerId = source, destinationContainerId = destination, merchant = merchant, counterparty = null,
         categoryId = null, linkedParsedEventIds = emptyList(),
     )
+
+    @Test fun anOrderPaidAheadOfItsDatesIsNotLateLater() {
+        val zone = java.time.ZoneId.of("Asia/Riyadh")
+        fun order(id: String, vararg amounts: String) = PaymentSchedule(id, PaymentScheduleOrigin.TAMARA, "Store $id",
+            PaymentSchedules.monthly(java.time.LocalDate.parse("2026-05-01"), amounts.map { com.baraa.masroof.core.money.Money.of(it, com.baraa.masroof.core.money.Currency.SAR) }))
+        fun debit(id: String, on: String, amount: String, merchant: String = "TAMARA") = com.baraa.masroof.domain.model.FinancialTransaction(id = id,
+            type = com.baraa.masroof.domain.model.FinancialTransactionType.LOAN_REPAYMENT,
+            amount = com.baraa.masroof.core.money.Money.of(amount, com.baraa.masroof.core.money.Currency.SAR),
+            occurredAt = java.time.LocalDate.parse(on).atTime(12, 0).atZone(zone).toInstant(), sourceContainerId = "card:BANK_TESTPAY:1234",
+            destinationContainerId = null, merchant = merchant, counterparty = null, categoryId = null, linkedParsedEventIds = emptyList())
+        val order = order("a", "150", "150", "150.03")
+        val first = debit("d1", "2026-05-01", "150")
+        fun paid(vararg debits: com.baraa.masroof.domain.model.FinancialTransaction, orders: List<PaymentSchedule> = listOf(order)) =
+            PaymentSchedules.states(orders, debits.toList(), zone).filter { it.paid }.map { it.schedule.id + it.payment.number }
+        // All that is left at once, days after the first payment; and the next one alone, long before its date.
+        assertEquals(listOf("a1", "a2", "a3"), paid(first, debit("d2", "2026-05-04", "300.03")))
+        assertEquals(listOf("a1", "a2"), paid(first, debit("d2", "2026-05-04", "150")))
+        // A figure that is not exact, another merchant, or one that fits two orders proves nothing.
+        assertEquals(listOf("a1"), paid(first, debit("d2", "2026-05-04", "299")))
+        assertEquals(listOf("a1"), paid(first, debit("d2", "2026-05-04", "300.03", "OTHER SHOP")))
+        val twin = order("b", "150", "150", "150.03")
+        assertEquals(listOf("a1", "b1"), paid(first, debit("d3", "2026-05-01", "150"), debit("d2", "2026-05-04", "300.03"), orders = listOf(order, twin)))
+    }
 }

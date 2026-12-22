@@ -8,8 +8,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-/** A schedule that is over: when its last payment was made, and what its payments came to. */
-data class FinishedSchedule(val schedule: PaymentSchedule, val endedOn: LocalDate, val paid: Money)
+/** A schedule that is over: when its last payment was made, and what the recorded movements paid of it. */
+data class FinishedSchedule(val schedule: PaymentSchedule, val endedOn: LocalDate, val paid: Money,
+    /** The owner's own mark is what ended it, so he can take it back. */
+    val byOwner: Boolean = false)
 
 /**
  * What the screens and the reminders do with payment schedules: list them with what the movements show, add one by
@@ -53,7 +55,8 @@ class PaymentScheduleBook(
         return PaymentSchedules.states(old, movements, zoneId).groupBy { it.schedule.id }.values
             .filter { payments -> payments.all { it.paidBy != null || it.payment.markedPaidOn != null } }
             .map { payments -> FinishedSchedule(payments.first().schedule, payments.mapNotNull { it.paidOn }.max(),
-                payments.drop(1).fold(payments.first().amount) { sum, it -> sum + it.amount }) }
+                payments.mapNotNull { it.paidBy }.distinctBy { it.id }.fold(Money.zero(payments.first().amount.currency)) { sum, it -> sum + it.amount },
+                byOwner = payments.filter { it.paidBy == null }.mapNotNull { it.payment.markedPaidOn }.maxOrNull()?.let { last -> last == payments.mapNotNull { it.paidOn }.max() } == true) }
             .filter { it.endedOn.isBefore(before) }.sortedByDescending { it.endedOn }
     }
 
@@ -63,6 +66,12 @@ class PaymentScheduleBook(
         put(schedule)
         onChanged()
         return schedule.id
+    }
+
+    /** Stores [schedule] in place of the one with its id, a deleted one included. */
+    fun save(schedule: PaymentSchedule) {
+        put(schedule)
+        onChanged()
     }
 
     fun delete(id: String) {

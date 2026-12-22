@@ -93,7 +93,8 @@ class DashboardService(
     private val doubtfulMovements: DoubtfulMovementSource = DoubtfulMovementSource.NONE,
     private val paymentSchedules: com.baraa.masroof.application.commitment.PaymentScheduleSource =
         com.baraa.masroof.application.commitment.PaymentScheduleSource.NONE,
-    private val loanClosures: LoanClosureStore = LoanClosureStore.NONE,
+    private val loanMarks: LoanMarkStore = LoanMarkStore.NONE,
+    private val onLoansRead: (LoansOverview) -> Unit = {},
     private val computeDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
 ) : DashboardOverviewLoader {
     private val projectionBuilder by lazy {
@@ -114,7 +115,8 @@ class DashboardService(
             cardDueSource = cardDueSource,
             doubtfulMovements = doubtfulMovements,
             paymentSchedules = paymentSchedules,
-            loanClosures = loanClosures,
+            loanMarks = loanMarks,
+            onLoansRead = onLoansRead,
         )
     }
 

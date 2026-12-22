@@ -83,7 +83,7 @@ data class MoneyAtAGlance(
 
     /** Commitments due from today through [days] days ahead, overdue ones included. */
     fun dueWithin(days: Long = UPCOMING_DAYS): List<CommitmentDue> =
-        upcoming.filter { it.state == DueState.OVERDUE || it.daysUntil != null && it.daysUntil in 0..days }
+        upcoming.filter { it.state == DueState.OVERDUE || it.daysUntil != null && it.daysUntil <= days }
 
     companion object {
         /** A worked-out shortfall is trusted for this many days after its reference balance. */
@@ -301,7 +301,9 @@ object CommitmentDues {
         }
 
         return unpaid.filter { it.key !in dropped }.map { row ->
-            val late = row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT || row.expectedDate?.isBefore(today) == true
+            // A bank's message can take a day or two: an installment is late only after the days of grace.
+            val grace = if (row.source == CommitmentDashboardSource.LOAN || row.source == CommitmentDashboardSource.SCHEDULE) LoanRhythm.GRACE_DAYS - 1 else 0L
+            val late = row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT || row.expectedDate?.plusDays(grace)?.isBefore(today) == true
             CommitmentDue(
                 key = row.key, name = row.displayName, source = row.source, amount = row.amount, dueDate = row.expectedDate,
                 daysUntil = row.daysUntil(today),

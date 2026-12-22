@@ -62,7 +62,8 @@ class DashboardViewModel(
     private val balanceCheckWorkflow: com.baraa.masroof.application.settings.AccountBalanceCheckWorkflow? = null,
     /** The automatic decisions log: which accounts were added by the app, and the way to take a decision back. */
     private val autoReview: com.baraa.masroof.application.review.auto.AutoReviewReader? = null,
-    private val loanClosures: com.baraa.masroof.application.dashboard.LoanClosureStore = com.baraa.masroof.application.dashboard.LoanClosureStore.NONE,
+    /** What the three-dots menus of loans, schedules and commitments do; null where nothing can be changed. */
+    val owedActions: com.baraa.masroof.application.commitment.OwedItemActions? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
@@ -70,19 +71,6 @@ class DashboardViewModel(
     private val _balanceCheck = MutableStateFlow<com.baraa.masroof.application.settings.BalanceCheckResult?>(null)
     /** Result of the open balance check; null while the user types the bank's figure. */
     val balanceCheck: StateFlow<com.baraa.masroof.application.settings.BalanceCheckResult?> = _balanceCheck.asStateFlow()
-
-    /** The owner says [loan] is paid off, as of now. Anything dated later brings it back by itself. */
-    fun markLoanPaidOff(loan: com.baraa.masroof.application.dashboard.LoanOverview) {
-        loanClosures.add(com.baraa.masroof.application.dashboard.LoanClosure(loan.bank.id, loan.loanType,
-            java.time.Instant.ofEpochMilli(System.currentTimeMillis())))
-        refresh()
-    }
-
-    /** Takes back the owner's own word only; what the bank wrote stays. */
-    fun undoLoanPaidOff(loan: com.baraa.masroof.application.dashboard.LoanOverview) {
-        loanClosures.remove(loan.end?.closure ?: return)
-        refresh()
-    }
 
     val canCheckBalance: Boolean get() = balanceCheckWorkflow != null
 

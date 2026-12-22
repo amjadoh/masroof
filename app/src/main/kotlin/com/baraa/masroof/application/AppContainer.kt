@@ -215,6 +215,14 @@ class AppContainer(
         zoneId = java.time.ZoneId.systemDefault(),
         onChanged = { maintenanceCompletionSignal.notifyCompleted() })
 
+    /** What the owner said about his loans: paid off, still open, a paid installment, the remaining balance, stopped. */
+    val loanMarkStore: com.baraa.masroof.application.dashboard.LoanMarkStore =
+        com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository(
+            appContext.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
+    private val loanEndLog = com.baraa.masroof.application.dashboard.LoanEndLog(autoDecisionStore, loanMarkStore, java.time.Instant::now)
+    val owedItemActions by lazy { com.baraa.masroof.application.commitment.OwedItemActions(loanMarkStore, paymentScheduleBook,
+        commitmentRepository, java.time.ZoneId.systemDefault(), onChanged = { maintenanceCompletionSignal.notifyCompleted() }) }
+
     /** The waiting queue as screens count it: rows set aside automatically are left out. */
     private val userFacingReviewRepository: ReviewRepository by lazy {
         com.baraa.masroof.application.review.auto.QuietAwareReviewRepository(reviewRepository, autoDecisionStore::quietReviewIds)
@@ -241,6 +249,7 @@ class AppContainer(
             undoProof = { record ->
                 val undone = when (record.kind) {
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> provenCardPayments.undo(record)
+                    com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_LOAN_CLOSED -> loanEndLog.undo(record)
                     // The joined message leaves the shared row; the refresh below posts it on its own again.
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_MESSAGES_JOINED -> record.rawSmsId?.let { rawId ->
                         financialTransactionRepository.findByRawSmsId(rawId)?.takeIf { it.linkedParsedEventIds.size > 1 }?.let { joined ->
@@ -750,11 +759,6 @@ class AppContainer(
         com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository(
             appContext.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
 
-    /** Loans the owner said he paid off. */
-    val loanClosureStore: com.baraa.masroof.application.dashboard.LoanClosureStore =
-        com.baraa.masroof.data.preferences.SharedPrefsLoanClosureRepository(
-            appContext.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
-
     val accountBalanceSettingsWorkflow: com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow =
         com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow(
             store = accountOpeningBalanceStore,
@@ -791,7 +795,8 @@ class AppContainer(
             openingBalances = accountOpeningBalanceStore,
             doubtfulMovements = com.baraa.masroof.application.dashboard.DoubtfulMovementSource { autoReviewWorkflow.standing() },
             paymentSchedules = com.baraa.masroof.application.commitment.PaymentScheduleSource { paymentScheduleStore.all() },
-            loanClosures = loanClosureStore,
+            loanMarks = loanMarkStore,
+            onLoansRead = loanEndLog::onLoansRead,
             // Lazy: the companion workflow is declared below and only read when a dashboard loads.
             cardDueSource = com.baraa.masroof.application.dashboard.CardDueSource { rows ->
                 cardCompanionWorkflow.asCardDueSource().dues(rows)

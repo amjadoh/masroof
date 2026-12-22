@@ -223,12 +223,18 @@ interface ParsedEventDao {
     @Query(
         """
         SELECT * FROM parsed_event
-        WHERE loanType IS NOT NULL
+        WHERE (loanType IS NOT NULL
           AND (messageFamily = 'FINANCING_INSTALLMENT'
-            OR messageFamily = 'NON_FINANCIAL' AND outstandingBalanceDecimal IS NOT NULL)
+            OR messageFamily = 'NON_FINANCIAL' AND outstandingBalanceDecimal IS NOT NULL))
+          OR rawSmsId IN (SELECT id FROM raw_sms
+            WHERE (body LIKE '%تمويل%' OR body LIKE '%قرض%' OR body LIKE '%loan%' OR body LIKE '%financ%')
+              AND (body LIKE '%مبكر%' OR body LIKE '%كامل%' OR body LIKE '%قفال%' OR body LIKE '%غلاق%' OR body LIKE '%نهاء%'
+                OR body LIKE '%تسوي%' OR body LIKE '%انته%' OR body LIKE '%كتمل%' OR body LIKE '%settle%' OR body LIKE '%closed%'
+                OR body LIKE '%paid%'))
         ORDER BY id
         """,
     )
+    /** Installments and grants of loans, and messages whose words may close one ([com.baraa.masroof.application.dashboard.LoanClosingWords] decides). */
     suspend fun listFinancingInstallmentFacts(): List<ParsedEventEntity>
 
     @Query(

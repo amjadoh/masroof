@@ -14,16 +14,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.baraa.masroof.application.commitment.PaymentScheduleOrigin
 import com.baraa.masroof.presentation.common.MasroofBadge
-import com.baraa.masroof.presentation.common.MasroofButton
+import com.baraa.masroof.presentation.common.MasroofItemMenu
+import com.baraa.masroof.presentation.common.MasroofMenuItem
 import com.baraa.masroof.presentation.common.MasroofCardAccent
-import com.baraa.masroof.presentation.common.MasroofTextButton
 import com.baraa.masroof.ui.glance.GlanceDue
 import com.baraa.masroof.ui.glance.GlanceDueTimeline
 import com.baraa.masroof.ui.glance.GlanceStatPair
 import com.baraa.masroof.ui.glance.GlanceTone
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -88,17 +87,42 @@ private fun PaymentSchedulesSection(book: PaymentScheduleBook, accounts: List<Ma
     }
     // What ended before this period is in the archive below, not among what is still to pay.
     val over = finished.mapTo(hashSetOf()) { it.schedule.id }
+    val actions = (LocalContext.current.applicationContext as? MasroofApplication)?.container?.owedItemActions
+    val undo = com.baraa.masroof.presentation.common.LocalUndoBar.current
+    val messages = listOf(R.string.loan_paid_off_done, R.string.loan_installment_done, R.string.owed_stopped_done, R.string.owed_edited_done,
+        R.string.schedule_reopened_done).map { stringResource(it) }
+    /** Applies the choice, and reads the book again after it and after its undo. */
+    fun choose(message: String, choice: suspend (com.baraa.masroof.application.commitment.OwedItemActions) -> com.baraa.masroof.application.commitment.UndoChoice?) {
+        val owed = actions ?: return
+        undo.apply(message) { choice(owed)?.let { back -> version++; { back(); version++ } } }
+    }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val edited = states.filter { it.schedule.id == editing && !it.paid }.minByOrNull { it.payment.dueDate }
+    if (edited != null) AddScheduleSheet(accounts, today, onDismiss = { editing = null }, from = edited) { name, amount, firstDue, count, accountKey ->
+        editing = null
+        choose(messages[3]) { it.editSchedule(edited.schedule.id, name, amount, edited.payment.number, firstDue, count, accountKey) }
+    }
     PaymentSchedulesCards(states.filter { it.schedule.id !in over }, today, onAdd = { adding = true },
-        onMarkPaid = { scheduleId, number -> book.markPaid(scheduleId, number, today); version++ },
-        onDelete = { scheduleId -> book.delete(scheduleId); version++ })
-    FinishedSchedulesSection(finished)
+        onPaidOff = { id -> choose(messages[0]) { it.schedulePaidOff(id, today) } },
+        onMarkPaid = { id, number -> choose(messages[1]) { it.schedulePaymentPaid(id, number, today) } },
+        onEdit = { id -> editing = id },
+        onStop = { id -> choose(messages[2]) { it.stopSchedule(id) } })
+    FinishedSchedulesSection(finished, onReopen = { ended -> choose(messages[4]) { it.reopenSchedule(ended.schedule.id, ended.endedOn) } })
 }
 
 @Composable
-internal fun FinishedSchedulesSection(finished: List<com.baraa.masroof.application.commitment.FinishedSchedule>, startExpanded: Boolean = false) {
+internal fun FinishedSchedulesSection(finished: List<com.baraa.masroof.application.commitment.FinishedSchedule>, startExpanded: Boolean = false,
+    onReopen: (com.baraa.masroof.application.commitment.FinishedSchedule) -> Unit = {}) {
     if (finished.isEmpty()) return
     com.baraa.masroof.presentation.dashboard.FinishedSection(stringResource(R.string.schedules_finished_title, finished.size), "schedules-finished", startExpanded) {
-        finished.forEach { com.baraa.masroof.presentation.dashboard.FinishedRow(it.schedule.name, formatLocalizedMoney(it.paid), it.endedOn) }
+        com.baraa.masroof.presentation.common.MasroofGuidanceLabel(stringResource(R.string.finished_paid_label), stringResource(R.string.finished_paid_hint),
+            style = MasroofGlance.caption)
+        val reopen = stringResource(R.string.schedule_reopen)
+        finished.forEach { ended ->
+            com.baraa.masroof.presentation.dashboard.FinishedRow(ended.schedule.name, formatLocalizedMoney(ended.paid), ended.endedOn,
+                // Every payment has its own debit: there is nothing of the owner's to take back.
+                menu = if (!ended.byOwner) null else ({ MasroofItemMenu(ended.schedule.name, listOf(MasroofMenuItem(reopen, "menu-reopen") { onReopen(ended) })) }))
+        }
     }
 }
 
@@ -109,15 +133,7 @@ internal fun FinishedSchedulesSection(finished: List<com.baraa.masroof.applicati
  */
 @Composable
 internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: LocalDate, onAdd: () -> Unit,
-    onMarkPaid: (String, Int) -> Unit, onDelete: (String) -> Unit) {
-    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    deleting?.let { id ->
-        androidx.compose.material3.AlertDialog(onDismissRequest = { deleting = null },
-            title = { MasroofText(stringResource(R.string.schedule_delete_title)) },
-            text = { MasroofText(stringResource(R.string.schedule_delete_body)) },
-            confirmButton = { MasroofTextButton({ deleting = null; onDelete(id) }) { MasroofText(stringResource(R.string.reference_delete)) } },
-            dismissButton = { MasroofTextButton({ deleting = null }) { MasroofText(stringResource(R.string.settings_cancel)) } })
-    }
+    onPaidOff: (String) -> Unit, onMarkPaid: (String, Int) -> Unit, onEdit: (String) -> Unit, onStop: (String) -> Unit) {
     MasroofCard(Modifier.testTag("schedules-card")) {
         MasroofText(stringResource(R.string.schedules_title), style = MaterialTheme.typography.titleMedium)
         MasroofHintBox(stringResource(R.string.schedules_hint))
@@ -138,6 +154,15 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
                     PaymentScheduleOrigin.TAMARA -> R.string.schedule_origin_tamara
                     PaymentScheduleOrigin.TABBY -> R.string.schedule_origin_tabby
                 }), MasroofCardAccent.Account)
+                MasroofItemMenu(schedule.name, buildList {
+                    if (next != null) {
+                        add(MasroofMenuItem(stringResource(R.string.loan_paid_off_action), "menu-paid-off") { onPaidOff(schedule.id) })
+                        add(MasroofMenuItem(stringResource(R.string.loan_installment_action), "menu-installment-paid") { onMarkPaid(schedule.id, next.payment.number) })
+                        // The service's own messages set the dates and amounts of its orders.
+                        if (schedule.origin == PaymentScheduleOrigin.MANUAL) add(MasroofMenuItem(stringResource(R.string.owed_edit), "menu-edit") { onEdit(schedule.id) })
+                    }
+                    add(MasroofMenuItem(stringResource(R.string.owed_stop), "menu-stop") { onStop(schedule.id) })
+                })
             }
             // One segment per payment when they fit; a long financing gets one bar by share.
             Row(Modifier.fillMaxWidth().height(MasroofGlance.splitBarHeight).clearAndSetSemantics { },
@@ -157,7 +182,7 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
             if (next == null) {
                 MasroofBadge(stringResource(R.string.schedule_done), MasroofCardAccent.Inflow)
             } else {
-                val late = next.payment.dueDate.isBefore(today)
+                val late = !next.payment.dueDate.plusDays(com.baraa.masroof.application.dashboard.LoanRhythm.GRACE_DAYS).isAfter(today)
                 val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.payment.dueDate)
                 GlanceStatPair(stringResource(R.string.schedule_remaining), AppDigits.display(formatLocalizedMoney(payments.first().remaining)),
                     stringResource(if (late) R.string.schedule_late else R.string.schedule_next), AppDigits.display(formatLocalizedMoney(next.amount)))
@@ -167,22 +192,13 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
                     day = next.payment.dueDate.dayOfMonth.toString(),
                     month = AppDigits.display(formatLocalizedTransactionDate(next.payment.dueDate, "MMM")),
                     title = AppDigits.display(stringResource(R.string.schedule_payment_of, next.payment.number, payments.size)),
-                    meta = AppDigits.display(com.baraa.masroof.presentation.dashboard.dueCountdown(days)),
+                    meta = AppDigits.display(if (!late && days < 0) stringResource(R.string.home_due_waiting) else com.baraa.masroof.presentation.dashboard.dueCountdown(days)),
                     state = stringResource(if (schedule.confirmed) R.string.data_state_confirmed else R.string.data_state_expected),
                     confirmed = schedule.confirmed,
                     amount = AppDigits.display(formatLocalizedMoney(next.amount)),
                     tone = when { late -> GlanceTone.Late; days <= SOON_DAYS -> GlanceTone.Soon; else -> GlanceTone.Calm },
                     canOpen = false,
                 )))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
-                // Only a payment whose date has come can be said to be taken.
-                if (next != null && !next.payment.dueDate.isAfter(today)) {
-                    MasroofButton(onClick = { onMarkPaid(schedule.id, next.payment.number) }, modifier = Modifier.testTag("schedule-mark-paid")) {
-                        MasroofText(stringResource(R.string.schedule_mark_paid))
-                    }
-                }
-                MasroofManagementAction(stringResource(R.string.reference_delete), { deleting = schedule.id }, danger = true)
             }
         }
     }
@@ -193,12 +209,14 @@ private const val SOON_DAYS = 3L
 
 @Composable
 private fun AddScheduleSheet(accounts: List<ManagedAccountUi>, today: LocalDate, onDismiss: () -> Unit,
+    /** The first payment still unpaid of the schedule being changed; null for a new one. */
+    from: ScheduledPaymentState? = null,
     onSave: (String, Money, LocalDate, Int, String?) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var amountText by rememberSaveable { mutableStateOf("") }
-    var countText by rememberSaveable { mutableStateOf("") }
-    var firstDueDay by rememberSaveable { mutableStateOf(today.toEpochDay()) }
-    var accountIndex by rememberSaveable { mutableIntStateOf(0) }
+    var name by rememberSaveable { mutableStateOf(from?.schedule?.name.orEmpty()) }
+    var amountText by rememberSaveable { mutableStateOf(from?.amount?.amount?.stripTrailingZeros()?.toPlainString().orEmpty()) }
+    var countText by rememberSaveable { mutableStateOf(from?.let { it.count - it.payment.number + 1 }?.toString().orEmpty()) }
+    var firstDueDay by rememberSaveable { mutableStateOf((from?.payment?.dueDate ?: today).toEpochDay()) }
+    var accountIndex by rememberSaveable { mutableIntStateOf(accounts.indexOfFirst { "${it.bank.id}:${it.maskedNumber}" == from?.schedule?.accountKey } + 1) }
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     val firstDue = LocalDate.ofEpochDay(firstDueDay)
     val amount = parseCommitmentAmount(amountText)?.takeIf { it.signum() > 0 && it.scale() <= Money.SCALE }
@@ -208,7 +226,7 @@ private fun AddScheduleSheet(accounts: List<ManagedAccountUi>, today: LocalDate,
     val choices = listOf(none) + accounts.map { "${settingsBankLabel(it.bank)} ••${it.maskedNumber.takeLast(4)}" }
     if (pickingDate) CommitmentDatePickerDialog(firstDue, { pickingDate = false }) { firstDueDay = it.toEpochDay() }
     MasroofBottomSheet(
-        title = stringResource(R.string.schedules_add), onDismiss = onDismiss,
+        title = stringResource(if (from == null) R.string.schedules_add else R.string.owed_edit), onDismiss = onDismiss,
         onApply = {
             if (amount != null && count != null) onSave(name, Money.of(amount, Currency.SAR), firstDue, count,
                 accounts.getOrNull(accountIndex - 1)?.let { "${it.bank.id}:${it.maskedNumber}" })

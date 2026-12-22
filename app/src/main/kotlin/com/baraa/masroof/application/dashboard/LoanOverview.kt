@@ -25,7 +25,17 @@ data class LoanOverview(
     val end: LoanEnd? = null,
     /** Payments to it among the recorded movements: what the app saw, not what the bank was paid in all. */
     val recordedPaid: Money? = null,
-)
+    /** Installment dates of this period with nothing paid, and earlier ones that are late; null when no date is known by proof. */
+    val dues: List<LoanDueDate>? = null,
+    /** The day this was worked out for; null when not given. */
+    val asOf: java.time.LocalDate? = null,
+) {
+    /** Nothing says what the whole of it is, profit included: it takes the owner's figure once to count down to zero. */
+    val needsBalance: Boolean get() = remainingBalance == null && end == null
+}
+
+/** One installment date: [late] once the days of grace passed, [markedPaid] when the owner said it was paid. */
+data class LoanDueDate(val on: java.time.LocalDate, val amount: Money, val late: Boolean, val markedPaid: Boolean = false)
 
 data class LoansOverview(
     val loans: List<LoanOverview>,

@@ -66,8 +66,7 @@ fun LoansSummaryRoute(
                 state = state,
                 onBack = { clearLoanSelection() },
                 onOpenTransaction = onOpenTransaction,
-                onPaidOff = { viewModel.markLoanPaidOff(selectedLoan) },
-                onUndoPaidOff = { viewModel.undoLoanPaidOff(selectedLoan) },
+                actions = viewModel.owedActions,
             )
         }
 
@@ -76,7 +75,7 @@ fun LoansSummaryRoute(
                 state = state,
                 onBack = onBack,
                 onOpenLoan = { loan -> selectedLoanKey = LoanOwnershipKey.of(loan) },
-                onUndoPaidOff = viewModel::undoLoanPaidOff,
+                actions = viewModel.owedActions,
             )
         }
     }
@@ -87,7 +86,7 @@ fun LoansSummaryScreen(
     state: DashboardUiState,
     onBack: () -> Unit,
     onOpenLoan: (LoanOverview) -> Unit,
-    onUndoPaidOff: (LoanOverview) -> Unit = {},
+    actions: com.baraa.masroof.application.commitment.OwedItemActions? = null,
     finishedExpanded: Boolean = false,
 ) {
     val followedLoans = state.followedLoansOverview()
@@ -114,14 +113,15 @@ fun LoansSummaryScreen(
                 LoanCompactListRow(
                     loan = loan,
                     onClick = { onOpenLoan(loan) },
+                    menu = { LoanMenu(loan, actions) },
                 )
             }
-            FinishedLoansSection(followedLoans.finished, onUndoPaidOff, finishedExpanded)
+            FinishedLoansSection(followedLoans.finished, actions, finishedExpanded)
         }
     }
 }
 
 @Composable
-fun LoanCompactListRow(loan: LoanOverview, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    LoanSummaryTile(loan, modifier, onClick)
+fun LoanCompactListRow(loan: LoanOverview, onClick: () -> Unit, modifier: Modifier = Modifier, menu: (@Composable () -> Unit)? = null) {
+    LoanSummaryTile(loan, modifier, onClick, menu)
 }

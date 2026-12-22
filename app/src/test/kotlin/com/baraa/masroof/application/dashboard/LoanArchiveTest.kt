@@ -38,16 +38,17 @@ class LoanArchiveTest {
     private fun day(value: String) = LocalDate.parse(value).atTime(9, 0).atZone(zone).toInstant()
 
     /** An installment message; [arrived] differs from [on] when it is read late, and then it carries its own date. */
-    private inner class Installment(val on: String, val amount: String, val left: String?, val arrived: String = on)
+    private inner class Installment(val on: String, val amount: String, val left: String?, val arrived: String = on, val body: String = "fictional")
     private inner class Grant(val on: String, val amount: String)
 
     private fun build(at: String, installments: List<Installment>, closures: List<String> = emptyList(), grants: List<Grant> = emptyList(),
-        type: LoanType = LoanType.PERSONAL): LoansOverview {
+        type: LoanType = LoanType.PERSONAL, marks: List<LoanMark> = emptyList(), others: List<FinancialTransaction> = emptyList(),
+        today: String = at): LoansOverview {
         val records = mutableListOf<ParsedEventRecord>()
         val raw = mutableListOf<RawSms>()
         val payments = mutableListOf<FinancialTransaction>()
-        fun event(id: String, family: MessageFamily, amount: Money?, details: ParsedEventDetails, arrived: Instant) {
-            raw += RawSms(id, "TESTFIN", "fictional $id", arrived, id, id)
+        fun event(id: String, family: MessageFamily, amount: Money?, details: ParsedEventDetails, arrived: Instant, body: String = "fictional") {
+            raw += RawSms(id, "TESTFIN", body, arrived, id, id)
             records += ParsedEventRecord(ParsedEvent(id = "evt-$id", rawSmsId = id, bank = bank, messageFamily = family, direction = null, amount = amount,
                 purchaseChannel = null, sourceAccountRef = null, destinationAccountRef = null, cardRef = null, merchant = null, counterparty = null,
                 occurredAt = null, bankNetworkType = null, confidence = Confidence(1.0),
@@ -55,7 +56,7 @@ class LoanArchiveTest {
         }
         installments.forEachIndexed { index, it ->
             event("i$index", MessageFamily.FINANCING_INSTALLMENT, sar(it.amount), ParsedEventDetails(outstandingBalance = it.left?.let(::sar), loanType = type,
-                occurredAtLocal = LocalDate.parse(it.on).atTime(9, 0)), day(it.arrived))
+                occurredAtLocal = LocalDate.parse(it.on).atTime(9, 0)), day(it.arrived), it.body)
             payments += FinancialTransaction(id = "t$index", type = FinancialTransactionType.LOAN_REPAYMENT, amount = sar(it.amount), occurredAt = day(it.on),
                 sourceContainerId = "account:BANK_TESTFIN:1234", destinationContainerId = loanId, merchant = null, counterparty = null, categoryId = null,
                 linkedParsedEventIds = listOf("evt-i$index"))
@@ -64,9 +65,9 @@ class LoanArchiveTest {
             ParsedEventDetails(outstandingBalance = sar(it.amount), loanType = type), day(it.on)) }
         val period = FinancialPeriodPolicy.periodContaining(LocalDate.parse(at))
         return LoanOverviewBuilder.build(period, listOf(LoanRegistryEntry("l", bank, type, OwnershipStatus.OWNED, "Test loan", null, null)),
-            payments.filter { !it.occurredAt.isBefore(FinancialPeriodPolicy.toInclusiveStartInstant(period.startDate, zone)) }, records,
-            raw.associateBy { it.id }, Currency.SAR, emptyMap(), zone, repayments = payments,
-            closures = closures.map { LoanClosure(bank.id, type, day(it)) })
+            (payments + others).filter { !it.occurredAt.isBefore(FinancialPeriodPolicy.toInclusiveStartInstant(period.startDate, zone)) }, records,
+            raw.associateBy { it.id }, Currency.SAR, emptyMap(), zone, repayments = payments + others,
+            marks = marks + closures.map { LoanMark(bank.id, type, LoanMark.Kind.PAID_OFF, day(it)) }, today = LocalDate.parse(today))
     }
 
     private fun rows(overview: LoansOverview, at: String) = CommitmentsOverviewBuilder.build(
@@ -102,7 +103,6 @@ class LoanArchiveTest {
         // Nothing of it is owed any more, in the total of the loans page and in the dues.
         assertEquals("0.00", said.aggregateRemainingBalance()?.amount?.setScale(2)?.toPlainString())
         assertTrue(rows(said, "2026-05-10").rows.isEmpty())
-        assertEquals(LoanClosure(bank.id, LoanType.PERSONAL, day("2026-05-08")), said.loans.single().end?.closure)
         assertEquals(1, build("2026-06-10", running, closures = listOf("2026-05-08")).finished.size)
         assertNull(build("2026-06-10", running).loans.single().end)
     }
@@ -162,17 +162,199 @@ class LoanArchiveTest {
             FinancialPeriodPolicy.periodContaining(LocalDate.parse("2026-06-10")).startDate).isEmpty())
     }
 
-    @Test fun theOwnersClosuresAreStoredWithoutATableAndTravelInTheBackup() {
-        val closures = listOf(LoanClosure(bank.id, LoanType.AUTO, day("2026-05-08")))
-        val raw = LoanClosureCodec.encode(closures)
-        assertEquals(closures, LoanClosureCodec.decodeOrEmpty(raw))
-        assertTrue(LoanClosureCodec.decodeOrEmpty("broken").isEmpty())
-        val snapshot = BackupPreferencesSnapshot(true, true, 1, true, "ar", "DARK", loanClosures = raw)
+    private fun outside(id: String, on: String, amount: String, name: String? = null) = FinancialTransaction(id = id,
+        type = FinancialTransactionType.LOAN_REPAYMENT, amount = sar(amount), occurredAt = day(on), sourceContainerId = "account:BANK_TESTPAY:7788",
+        destinationContainerId = if (name == null) loanId else null, merchant = null, counterparty = name,
+        categoryId = if (name == null) null else com.baraa.masroof.domain.rules.FinanceCompanyPolicy.SETTLEMENT, linkedParsedEventIds = listOf("evt-$id"))
+
+    private fun balance(on: String, amount: String) = LoanMark(bank.id, LoanType.PERSONAL, LoanMark.Kind.BALANCE, day(on), java.math.BigDecimal(amount))
+    private fun LoansOverview.left() = loans.single().remainingBalance?.amount?.setScale(2)?.toPlainString()
+
+    @Test fun theRemainingBalanceGoesDownWithEveryPaymentAndTheLastInstallmentEndsIt() {
+        // The bank states what is left once, then only what was paid.
+        val first = Installment("2026-03-27", "500", "1000")
+        assertEquals("500.00", build("2026-04-28", listOf(first, Installment("2026-04-27", "500", null))).left())
+        val done = build("2026-05-28", listOf(first, Installment("2026-04-27", "500", null), Installment("2026-05-27", "499.50", null)))
+        assertEquals(LoanEndReason.PAID_DOWN, done.loans.single().end?.reason)
+        assertEquals(LocalDate.parse("2026-05-27"), done.loans.single().end?.on)
+        // A riyal and more is still owed, and a newer figure of the bank wins over the counted one.
+        assertNull(build("2026-05-28", listOf(first, Installment("2026-04-27", "500", null), Installment("2026-05-27", "498", null))).loans.single().end)
+        assertEquals("700.00", build("2026-04-28", listOf(first, Installment("2026-04-27", "500", "700"))).left())
+    }
+
+    @Test fun aLargePaymentThatClearsWhatIsLeftEndsItAndASmallerOneDoesNot() {
+        val known = listOf(Installment("2026-03-27", "500", "8000"))
+        assertEquals(LoanEndReason.PAID_DOWN, build("2026-04-10", known, others = listOf(outside("big", "2026-04-05", "8000"))).loans.single().end?.reason)
+        // Less than what is left (an early-settlement discount perhaps), and no closing message: still a loan.
+        val less = build("2026-04-10", known, others = listOf(outside("big", "2026-04-05", "7400")))
+        assertNull(less.loans.single().end)
+        assertEquals("600.00", less.left())
+        // A transfer to the lender by its name counts; one to another lender does not.
+        assertEquals("1000.00", build("2026-04-10", known, others = listOf(outside("named", "2026-04-05", "7000", "Test loan"))).left())
+        assertEquals("8000.00", build("2026-04-10", known, others = listOf(outside("other", "2026-04-05", "7000", "Another lender"))).left())
+    }
+
+    @Test fun onePaymentToldByBothBanksAndOneBeforeTheStatedBalanceCountOnce() {
+        val known = Installment("2026-03-27", "500", "1000")
+        val both = build("2026-04-28", listOf(known, Installment("2026-04-27", "500", null)), others = listOf(outside("same", "2026-04-26", "500")))
+        assertEquals("500.00", both.left())
+        assertEquals("500.00", both.loans.single().salaryPeriodPayment.amount.setScale(2).toPlainString())
+        // The paying side of the installment whose message already stated the balance, and an older payment.
+        assertEquals("1000.00", build("2026-04-10", listOf(known), others = listOf(outside("same", "2026-03-28", "500"), outside("old", "2026-02-10", "900"))).left())
+    }
+
+    @Test fun thePrincipalPaidBackIsNotTheEndWhileTheProfitIsUnknown() {
+        val overview = build("2026-06-10", listOf(Installment("2026-04-05", "2000", null), Installment("2026-05-05", "2300", null)),
+            grants = listOf(Grant("2026-03-01", "4000")))
+        val loan = overview.loans.single()
+        assertNull(loan.end)
+        assertNull(loan.remainingBalance)
+        assertTrue(loan.needsBalance)
+        assertEquals("0.00", loan.principalLeft?.amount?.setScale(2)?.toPlainString())
+    }
+
+    @Test fun whatTheOwnerWroteOnceGoesDownUntilItEnds() {
+        val paid = listOf(Installment("2026-04-05", "500", null), Installment("2026-05-05", "500", null), Installment("2026-06-05", "500", null))
+        val wrote = listOf(balance("2026-04-20", "1000"))
+        assertEquals("500.00", build("2026-05-10", paid.take(2), marks = wrote).left())
+        assertEquals(LoanEndReason.PAID_DOWN, build("2026-06-10", paid, marks = wrote).loans.single().end?.reason)
+        // More money was borrowed after it: that figure no longer says what is owed.
+        assertTrue(build("2026-05-10", paid.take(2), marks = wrote, grants = listOf(Grant("2026-04-25", "3000"))).loans.single().needsBalance)
+    }
+
+    @Test fun theBanksClosingWordsEndItAndOffersRefusalsAndInstallmentsDoNot() {
+        val before = Installment("2026-04-05", "500", "7000")
+        fun reason(body: String) = build("2026-05-10", listOf(before, Installment("2026-05-05", "6500", null, body = body))).loans.single().end?.reason
+        for (body in listOf("تم السداد المبكر للتمويل بنجاح", "تم سداد كامل مبلغ التمويل", "تم إقفال التمويل الشخصي", "عزيزنا العميل\nانتهى التمويل الشخصي", "نفيدك أن تمويلك لدى بنك الاختبار قد اكتمل",
+            "Your personal loan has been fully paid")) assertEquals(body, LoanEndReason.BANK_SAID_CLOSED, reason(body))
+        for (body in listOf("سدد تمويلك مبكراً واحصل على خصم", "لم يتم إقفال التمويل", "تم استلام طلب السداد المبكر للتمويل", "تم السداد المبكر لقسط التمويل",
+            "يمكنك السداد المبكر للتمويل", "تمويلك قد اكتمل طلبه", "سيتم إغلاق التمويل بعد السداد", "انتهت فترة السماح للتمويل", "Get your loan closed with our offer"))
+            assertNull(body, reason(body))
+    }
+
+    @Test fun anEndTheOwnerTookBackDoesNotEndItAgain() {
+        val kept = listOf(LoanMark(bank.id, LoanType.PERSONAL, LoanMark.Kind.KEPT_OPEN, day("2026-05-05")))
+        assertNull(build("2026-06-10", lastOne, marks = kept).loans.single().end)
+        // A later zero is new proof.
+        assertEquals(LoanEndReason.BANK_SAID_ZERO, build("2026-06-10", lastOne + Installment("2026-06-05", "100", "0"), marks = kept).loans.single().end?.reason)
+    }
+
+    private val monthly = listOf(Installment("2026-02-27", "500", null), Installment("2026-03-27", "500", null))
+
+    @Test fun anInstallmentIsLateThreeDaysAfterItsDateAndTwoMissedOnesAreTwo() {
+        fun late(today: String) = build(today, monthly).let { overview -> rows(overview, today).rows.filter { it.status == CommitmentPaymentStatus.UNPAID } }
+        assertEquals(0, CommitmentDues.unique(late("2026-04-29"), LocalDate.parse("2026-04-29")).count { it.state == DueState.OVERDUE })
+        val one = CommitmentDues.unique(late("2026-04-30"), LocalDate.parse("2026-04-30")).single { it.state == DueState.OVERDUE }
+        assertEquals(-3L, one.daysUntil)
+        assertEquals("500.00", one.amount.amount.setScale(2).toPlainString())
+        val two = CommitmentDues.unique(late("2026-05-30"), LocalDate.parse("2026-05-30")).filter { it.state == DueState.OVERDUE }
+        assertEquals(listOf(LocalDate.parse("2026-04-27"), LocalDate.parse("2026-05-27")), two.map { it.dueDate })
+        // Paying the older one leaves the newer; saying so from the menu does the same.
+        val paidOne = build("2026-05-30", monthly + Installment("2026-05-10", "500", null)).loans.single().dues!!.filter { it.late }
+        assertEquals(listOf(LocalDate.parse("2026-05-27")), paidOne.map { it.on })
+        val said = build("2026-05-30", monthly, marks = listOf(LoanMark(bank.id, LoanType.PERSONAL, LoanMark.Kind.INSTALLMENT_PAID,
+            LocalDate.parse("2026-04-27").atStartOfDay(zone).toInstant()))).loans.single().dues!!.filter { it.late }
+        assertEquals(listOf(LocalDate.parse("2026-05-27")), said.map { it.on })
+    }
+
+    @Test fun nothingIsCalledLateWithoutAKnownDayOrAfterALongSilence() {
+        // One installment, or payments on no fixed day: no ground to say late.
+        assertNull(build("2026-06-10", monthly.take(1)).loans.single().dues)
+        assertNull(build("2026-09-10", listOf(Installment("2026-02-27", "500", null), Installment("2026-06-10", "300", null),
+            Installment("2026-06-20", "200", null))).loans.single().dues)
+        assertTrue(rows(build("2026-06-10", monthly.take(1)), "2026-06-10").rows.none { it.expectedDate != null })
+        // An old loan silent for months does not open with a pile of late installments.
+        val dead = build("2026-12-10", monthly)
+        assertTrue(dead.loans.single().dues!!.isEmpty())
+        assertTrue(rows(dead, "2026-12-10").rows.isEmpty())
+        // A month whose message never came is not owed once a later one was taken on its day.
+        assertTrue(build("2026-05-30", monthly + Installment("2026-05-27", "500", null)).loans.single().dues!!.none { it.late })
+    }
+
+    @Test fun anInstallmentTakenInPartsIsOneInstallment() {
+        val parts = listOf(Installment("2026-02-27", "500", null), Installment("2026-03-27", "500", null), Installment("2026-04-28", "450", null),
+            Installment("2026-05-01", "50", null))
+        val loan = build("2026-05-10", parts).loans.single()
+        assertTrue(loan.dues!!.none { it.late })
+        assertEquals("500.00", loan.latestInstallmentAmount?.amount?.setScale(2)?.toPlainString())
+    }
+
+    @Test fun aLoanTheAppClosedIsLoggedOnceAndTakenBackFromTheLog() {
+        val file = java.io.File.createTempFile("decisions", ".json").apply { delete() }
+        try {
+            val decisions = com.baraa.masroof.data.autoreview.AutoDecisionStore(file)
+            val marks = mutableListOf<LoanMark>()
+            val store = object : LoanMarkStore {
+                override fun load() = marks.toList()
+                override fun add(mark: LoanMark) { marks += mark }
+                override fun remove(mark: LoanMark) { marks -= mark }
+            }
+            val log = LoanEndLog(decisions, store) { day("2026-05-06") }
+            repeat(2) { log.onLoansRead(build("2026-05-10", lastOne)) }
+            val record = decisions.load().records.single()
+            assertEquals("BANK_SAID_ZERO", record.reason)
+            assertEquals(day("2026-05-05").toEpochMilli(), record.messageAtEpochMillis)
+            assertTrue(log.undo(record))
+            val open = build("2026-05-10", lastOne, marks = marks)
+            assertNull(open.loans.single().end)
+            log.onLoansRead(open)
+            assertTrue(decisions.load().records.single().undoneAtEpochMillis != null)
+            // The owner's own word is not the app's decision.
+            log.onLoansRead(build("2026-05-10", monthly, closures = listOf("2026-05-08")))
+            assertEquals(1, decisions.load().records.size)
+        } finally { file.delete() }
+    }
+
+    @Test fun everyMenuChoiceHandsBackItsUndo() = runBlocking<Unit> {
+        val marks = mutableListOf<LoanMark>()
+        val store = object : LoanMarkStore {
+            override fun load() = marks.toList()
+            override fun add(mark: LoanMark) { marks += mark }
+            override fun remove(mark: LoanMark) { marks -= mark }
+        }
+        val plans = mutableMapOf("manual:a" to PaymentSchedules.manual("manual:a", "Lender", sar("200"), LocalDate.parse("2026-05-05"), 3, null))
+        val book = PaymentScheduleBook(all = { plans.values.toList() }, put = { plans[it.id] = it }, remove = { plans.remove(it) }, mark = { _, _, _ -> },
+            movementsBetween = { _, _ -> emptyList() }, zoneId = zone)
+        val actions = com.baraa.masroof.application.commitment.OwedItemActions(store, book, null, zone, now = { day("2026-05-10") })
+        val loan = build("2026-05-10", monthly).loans.single()
+        for (choice in listOf(actions.loanPaidOff(loan), actions.loanBalance(loan, sar("900")), actions.stopLoan(loan), actions.loanInstallmentPaid(loan, LocalDate.parse("2026-04-27")))) choice()
+        assertTrue(marks.isEmpty())
+        // Stopped: out of the loans, nothing owed, and back from its own menu.
+        actions.stopLoan(loan)
+        val stopped = build("2026-05-10", monthly, marks = marks)
+        assertTrue(stopped.loans.isEmpty())
+        val back = actions.reopenLoan(stopped.finished.single())!!
+        assertTrue(marks.isEmpty())
+        back()
+        assertEquals(LoanMark.Kind.STOPPED, marks.single().kind)
+
+        val today = LocalDate.parse("2026-05-10")
+        val before = plans.getValue("manual:a")
+        val undo = actions.schedulePaidOff("manual:a", today)!!
+        val period = LocalDate.parse("2026-07-01")
+        assertTrue(book.finished(period, period).single().byOwner)
+        // Nothing recorded paid it, and it says so.
+        assertEquals(0, book.finished(period, period).single().paid.amount.signum())
+        undo()
+        assertEquals(before, plans.getValue("manual:a"))
+        actions.editSchedule("manual:a", "Lender", sar("250"), 2, LocalDate.parse("2026-06-10"), 2, null)!!
+        assertEquals(listOf(1, 2, 3), plans.getValue("manual:a").payments.map { it.number })
+        assertEquals(LocalDate.parse("2026-07-10"), plans.getValue("manual:a").payments.last().dueDate)
+        actions.stopSchedule("manual:a")!!()
+        assertEquals(1, plans.size)
+    }
+
+    @Test fun whatTheOwnerSaidIsStoredWithoutATableAndTravelsInTheBackup() {
+        val marks = listOf(LoanMark(bank.id, LoanType.AUTO, LoanMark.Kind.PAID_OFF, day("2026-05-08")), balance("2026-05-09", "1200.50"))
+        val raw = LoanMarkCodec.encode(marks)
+        assertEquals(marks, LoanMarkCodec.decodeOrEmpty(raw))
+        assertTrue(LoanMarkCodec.decodeOrEmpty("broken").isEmpty())
+        val snapshot = BackupPreferencesSnapshot(true, true, 1, true, "ar", "DARK", loanMarks = raw)
         val json = kotlinx.serialization.json.Json
-        assertEquals(raw, json.decodeFromString(BackupPreferencesSnapshot.serializer(), json.encodeToString(BackupPreferencesSnapshot.serializer(), snapshot)).loanClosures)
-        // A backup from before the archive has no such line.
-        assertNull(json.decodeFromString(BackupPreferencesSnapshot.serializer(),
-            json.encodeToString(BackupPreferencesSnapshot.serializer(), snapshot.copy(loanClosures = null))).loanClosures)
-        assertEquals(raw, com.baraa.masroof.application.backup.DatabaseRestoreRecovery.incomingPreferences(snapshot).loanClosures)
+        val written = json.encodeToString(BackupPreferencesSnapshot.serializer(), snapshot)
+        assertEquals(raw, json.decodeFromString(BackupPreferencesSnapshot.serializer(), written).loanMarks)
+        assertNull(json.decodeFromString(BackupPreferencesSnapshot.serializer(), json.encodeToString(BackupPreferencesSnapshot.serializer(),
+            snapshot.copy(loanMarks = null))).loanMarks)
+        assertEquals(raw, com.baraa.masroof.application.backup.DatabaseRestoreRecovery.incomingPreferences(snapshot).loanMarks)
     }
 }

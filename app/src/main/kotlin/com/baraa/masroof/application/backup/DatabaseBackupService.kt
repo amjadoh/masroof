@@ -623,7 +623,7 @@ class DatabaseBackupService(
             historicalImportCompleted = onboarding.getBoolean(KEY_IMPORT_COMPLETED, false),
             onboardingSetup = onboarding.getString(SharedPrefsOnboardingPreferencesRepository.KEY_SETUP_DRAFT, null),
             accountOpeningBalances = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository.KEY_OPENING_BALANCES, null),
-            loanClosures = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsLoanClosureRepository.KEY_LOAN_CLOSURES, null),
+            loanMarks = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository.KEY_LOAN_MARKS, null),
             languageTag = locale.getString(
                 SharedPrefsAppLocaleRepository.KEY_LANGUAGE_TAG,
                 AppLocale.DEFAULT_TAG,
@@ -657,7 +657,7 @@ class DatabaseBackupService(
             putBoolean(KEY_IMPORT_COMPLETED, snapshot.historicalImportCompleted)
             putString(SharedPrefsOnboardingPreferencesRepository.KEY_SETUP_DRAFT, snapshot.onboardingSetup)
             putString(com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository.KEY_OPENING_BALANCES, snapshot.accountOpeningBalances)
-            putString(com.baraa.masroof.data.preferences.SharedPrefsLoanClosureRepository.KEY_LOAN_CLOSURES, snapshot.loanClosures)
+            putString(com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository.KEY_LOAN_MARKS, snapshot.loanMarks)
             val start = snapshot.historicalImportStartEpochMillis
             if (start == null) {
                 remove(KEY_IMPORT_START_EPOCH_MILLIS)

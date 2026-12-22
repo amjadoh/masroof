@@ -44,7 +44,8 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
-    onOpenCommitment: (CommitmentDashboardRow) -> Unit, onOpenPayment: ((String) -> Unit)? = null) {
+    onOpenCommitment: (CommitmentDashboardRow) -> Unit, onOpenPayment: ((String) -> Unit)? = null,
+    actions: com.baraa.masroof.application.commitment.OwedItemActions? = null) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     val overview = state.commitmentsOverview
     val date = DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0])
@@ -53,8 +54,30 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
         MasroofHeroCard(stringResource(R.string.dashboard_commitments_remaining), formatLocalizedMoney(overview.remaining),
             stringResource(R.string.dashboard_commitments_total) + " " + formatLocalizedMoney(overview.total) + " · " +
                 stringResource(R.string.dashboard_commitments_paid) + " " + formatLocalizedMoney(overview.paid), role = MasroofHeroRole.Liability)
+        fun loanOf(row: CommitmentDashboardRow) = row.loanKey?.let { key -> state.loansOverview?.loans?.firstOrNull { LoanOwnershipKey.of(it) == key } }
+        // Late ones come first and by themselves; an overdrawn account has no date to be late by.
+        val rowsByKey = overview.rows.associateBy { it.key }
+        val late = state.glance?.upcoming.orEmpty().filter { it.state == com.baraa.masroof.application.dashboard.DueState.OVERDUE &&
+            it.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT && it.key in rowsByKey }
+        val lateKeys = late.mapTo(hashSetOf()) { it.key }
+        if (late.isNotEmpty()) MasroofCard(Modifier.testTag("commitments-late")) {
+            MasroofText(stringResource(R.string.commitments_late_title), style = MaterialTheme.typography.titleSmall, color = colors.outflow)
+            late.forEach { due ->
+                val row = rowsByKey.getValue(due.key)
+                Row(Modifier.fillMaxWidth().clickable { onOpenCommitment(row) }.padding(vertical = MasroofGlance.tightGap),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofReference.rowGap)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap)) {
+                        MasroofText(commitmentRowLabel(row), style = MasroofReference.pair)
+                        MasroofText(com.baraa.masroof.application.locale.AppDigits.display(listOfNotNull(due.dueDate?.let(date::format),
+                            due.daysUntil?.let { dueCountdown(it) }).joinToString(" · ")), style = MaterialTheme.typography.labelSmall, color = colors.outflow)
+                    }
+                    MasroofReferenceMoney(formatLocalizedMoney(due.amount), style = MaterialTheme.typography.titleSmall)
+                    CommitmentRowMenu(row, loanOf(row), actions, onEdit = { onOpenCommitment(row) })
+                }
+            }
+        }
         state.glance?.let { glance ->
-            val coming = glance.dueWithin()
+            val coming = glance.dueWithin().filter { it.key !in lateKeys }
             MasroofCard(Modifier.testTag("commitments-ahead")) {
                 MasroofText(stringResource(R.string.commitments_next_30_title), style = MaterialTheme.typography.titleSmall)
                 if (coming.isEmpty()) {
@@ -71,7 +94,7 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
             }
         }
         MasroofCard {
-            overview.rows.forEach { row ->
+            overview.rows.filter { it.key !in lateKeys }.forEach { row ->
                 val paid = row.status == CommitmentPaymentStatus.PAID
                 val tint = if (paid) colors.inflow else colors.liability
                 Row(Modifier.fillMaxWidth().clickable { onOpenCommitment(row) }.padding(vertical = MasroofReference.rowVertical),
@@ -87,9 +110,10 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                         MasroofText(commitmentRowLabel(row), style = MasroofReference.pair)
                         row.expectedDate?.let { due ->
                             val days = row.daysUntil(java.time.LocalDate.now()).takeIf { !paid }
-                            MasroofText(date.format(due) + (days?.let { " · " + dueCountdown(it) } ?: ""),
+                            val inGrace = row.source == CommitmentDashboardSource.LOAN || row.source == CommitmentDashboardSource.SCHEDULE
+                            MasroofText(date.format(due) + (days?.let { " · " + if (it < 0 && inGrace) stringResource(R.string.home_due_waiting) else dueCountdown(it) } ?: ""),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (days != null && days < 0) colors.liability else MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = if (days != null && days < 0 && !inGrace) colors.liability else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         // One payment of a schedule (typed in, Tamara, Tabby): what is left of the whole after it.
                         row.scheduleRemaining?.takeIf { !paid || it.amount.signum() > 0 }?.let { left ->
@@ -118,6 +142,7 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                         }
                     }
                     MasroofReferenceMoney(formatLocalizedMoney(row.amount), style = MaterialTheme.typography.titleSmall)
+                    CommitmentRowMenu(row, loanOf(row), actions, onEdit = { onOpenCommitment(row) })
                 }
                 HorizontalDivider(color = colors.cardBorder)
             }

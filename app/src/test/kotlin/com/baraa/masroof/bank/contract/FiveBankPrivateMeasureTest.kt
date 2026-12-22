@@ -445,6 +445,14 @@ class FiveBankPrivateMeasureTest {
                     put("remaining", loan.remainingBalance?.amount?.toPlainString())
                     put("as_of", loan.remainingBalanceAsOf?.atZone(ZONE)?.toLocalDate()?.toString())
                     put("installment", loan.latestInstallmentAmount?.amount?.toPlainString())
+                    put("needs_balance", loan.needsBalance); put("principal_left", loan.principalLeft?.amount?.toPlainString())
+                    put("end", loan.end?.reason?.name); put("ended_on", loan.end?.on?.toString())
+                    put("day_known", loan.dues != null); put("late", loan.dues.orEmpty().filter { it.late }.joinToString(",") { it.on.toString() })
+                    put("next", loan.dues.orEmpty().firstOrNull { !it.late }?.on?.toString())
+                } }))
+                put("financings_finished", JsonArray(current.loansOverview?.finished.orEmpty().map { loan -> buildJsonObject {
+                    put("bank", loan.bank.id); put("end", loan.end?.reason?.name); put("ended_on", loan.end?.on?.toString())
+                    put("recorded_paid", loan.recordedPaid?.amount?.toPlainString())
                 } }))
                 put("balances", JsonArray(current.accountBalances.map { balance -> buildJsonObject {
                     put("bank", balance.bank.id); put("last4", balance.maskedNumber)

@@ -410,29 +410,32 @@ object CommitmentsOverviewBuilder {
         salaryPeriod: FinancialPeriod,
         zoneId: ZoneId,
     ): List<CommitmentDashboardRow> =
-        loansOverview.loans.mapNotNull { loan ->
-            val paid = loan.salaryPeriodPayment.amount.signum() > 0
-            // Over, and nothing was paid this period: there is no row to show and nothing to pay.
-            if (!paid && (loan.end != null || loan.remainingBalance?.amount?.signum() == 0)) {
-                return@mapNotNull null
-            }
-            if (!paid && looksClosed(loan, salaryPeriod, zoneId)) return@mapNotNull null
-            val amount = when {
-                paid -> Money(loan.salaryPeriodPayment.amount, loan.salaryPeriodPayment.currency)
-                loan.latestInstallmentAmount != null -> loan.latestInstallmentAmount
-                else -> return@mapNotNull null
-            }
-            CommitmentDashboardRow(
-                key = "loan:${loan.bank.id}:${loan.loanType.name}",
-                source = CommitmentDashboardSource.LOAN,
-                displayName = loan.displayLabel,
-                amount = amount,
-                expectedDate = if (paid) null else nextLoanInstallmentDate(loan, salaryPeriod, zoneId),
-                status = if (paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
-                loanKey = "${loan.bank.id}:${loan.loanType.name}",
-                paidOff = loan.end != null,
-            )
+        loansOverview.loans.flatMap { loan -> loanRows(loan, salaryPeriod, zoneId) }
+
+    private fun loanRows(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): List<CommitmentDashboardRow> {
+        val key = "loan:${loan.bank.id}:${loan.loanType.name}"
+        fun row(key: String, amount: Money, on: LocalDate?, paid: Boolean) = CommitmentDashboardRow(
+            key = key, source = CommitmentDashboardSource.LOAN, displayName = loan.displayLabel, amount = amount, expectedDate = on,
+            status = if (paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
+            loanKey = "${loan.bank.id}:${loan.loanType.name}", paidOff = paid && loan.end != null,
+        )
+        val paid = loan.salaryPeriodPayment.amount.takeIf { it.signum() > 0 }
+            ?.let { row(key, Money(it, loan.salaryPeriodPayment.currency), null, paid = true) }
+        // Over: what was paid this period still shows, and nothing is left to pay.
+        if (loan.end != null || loan.remainingBalance?.amount?.signum() == 0) return listOfNotNull(paid)
+        val dues = loan.dues
+        if (dues != null) return listOfNotNull(paid) + dues.map { due ->
+            // The one date ahead keeps the loan's own key, so the next period's copy of it is the same row.
+            row(if (due.late || due.markedPaid || paid != null) "$key#${due.on}" else key, due.amount, due.on, due.markedPaid)
         }
+        if (paid != null) return listOf(paid)
+        if (looksQuiet(loan, salaryPeriod, zoneId)) return emptyList()
+        val amount = loan.latestInstallmentAmount ?: return emptyList()
+        // One installment alone is a guess at the next date: once it passes with nothing seen, no date is claimed.
+        val next = nextLoanInstallmentDate(loan, salaryPeriod, zoneId)
+            ?.takeUnless { loan.asOf != null && it.plusDays(LoanRhythm.GRACE_DAYS) <= loan.asOf }
+        return listOf(row(key, amount, next, paid = false))
+    }
 
     /**
      * A loan installment falls on the same day each month: the first monthly date after the latest installment
@@ -448,16 +451,16 @@ object CommitmentsOverviewBuilder {
     }
 
     /**
-     * A loan that took no installment for [CLOSED_AFTER_MONTHS] months before this period is closed (paid off early or
-     * moved): it stops showing a payment date. Its next installment message brings it back by itself.
+     * A loan with no known installment day that took nothing for [QUIET_AFTER_MONTHS] months before this period has no
+     * date to show. It stays among the loans, and is never called late or over for its silence.
      */
-    internal fun looksClosed(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): Boolean {
+    internal fun looksQuiet(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): Boolean {
         val last = loan.latestInstallmentAsOf?.atZone(zoneId)?.toLocalDate() ?: return false
-        return last.plusMonths(CLOSED_AFTER_MONTHS).isBefore(salaryPeriod.startDate)
+        return last.plusMonths(QUIET_AFTER_MONTHS).isBefore(salaryPeriod.startDate)
     }
 
     /** Two missed monthly installments and a few days of slack. */
-    private const val CLOSED_AFTER_MONTHS = 3L
+    private const val QUIET_AFTER_MONTHS = 3L
 
     internal fun isCommitmentVisibleInPeriod(
         commitment: Commitment,

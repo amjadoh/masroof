@@ -28,7 +28,9 @@ class CommitmentsDashboardProjection(
     private val evidenceSource: DashboardEvidenceSource,
     private val sarEquivalentResolver: TransactionSarEquivalentResolver,
     private val paymentSchedules: PaymentScheduleSource = PaymentScheduleSource.NONE,
-    private val loanClosures: LoanClosureStore = LoanClosureStore.NONE,
+    private val loanMarks: LoanMarkStore = LoanMarkStore.NONE,
+    /** Told of every loan as read, so an end the app found by itself is written in the decision log. */
+    private val onLoansRead: (LoansOverview) -> Unit = {},
 ) {
     suspend fun build(
         context: DashboardProjectionContext,
@@ -54,9 +56,11 @@ class CommitmentsDashboardProjection(
             zoneId = zoneId,
             displayLocale = displayLocale,
             repayments = if (loans.isEmpty()) emptyList() else
-                financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.LOAN_REPAYMENT)),
-            closures = loanClosures.load(),
+                financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.LOAN_REPAYMENT, FinancialTransactionType.ADJUSTMENT)),
+            marks = loanMarks.load(),
+            today = today,
         )
+        if (period == FinancialPeriodPolicy.periodContaining(today)) onLoansRead(loansOverview)
         val creditCardPaymentTransactions = creditFacilityPaymentTransactionsOutsidePeriod(context, creditFacilities)
         val paymentHistory = recurringPaymentHistory(context, commitments.any { it.recurrence != null })
         // A financing paid off by transfer, at any time: its commitment has nothing left to pay.

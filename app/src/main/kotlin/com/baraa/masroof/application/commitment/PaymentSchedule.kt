@@ -134,13 +134,17 @@ object PaymentSchedules {
                 paidBy[key] = best
             }
         }
+        settledAhead(resolved, transactions, used, zoneId, { schedule, payment -> key(schedule, payment) in paidBy || payment.markedPaidOn != null }) {
+            schedule, payment, debit -> paidBy[key(schedule, payment)] = debit }
         return resolved.flatMap { schedule ->
             var lastTaken: Money? = null
             val rows = schedule.payments.sortedBy { it.number }.map { payment ->
                 val debit = paidBy[key(schedule, payment)]
                 if (debit != null) lastTaken = debit.amount
                 val settled = debit != null || payment.markedPaidOn != null || since != null && payment.dueDate.isBefore(since)
-                val amount = debit?.amount ?: lastTaken?.takeIf { !schedule.confirmed && !settled } ?: payment.amount
+                // One debit may have paid several payments: each shows its own amount.
+                val shared = debit != null && schedule.payments.count { paidBy[key(schedule, it)]?.id == debit.id } > 1
+                val amount = (if (shared) payment.amount else debit?.amount) ?: lastTaken?.takeIf { !schedule.confirmed && !settled } ?: payment.amount
                 PaymentRow(payment, debit, amount, settled)
             }
             val remaining = rows.filterNot { it.settled }.fold(Money.zero(currencyOf(schedule))) { sum, row -> sum + row.amount }
@@ -152,6 +156,33 @@ object PaymentSchedules {
                     remaining = remaining,
                 )
             }
+        }
+    }
+
+    /**
+     * A pay-later order can be paid well before its dates: its next payment, or all that is left of it at once. Only a debit
+     * to that service that nothing else took, of exactly that amount to the halala, and that fits one order alone.
+     */
+    private fun settledAhead(schedules: List<PaymentSchedule>, transactions: List<FinancialTransaction>, used: MutableSet<String>, zoneId: ZoneId,
+        paid: (PaymentSchedule, ScheduledPayment) -> Boolean, onPaid: (PaymentSchedule, ScheduledPayment, FinancialTransaction) -> Unit) {
+        val orders = schedules.filter { it.origin != PaymentScheduleOrigin.MANUAL && it.confirmed }
+        for (debit in transactions.filter { it.id !in used }.sortedBy { it.occurredAt }) {
+            val on = debit.occurredAt.atZone(zoneId).toLocalDate()
+            val fits = orders.mapNotNull { order ->
+                if (!pays(order, debit) || on.isBefore(order.payments.minOf { it.dueDate })) return@mapNotNull null
+                // Only dates still ahead of the debit: it does not settle a payment that was already missed.
+                val left = order.payments.filterNot { paid(order, it) }.sortedBy { it.number }
+                if (left.isEmpty() || left.first().dueDate.isBefore(on) || left.first().amount.currency != debit.amount.currency) return@mapNotNull null
+                val whole = left.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount.amount }
+                when {
+                    whole.subtract(debit.amount.amount).abs() <= EXACT -> order to left
+                    left.first().amount.amount.subtract(debit.amount.amount).abs() <= EXACT -> order to left.take(1)
+                    else -> null
+                }
+            }
+            val (order, payments) = fits.singleOrNull() ?: continue
+            used += debit.id
+            payments.forEach { onPaid(order, it, debit) }
         }
     }
 

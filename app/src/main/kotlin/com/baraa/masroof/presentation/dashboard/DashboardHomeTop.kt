@@ -284,6 +284,8 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
         late && days != null && days < 0 -> dueCountdown(days)
         late -> stringResource(R.string.home_due_late)
         days == null -> stringResource(R.string.home_due_no_date)
+        // Within the days of grace: the bank's message may still be on its way.
+        days < 0 -> stringResource(R.string.home_due_waiting)
         else -> dueCountdown(days)
     }
     return GlanceDue(
@@ -303,7 +305,7 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
         tone = when { late -> GlanceTone.Late; soon -> GlanceTone.Soon; else -> GlanceTone.Calm },
         note = due.causedBy?.let { AppDigits.display(stringResource(R.string.home_due_caused_by, it)) }
             ?: due.scheduleRemaining?.let { AppDigits.display(stringResource(R.string.home_due_schedule_remaining, formatLocalizedMoney(it))) },
-        position = when { late -> 0f; days == null -> null; else -> days.toFloat() / UPCOMING_DAYS },
+        position = when { late -> 0f; days == null -> null; else -> (days.toFloat() / UPCOMING_DAYS).coerceAtLeast(0f) },
         stateNeedsLook = due.certainty == DueCertainty.DOUBTFUL,
     )
 }

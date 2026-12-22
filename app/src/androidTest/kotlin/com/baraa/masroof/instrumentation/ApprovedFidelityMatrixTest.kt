@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ApprovedFidelityMatrixTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
+    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanMenu", "loanLateOne", "loanLateTwo", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
 
     @Test fun captureProductionPages_ar_light() = captureProductionPages("ar", false)
     @Test fun captureProductionPages_ar_dark() = captureProductionPages("ar", true)
@@ -112,6 +112,18 @@ class ApprovedFidelityMatrixTest {
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
+            if (page == "loanMenu") {
+                // The open menu is a window of its own: the picture is of the display.
+                compose.onAllNodes(androidx.compose.ui.test.hasTestTag("item-menu"))[0].performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.waitForIdle()
+                compose.onNodeWithTag("menu-write-balance").assertExists()
+                Thread.sleep(600)
+                val menu = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}-open.png")).use { menu.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                menu.recycle()
+                instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("menu-write-balance")).fetchSemanticsNodes().isEmpty() }
+            }
             val vertical = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
             if (page == "home") {
                 // The page behind the vault: the month's in and out, reached by a swipe or by the dots.
@@ -243,10 +255,9 @@ class ApprovedFidelityMatrixTest {
                 smsLoading = false, reclassifying = false, reclassifySuccess = false, ignoring = false, error = null,
                 onBack = {}, onReclassify = {}, onIgnore = {}, ownedCards = financial.ownedCards,
             )
-            "loanPaidOff" -> LoansSummaryScreen(state = financial.copy(loansOverview = FidelityFixtures.loansPaidOffThisPeriod()), onBack = {}, onOpenLoan = {})
-            "loansFinishedClosed" -> LoansSummaryScreen(state = financial.copy(loansOverview = FidelityFixtures.loansWithArchive()), onBack = {}, onOpenLoan = {})
-            "loansFinishedOpen" -> LoansSummaryScreen(state = financial.copy(loansOverview = FidelityFixtures.loansWithArchive()), onBack = {}, onOpenLoan = {},
-                finishedExpanded = true)
+            "loanMenu", "loanLateOne", "loanLateTwo", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen" -> LoansSummaryScreen(
+                state = financial.copy(loansOverview = FidelityFixtures.loansFor(id)), onBack = {}, onOpenLoan = {},
+                actions = FidelityFixtures.owedActions, finishedExpanded = id == "loansFinishedOpen")
             "loans" -> LoansSummaryScreen(
                 state = financial,
                 onBack = {},
@@ -517,7 +528,7 @@ class ApprovedFidelityMatrixTest {
                 onOpenCommitment = {},
                 schedules = {
                     val today = java.time.LocalDate.now()
-                    com.baraa.masroof.presentation.settings.PaymentSchedulesCards(FidelityFixtures.schedules(today), today, {}, { _, _ -> }, {})
+                    com.baraa.masroof.presentation.settings.PaymentSchedulesCards(FidelityFixtures.schedules(today), today, {}, {}, { _, _ -> }, {}, {})
                 },
             )
         }

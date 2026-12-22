@@ -11,8 +11,7 @@ fun LoanDetailScreen(
     state: DashboardUiState,
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
-    onPaidOff: () -> Unit = {},
-    onUndoPaidOff: () -> Unit = {},
+    actions: com.baraa.masroof.application.commitment.OwedItemActions? = null,
 ) {
     val loanTransactions = DashboardSummaryTransactionFilter.forLoan(
         transactions = state.allTransactions,
@@ -30,8 +29,9 @@ fun LoanDetailScreen(
         LoanDetailSummaryCard(
             loan = loan,
             modifier = Modifier.fillMaxWidth(),
+            menu = { LoanMenu(loan, actions) },
         )
-        LoanPaidOffCard(loan, onPaidOff, onUndoPaidOff)
+        LoanEndedCard(loan)
 
         DashboardSummaryTransactionsSection(
             transactions = loanTransactions,
