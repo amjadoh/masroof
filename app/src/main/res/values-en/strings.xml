@@ -856,6 +856,11 @@
     <string name="schedule_next">Next payment</string>
     <string name="schedule_late">Payment with no debit seen</string>
     <string name="schedule_expected">expected</string>
+    <string name="schedule_unseen">Date passed, no debit message</string>
+    <plurals name="schedule_unseen_count">
+        <item quantity="one">%1$d payment passed its date with no debit message</item>
+        <item quantity="other">%1$d payments passed their dates with no debit message</item>
+    </plurals>
     <string name="schedule_done">Fully paid</string>
     <string name="schedule_origin_manual">Manual</string>
     <string name="schedule_origin_tamara">Tamara</string>

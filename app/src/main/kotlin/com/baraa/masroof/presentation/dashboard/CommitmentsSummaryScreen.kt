@@ -96,11 +96,12 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
         MasroofCard {
             overview.rows.filter { it.key !in lateKeys }.forEach { row ->
                 val paid = row.status == CommitmentPaymentStatus.PAID
-                val tint = if (paid) colors.inflow else colors.liability
+                val unseen = row.status == CommitmentPaymentStatus.UNSEEN
+                val tint = if (paid) colors.inflow else if (unseen) MaterialTheme.colorScheme.onSurfaceVariant else colors.liability
                 Row(Modifier.fillMaxWidth().clickable { onOpenCommitment(row) }.padding(vertical = MasroofReference.rowVertical),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofReference.rowGap)) {
-                    Surface(shape = MasroofShapes.small, color = if (paid) colors.inflowSoft else colors.liabilitySoft) {
+                    Surface(shape = MasroofShapes.small, color = if (paid) colors.inflowSoft else if (unseen) MaterialTheme.colorScheme.surfaceContainer else colors.liabilitySoft) {
                         Box(Modifier.size(MasroofReference.iconBox), contentAlignment = Alignment.Center) {
                             Icon(if (paid) MasroofIcons.success else MasroofIcons.calendar, null,
                                 Modifier.size(MasroofReference.icon), tint = tint)
@@ -109,14 +110,14 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap)) {
                         MasroofText(commitmentRowLabel(row), style = MasroofReference.pair)
                         row.expectedDate?.let { due ->
-                            val days = row.daysUntil(java.time.LocalDate.now()).takeIf { !paid }
+                            val days = row.daysUntil(java.time.LocalDate.now()).takeIf { !paid && !unseen }
                             val inGrace = row.source == CommitmentDashboardSource.LOAN || row.source == CommitmentDashboardSource.SCHEDULE
                             MasroofText(date.format(due) + (days?.let { " · " + if (it < 0 && inGrace) stringResource(R.string.home_due_waiting) else dueCountdown(it) } ?: ""),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (days != null && days < 0 && !inGrace) colors.liability else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         // One payment of a schedule (typed in, Tamara, Tabby): what is left of the whole after it.
-                        row.scheduleRemaining?.takeIf { !paid || it.amount.signum() > 0 }?.let { left ->
+                        row.scheduleRemaining?.takeIf { !paid && !unseen || it.amount.signum() > 0 }?.let { left ->
                             MasroofText(com.baraa.masroof.application.locale.AppDigits.display(
                                 stringResource(R.string.home_due_schedule_remaining, formatLocalizedMoney(left)) +
                                     if (row.scheduleConfirmed) "" else " · " + stringResource(R.string.data_state_expected)),
@@ -127,8 +128,9 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                             MasroofText(stringResource(R.string.commitment_price_changed, formatLocalizedMoney(before)),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        MasroofBadge(stringResource(if (row.paidOff) R.string.schedule_done else if (paid) R.string.dashboard_commitments_status_paid else R.string.dashboard_commitments_status_unpaid),
-                            if (paid) MasroofCardAccent.Inflow else MasroofCardAccent.Liability)
+                        MasroofBadge(stringResource(if (row.paidOff) R.string.schedule_done else if (paid) R.string.dashboard_commitments_status_paid
+                            else if (unseen) R.string.schedule_unseen else R.string.dashboard_commitments_status_unpaid),
+                            if (paid) MasroofCardAccent.Inflow else if (unseen) MasroofCardAccent.Account else MasroofCardAccent.Liability)
                         row.paymentMatchIssue?.let { issue ->
                             MasroofText(stringResource(when (issue) {
                                 CommitmentMatchIssue.AMBIGUOUS_PAYMENT -> R.string.commitment_payment_ambiguous

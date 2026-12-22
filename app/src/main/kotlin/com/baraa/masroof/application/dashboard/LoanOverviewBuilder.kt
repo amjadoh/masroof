@@ -13,6 +13,7 @@ import com.baraa.masroof.domain.model.RawSms
 import com.baraa.masroof.domain.period.FinancialPeriod
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
 import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
+import com.baraa.masroof.domain.rules.LiabilityFundingLedger
 import com.baraa.masroof.parsing.repository.ParsedEventRecord
 import java.math.BigDecimal
 import java.time.Duration
@@ -142,7 +143,58 @@ object LoanOverviewBuilder {
                 // To the minute, as the banks write it.
                 else LoanMoment(tx.occurredAt.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), paid = paid, transactionId = tx.id)
             }
-            return lender + outside
+            return withoutCoveredParts(lender, outside, loan, payments)
+        }
+
+        /**
+         * Money paid in from another bank already took the balance down. An installment the lender then takes from it
+         * takes down only what that money did not cover: a wholly covered one is marked by the ledger
+         * ([FinanceCompanyPolicy.markInside]) and has no amount here, a partly covered one keeps its other part.
+         */
+        private fun withoutCoveredParts(lender: List<LoanMoment>, outside: List<LoanMoment>, loan: LoanRegistryEntry,
+            payments: List<FinancialTransaction>): List<LoanMoment> {
+            val byId = payments.associateBy { it.id }
+            fun day(at: Instant) = at.atZone(zoneId).toLocalDate()
+            val fed = outside.mapNotNull { moment ->
+                val tx = byId[moment.transactionId]?.takeIf { it.destinationContainerId?.startsWith("loan:${loan.bank.id}:") == true } ?: return@mapNotNull null
+                val from = tx.sourceContainerId?.split(':')?.getOrNull(1)
+                if (from == null || from.equals(loan.bank.id, ignoreCase = true)) null else day(moment.at) to moment.paid.orZero()
+            }
+            if (fed.isEmpty()) return lender + outside
+            // What wholly covered debits (installments and fees) took of that money.
+            val taken = payments.filter { FinanceCompanyPolicy.insideOriginalType(it) != null && it.sourceContainerId?.contains(":${loan.bank.id}:") == true }
+                .map { day(it.occurredAt) to amount(it).orZero() }
+            var pool = BigDecimal.ZERO
+            var fedOn: LocalDate? = null
+            var nextFed = 0
+            var nextTaken = 0
+            val feeds = fed.sortedBy { it.first }
+            val takes = taken.sortedBy { it.first }
+            fun advanceTo(on: LocalDate) {
+                while (true) {
+                    val feed = feeds.getOrNull(nextFed)?.takeIf { !it.first.isAfter(on) }
+                    val take = takes.getOrNull(nextTaken)?.takeIf { !it.first.isAfter(on) }
+                    if (feed != null && (take == null || !feed.first.isAfter(take.first))) {
+                        if (fedOn?.plusDays(LiabilityFundingLedger.POOL_DAYS)?.isBefore(feed.first) == true) pool = BigDecimal.ZERO
+                        pool += feed.second
+                        fedOn = feed.first
+                        nextFed++
+                    } else if (take != null) {
+                        pool = (pool - take.second).max(BigDecimal.ZERO)
+                        nextTaken++
+                    } else break
+                }
+                if (fedOn?.plusDays(LiabilityFundingLedger.POOL_DAYS)?.isBefore(on) == true) pool = BigDecimal.ZERO
+            }
+            val rest = lender.sortedBy { it.at }.map { moment ->
+                val paid = moment.paid ?: return@map moment
+                advanceTo(day(moment.at))
+                val covered = pool.min(paid)
+                if (covered.signum() == 0) return@map moment
+                pool -= covered
+                moment.copy(paid = (paid - covered).takeIf { it.signum() > 0 })
+            }
+            return rest + outside
         }
 
         /** A transfer to the lender by name, when the lender is this loan's own. */

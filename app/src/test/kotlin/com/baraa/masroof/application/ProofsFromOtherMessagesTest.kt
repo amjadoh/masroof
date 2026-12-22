@@ -357,6 +357,73 @@ class ProofsFromOtherMessagesTest {
         assertTrue(unseen().isEmpty())
     }
 
+    private val chainStart = at("2026-03-01T09:00:00Z")
+    private fun onStep(step: Int): Instant = chainStart.plus(Duration.ofHours(10L * step))
+    private fun sabBuy(amount: String, at: Instant, left: String, card: String = "6543") =
+        "شراء عبر نقاط البيع\nباستخدام بطاقة الأول Visa Noon الائتمانية ($card) لدى TEST SHOP بمبلغ SAR $amount\nتاريخ: " +
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(zone).format(at) + "\nالرصيد: SAR $left"
+
+    /** Purchases of 10; before the one of step 18 another 130 left the card, and its message is not among these. */
+    private suspend fun aCardWithOneMissing(c: AppContainer, last: Int = 48) {
+        setUp(c, SAB, "4321", "6543")
+        for (step in 0..last) c.send("s$step", "SAB", sabBuy("10.00", onStep(step), leftAfter(step)), onStep(step))
+    }
+    private fun leftAfter(step: Int) = (4990 - step * 10 - (if (step >= 18) 130 else 0)).toString()
+    private suspend fun unseen(c: AppContainer) =
+        c.financialTransactionRepository.listAll().filter { it.categoryId == com.baraa.masroof.domain.rules.CardBalanceGaps.CATEGORY }
+
+    @Test
+    fun aPurchaseWhoseMessageCameAfterLaterOnesCountsOnce() = fixture { c ->
+        // Long enough that the late message itself does not make the card look unreliable.
+        aCardWithOneMissing(c, last = 90)
+        settle(c)
+        assertEquals(1, unseen(c).size)
+        // Its message arrives after three later ones, with the balance of its own time.
+        val real = c.send("late", "SAB", sabBuy("130.00", onStep(17).plus(Duration.ofHours(4)), "4690"), onStep(21).plus(Duration.ofHours(2)))
+        settle(c)
+        assertTrue(unseen(c).toString(), unseen(c).isEmpty())
+        assertEquals("130.00", c.posted(real).amount.amount.setScale(2).toPlainString())
+    }
+
+    @Test
+    fun aPurchaseTheOwnerIgnoredNeverComesBackAsAnUnseenOne() = fixture { c ->
+        aCardWithOneMissing(c)
+        val said = c.send("said", "SAB", sabBuy("130.00", onStep(17).plus(Duration.ofHours(4)), "4690"), onStep(17).plus(Duration.ofHours(4)))
+        settle(c)
+        assertTrue(unseen(c).isEmpty())
+        c.transactionIgnoreService.ignore(c.posted(said).id)
+        settle(c)
+        assertNull(c.financialTransactionRepository.findByRawSmsId(said))
+        assertTrue(unseen(c).toString(), unseen(c).isEmpty())
+    }
+
+    @Test
+    fun aMessageThatNamesMoneyAndWasNotReadLeavesTheGapUnproven() = fixture { c ->
+        aCardWithOneMissing(c)
+        c.send("unread", "SAB", "عملية جديدة على حسابك\nمبلغ: SAR 130.00\nالتفاصيل في التطبيق", onStep(17).plus(Duration.ofHours(4)))
+        settle(c)
+        assertTrue(unseen(c).toString(), unseen(c).isEmpty())
+    }
+
+    @Test
+    fun aMovementOnAnotherCardOfTheBankLeavesTheGapUnproven() = fixture { c ->
+        aCardWithOneMissing(c)
+        ownCard(c, SAB, "7171", CardType.CREDIT)
+        // The second card shares the first one's limit.
+        val other = c.send("other", "SAB", sabBuy("130.00", onStep(17).plus(Duration.ofHours(4)), "4690", card = "7171"), onStep(17).plus(Duration.ofHours(4)))
+        settle(c)
+        assertEquals("card:$SAB:7171", c.posted(other).sourceContainerId)
+        assertTrue(unseen(c).toString(), unseen(c).isEmpty())
+    }
+
+    @Test
+    fun aChangedLimitIsNamedByItsMessage() {
+        fun says(body: String) = com.baraa.masroof.application.transaction.UnseenCardMovements.speaksOfLimit(body)
+        assertTrue(says("عزيزي العميل\nتم تخفيض الحد الائتماني لبطاقتك"))
+        assertTrue(says("Your credit limit has been reduced"))
+        assertTrue(!says("كشف الحساب\nالمبلغ المستحق: SAR 12.00"))
+    }
+
     /** The bank's own message is there but could not be read completely, before or after its code: the code posts nothing. */
     @Test
     fun aConfirmationThatIsOnlyDoubtfulStopsTheCodeInBothOrders() {
@@ -382,6 +449,36 @@ class ProofsFromOtherMessagesTest {
         val code = c.send("code", SNB_SENDER, code("300"), at("2026-05-10T09:00:00Z"))
         c.send("other", STC_SENDER, "حوالة داخلية صادرة\nبـ: 300.00ر.س\nإلى: فلان الاختبار\nحساب:5514*\nفي:10/05/26 13:00", at("2026-05-10T10:00:00Z"))
         c.send("p2", SNB_SENDER, purchase("30", "10/05/26 15:00", "310.00"), at("2026-05-10T12:00:00Z"))
+        settle(c)
+        assertNull(c.financialTransactionRepository.findByRawSmsId(code))
+    }
+
+    /** The code failed and the owner sent the same sum from the same account another way: that movement already counts. */
+    @Test
+    fun theSameSumSentFromTheSameAccountStopsTheCode() = fixture { c ->
+        setUp(c, SNB, "2345", "8765")
+        c.send("p1", SNB_SENDER, purchase("60", "09/05/26 12:00", "40.00"), at("2026-05-09T09:00:00Z"))
+        val code = c.send("code", SNB_SENDER, code("300"), at("2026-05-10T09:00:00Z"))
+        c.send("p2", SNB_SENDER, purchase("30", "10/05/26 15:00", "310.00"), at("2026-05-10T12:00:00Z"))
+        c.financialTransactionRepository.saveWithoutSms(FinancialTransaction(id = "statement:line", type = FinancialTransactionType.BILL_PAYMENT,
+            amount = com.baraa.masroof.core.money.Money.of("300.00", com.baraa.masroof.core.money.Currency.SAR), occurredAt = at("2026-05-10T10:00:00Z"),
+            sourceContainerId = "account:$SNB:2345", destinationContainerId = null, merchant = null, counterparty = null, categoryId = null, linkedParsedEventIds = emptyList()))
+        settle(c)
+        assertNull(c.financialTransactionRepository.findByRawSmsId(code))
+    }
+
+    /** After the first pass only recent messages are read: a code at the edge of them is not judged from half its evidence. */
+    @Test
+    fun aCodeAtTheEdgeOfWhatIsReadIsNotJudged() = fixture { c ->
+        setUp(c, SNB, "2345", "8765")
+        c.send("other", SNB_SENDER, code("1"), Instant.now().minus(Duration.ofDays(1)))
+        settle(c)
+        val edge = Instant.now().minus(Duration.ofDays(14))
+        // The bank's own word of it lies just before what is read now.
+        c.send("said", SNB_SENDER, repayment("300", "340.00", "*9999"), edge.minus(Duration.ofMinutes(3)))
+        c.send("p1", SNB_SENDER, purchase("60", "09/05/26 12:00", "40.00"), edge.plus(Duration.ofMinutes(3)))
+        val code = c.send("code", SNB_SENDER, code("300"), edge.plus(Duration.ofMinutes(5)))
+        c.send("p2", SNB_SENDER, purchase("30", "10/05/26 15:00", "310.00"), edge.plus(Duration.ofHours(3)))
         settle(c)
         assertNull(c.financialTransactionRepository.findByRawSmsId(code))
     }

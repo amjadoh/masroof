@@ -241,6 +241,41 @@ class LoanArchiveTest {
             assertNull(body, reason(body))
     }
 
+    @Test fun oneInstallmentSettledOrSomethingElseClosedLeavesTheLoanRunning() {
+        val before = Installment("2026-04-05", "500", "7000")
+        fun reason(body: String) = build("2026-05-10", listOf(before, Installment("2026-05-05", "500", null, body = body))).loans.single().end?.reason
+        for (body in listOf("تم تسوية قسط التمويل بنجاح", "اكتمل سداد قسط التمويل لشهر مايو", "Your loan installment has been settled", "تم إغلاق الشكوى\nبخصوص التمويل الشخصي",
+            "التمويل الشخصي\nتم إغلاق الشكوى", "تم إغلاق البلاغ الخاص بالتمويل", "تم تسوية المبلغ\nقسط التمويل", "قسط التمويل الشخصي\nتمت التسوية بنجاح", "تم سداد دفعتك من التمويل بالكامل"))
+            assertNull(body, reason(body))
+        for (body in listOf("اكتمل سداد القسط الأخير من التمويل", "تم تسوية آخر قسط من التمويل", "Your final loan installment has been settled", "التمويل الشخصي\nتم الإقفال"))
+            assertEquals(body, LoanEndReason.BANK_SAID_CLOSED, reason(body))
+    }
+
+    /** 600 came from another bank; the lender then took 700: only the 100 it did not cover is new money. */
+    @Test fun anInstallmentPartlyCoveredTakesDownOnlyTheRest() {
+        val known = Installment("2026-03-05", "700", "7000")
+        val partly = build("2026-04-10", listOf(known, Installment("2026-04-05", "700", null)), others = listOf(outside("fed", "2026-04-01", "600")))
+        assertEquals("6300.00", partly.left())
+        assertEquals("700.00", partly.loans.single().salaryPeriodPayment.amount.setScale(2).toPlainString())
+        // What came in long before was used up then, and one after the installment feeds the next.
+        assertEquals("5700.00", build("2026-04-10", listOf(known, Installment("2026-04-05", "700", null)), others = listOf(outside("after", "2026-04-08", "600"))).left())
+        assertEquals("7000.00", build("2026-04-10", listOf(known), others = listOf(outside("old", "2026-01-01", "600"))).left())
+    }
+
+    /** One date passed two days ago and is not late yet, the next is ahead: two installments, two rows, both owed. */
+    @Test fun aDatePassedWithinTheGraceAndTheNextOneAreTwoRows() {
+        val taken = listOf(Installment("2026-02-26", "500", null), Installment("2026-03-26", "500", null))
+        val rows = rows(build("2026-04-28", taken), "2026-04-28").rows.filter { it.status == CommitmentPaymentStatus.UNPAID }
+        assertEquals(listOf(LocalDate.parse("2026-04-26"), LocalDate.parse("2026-05-26")), rows.map { it.expectedDate })
+        assertEquals(2, rows.map { it.key }.distinct().size)
+        assertEquals(2, CommitmentDues.unique(rows, LocalDate.parse("2026-04-28")).size)
+        // The next period's own date is another installment, not a copy of this one.
+        val next = CommitmentsOverviewBuilder.build(FinancialPeriodPolicy.periodContaining(LocalDate.parse("2026-05-28")), emptyList(),
+            CreditFacilitiesOverview(emptyList(), emptyList(), Currency.SAR), build("2026-05-28", taken, today = "2026-04-28"), emptyList(), Currency.SAR, emptyMap(), zone).rows
+        val both = CommitmentDues.unique(rows + next, LocalDate.parse("2026-04-28"))
+        assertTrue(both.mapNotNull { it.dueDate }.containsAll(listOf(LocalDate.parse("2026-04-26"), LocalDate.parse("2026-05-26"), LocalDate.parse("2026-06-26"))))
+    }
+
     @Test fun anEndTheOwnerTookBackDoesNotEndItAgain() {
         val kept = listOf(LoanMark(bank.id, LoanType.PERSONAL, LoanMark.Kind.KEPT_OPEN, day("2026-05-05")))
         assertNull(build("2026-06-10", lastOne, marks = kept).loans.single().end)

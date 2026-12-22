@@ -15,7 +15,8 @@ import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 
 @Serializable
-data class StoredScheduledPayment(val number: Int, val dueDate: String, val amount: String, val markedPaidOn: String? = null)
+data class StoredScheduledPayment(val number: Int, val dueDate: String, val amount: String, val markedPaidOn: String? = null,
+    val saidLateOn: String? = null)
 
 @Serializable
 data class StoredPaymentSchedule(
@@ -128,7 +129,7 @@ class PaymentScheduleStore(private val file: File) {
         name = schedule.name,
         currency = (schedule.payments.firstOrNull()?.amount?.currency ?: schedule.total?.currency ?: Currency.SAR).name,
         payments = schedule.payments.map {
-            StoredScheduledPayment(it.number, it.dueDate.toString(), it.amount.amount.toPlainString(), it.markedPaidOn?.toString())
+            StoredScheduledPayment(it.number, it.dueDate.toString(), it.amount.amount.toPlainString(), it.markedPaidOn?.toString(), it.saidLateOn?.toString())
         },
         accountKey = schedule.accountKey,
         total = schedule.total?.amount?.toPlainString(),
@@ -143,7 +144,7 @@ class PaymentScheduleStore(private val file: File) {
             origin = PaymentScheduleOrigin.valueOf(stored.origin),
             name = stored.name,
             payments = stored.payments.map {
-                ScheduledPayment(it.number, LocalDate.parse(it.dueDate), Money.of(it.amount, currency), it.markedPaidOn?.let(LocalDate::parse))
+                ScheduledPayment(it.number, LocalDate.parse(it.dueDate), Money.of(it.amount, currency), it.markedPaidOn?.let(LocalDate::parse), it.saidLateOn?.let(LocalDate::parse))
             },
             accountKey = stored.accountKey,
             total = stored.total?.let { Money.of(it, currency) },

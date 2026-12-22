@@ -1,5 +1,9 @@
 package com.baraa.masroof.application.commitment
 
+import com.baraa.masroof.application.dashboard.CommitmentDues
+import com.baraa.masroof.application.dashboard.CommitmentPaymentStatus
+import com.baraa.masroof.application.dashboard.CommitmentsOverviewBuilder
+import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.FinancialTransaction
@@ -140,6 +144,61 @@ class PayLaterSmsReaderTest {
         assertEquals("2026-03-20", plan.payments.first().dueDate.toString())
         assertEquals("2026-08-20", plan.payments.last().dueDate.toString())
         assertTrue(plan.payments.all { it.amount == sar("400.00") && it.markedPaidOn == null })
+    }
+
+    /** The service takes each payment from the card itself, so a debit message that never came says nothing about being late. */
+    @Test
+    fun aPayLaterDateThatPassedIsLateOnlyWhenTheServiceSaysSo() {
+        val plan = tamara("تأكيد دفعة مقسمة إلى 3\nالمتجر: Test Store\nالطلب: 900.00 SAR\nالتاريخ: 14/04/2026", "2026-03-14")
+        val today = LocalDate.parse("2026-04-24")
+        fun states(schedule: PaymentSchedule, on: LocalDate = today) = PaymentSchedules.states(listOf(schedule), emptyList(), zone, since = on.minusDays(60), today = on)
+        val period = com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(today)
+        fun rows(schedule: PaymentSchedule) = CommitmentsOverviewBuilder.buildScheduleRows(states(schedule), period, Currency.SAR)
+
+        assertEquals(listOf(false, true, false), states(plan).map { it.unseen })
+        assertEquals(sar("300.00"), states(plan).first().remaining)
+        assertEquals(CommitmentPaymentStatus.UNSEEN, rows(plan).single().status)
+        // Neither owed, nor late, nor asked about.
+        assertTrue(CommitmentDues.unique(rows(plan), today).isEmpty())
+        assertTrue(com.baraa.masroof.application.credit.CommitmentPaymentAlerts.alerts(rows(plan), emptyList(), today).isEmpty())
+        // Months later it is still not called paid.
+        assertFalse(states(plan, LocalDate.parse("2026-07-24"))[1].paid)
+        // One not due yet is as before.
+        assertEquals(listOf(false, false, false), states(plan, LocalDate.parse("2026-04-14")).map { it.unseen })
+
+        // The service writes that it is late: now it is, and it counts.
+        val said = PayLaterSmsReader.read("Tamara", "دفعتك بقيمة 300.00 SAR لطلبك من Test Store متأخرة. سددها من التطبيق", LocalDate.parse("2026-04-18"))!!
+        val late = PayLaterSchedules.apply(listOf(plan), said).single()
+        assertEquals(LocalDate.parse("2026-04-18"), late.payments[1].saidLateOn)
+        assertEquals(DueState.OVERDUE, CommitmentDues.unique(rows(late), today).single().state)
+        assertEquals(sar("600.00"), states(late).first().remaining)
+        assertEquals(listOf(late), PayLaterSchedules.apply(listOf(late), said))
+        // Its debit arrives after all: paid.
+        assertTrue(PaymentSchedules.states(listOf(late), listOf(debit("d", "300.00", "2026-04-20", "TAMARA")), zone, today = today)[1].paid)
+        // It survives the file.
+        val store = com.baraa.masroof.data.schedule.PaymentScheduleStore(java.io.File.createTempFile("schedules", ".json").apply { delete(); deleteOnExit() })
+        store.put(late)
+        assertEquals(late, store.all().single())
+    }
+
+    @Test
+    fun onlyAWordAboutAPaymentThatPassedMakesItLate() {
+        val plan = tamara("تأكيد دفعة مقسمة إلى 3\nالمتجر: Test Store\nالطلب: 900.00 SAR\nالتاريخ: 14/04/2026", "2026-03-14")
+        fun after(body: String, day: String, sender: String = "Tamara", schedules: List<PaymentSchedule> = listOf(plan)): List<LocalDate?> {
+            val message = PayLaterSmsReader.read(sender, body, LocalDate.parse(day)) ?: return emptyList()
+            return PayLaterSchedules.apply(schedules, message).flatMap { schedule -> schedule.payments.map { it.saidLateOn } }.filterNotNull()
+        }
+        val day = LocalDate.parse("2026-04-17")
+        for (body in listOf("لم نتمكن من خصم دفعتك بقيمة 300.00 SAR", "تذكير: دفعتك بقيمة 300.00 ر.س مستحقة", "Your payment of SAR 300.00 is overdue"))
+            assertEquals(body, listOf(day), after(body, "2026-04-17"))
+        for (body in listOf("سدد دفعتك لتجنب رسوم التأخير", "في حال تأخر دفعتك سيتم إيقاف حسابك", "تذكير: دفعتك القادمة بقيمة 300.00 SAR خلال يومين", "رمز التحقق 0000", "لم نتمكن من خصم دفعتك بقيمة 77.00 SAR"))
+            assertEquals(body, emptyList<LocalDate>(), after(body, "2026-04-17"))
+        // Before any date passed, or just before the next one, a reminder is about what is ahead.
+        assertTrue(after("تذكير: دفعتك بقيمة 300.00 SAR مستحقة", "2026-04-12").isEmpty())
+        assertTrue(after("تذكير: دفعتك بقيمة 300.00 SAR مستحقة", "2026-05-12").isEmpty())
+        // Two orders fit: none is guessed.
+        val other = plan.copy(id = "other", name = "Other Store")
+        assertTrue(after("لم نتمكن من خصم دفعتك بقيمة 300.00 SAR", "2026-04-17", schedules = listOf(plan, other)).isEmpty())
     }
 
     @Test

@@ -23,7 +23,10 @@ data class FinancingDebit(val financing: String, val at: Instant, val amount: Bi
  * Two things explain a payment the debits did not use up in those days: its money left the financing bank's own account
  * another way first (cash drawn from it, a transfer), or it was paid well ahead and the next debits, weeks later, took
  * exactly it. That payment then says nothing either way, and the others must prove more: three exact ones, one of them made up of several debits, which an ordinary
- * bill of an installment's size cannot be.
+ * bill of an installment's size cannot be. What is explained
+ * away must stay the exception: fewer payments than those proven exactly.
+ *
+ * When payments to two billers fit the same debits, nothing tells which one fed them: neither is proven by them.
  */
 object FinancingBillerProof {
     private val WINDOW: Duration = Duration.ofDays(7)
@@ -40,13 +43,23 @@ object FinancingBillerProof {
             val free = rows.sortedBy { it.at }.toMutableList()
             val months = hashMapOf<String, MutableSet<YearMonth>>()
             val against = hashSetOf<String>()
-            val explained = hashSetOf<String>()
+            val explained = hashMapOf<String, Int>()
+            val shared = hashSetOf<BillerPayment>()
             val exact = hashMapOf<String, Int>()
             val inParts = hashSetOf<String>()
             val outflows = otherOutflows.filter { it.financing == financing }
             for (payment in payments.sortedBy { it.at }) {
+                if (payment in shared) continue
                 val used = consumedExactly(payment, free)
-                if (used != null) {
+                val rivals = if (used == null) emptyMap() else payments.filter { it.billerCode != payment.billerCode && it !in shared }
+                    .associateWith { consumedExactly(it, free) }.filterValues { fits -> fits != null && fits.any(used::contains) }
+                if (used != null && rivals.isNotEmpty()) {
+                    for (each in rivals.keys + payment) {
+                        shared += each
+                        explained.merge(each.billerCode, 1, Int::plus)
+                    }
+                    free.removeAll(used.toSet() + rivals.values.flatMap { it.orEmpty() })
+                } else if (used != null) {
                     free.removeAll(used)
                     months.getOrPut(payment.billerCode) { hashSetOf() } += YearMonth.from(payment.at.atZone(zone))
                     exact.merge(payment.billerCode, 1, Int::plus)
@@ -56,12 +69,12 @@ object FinancingBillerProof {
                     val next = payments.filter { it.billerCode == payment.billerCode && it.at.isAfter(payment.at) }.minOfOrNull { it.at }
                     val waited = consumedExactly(payment, free, next?.let { minOf(WAITED, Duration.between(payment.at, it)) } ?: WAITED)
                     if (waited != null) free.removeAll(waited)
-                    if (waited != null || leftAnotherWay(payment, free, outflows)) explained += payment.billerCode else against += payment.billerCode
+                    if (waited != null || leftAnotherWay(payment, free, outflows)) explained.merge(payment.billerCode, 1, Int::plus) else against += payment.billerCode
                 }
             }
             // One financing has one way in: two billers with proof mean the amounts agree by chance somewhere.
             months.filterValues { it.size >= MONTHS }.keys.singleOrNull()?.takeIf { it !in against }
-                ?.takeIf { it !in explained || exact.getValue(it) >= EXACT_WHEN_EXPLAINED && it in inParts }?.let { found += it to financing }
+                ?.takeIf { it !in explained || explained.getValue(it) < exact.getValue(it) && exact.getValue(it) >= EXACT_WHEN_EXPLAINED && it in inParts }?.let { found += it to financing }
         }
         return found.groupBy({ it.first }, { it.second }).mapNotNull { (biller, financings) ->
             financings.singleOrNull()?.let { biller to it } }.toMap()

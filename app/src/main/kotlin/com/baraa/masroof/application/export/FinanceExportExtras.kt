@@ -31,7 +31,8 @@ object FinanceExportExtras {
         // The unpaid copy of a row wins over a paid copy of it from the next period.
         val installments = (overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows)
             .filter { it.source == CommitmentDashboardSource.LOAN || it.source == CommitmentDashboardSource.SCHEDULE }
-            .filter { it.amount.currency == Currency.SAR }
+            // One with no sign either way is not claimed as unpaid.
+            .filter { it.amount.currency == Currency.SAR && it.status != CommitmentPaymentStatus.UNSEEN }
             .sortedBy { it.status != CommitmentPaymentStatus.UNPAID }.distinctBy { it.key }
             .sortedWith(compareBy<CommitmentDashboardRow>({ it.expectedDate == null }, { it.expectedDate }, { it.key }))
             .map { row ->

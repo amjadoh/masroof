@@ -21,6 +21,8 @@ import java.time.YearMonth
 enum class CommitmentPaymentStatus {
     PAID,
     UNPAID,
+    /** Its date passed and no message says it was paid or that it is late ([ScheduledPaymentState.unseen]): shown, never owed. */
+    UNSEEN,
 }
 
 enum class CommitmentDashboardSource {
@@ -66,7 +68,7 @@ data class CommitmentDashboardRow(
 }
 
 /** What is still to pay comes first, nearest date first; undated rows and paid rows follow. Ties keep name order. */
-internal val DISPLAY_ORDER = compareBy<CommitmentDashboardRow> { it.status == CommitmentPaymentStatus.PAID }
+internal val DISPLAY_ORDER = compareBy<CommitmentDashboardRow> { listOf(CommitmentPaymentStatus.UNPAID, CommitmentPaymentStatus.UNSEEN, CommitmentPaymentStatus.PAID).indexOf(it.status) }
     .thenBy { it.expectedDate == null }.thenBy { it.expectedDate }.thenBy { it.displayName.lowercase() }
 
 /** A transfer to the lender ends the financing only when it is more than this many installments. */
@@ -173,7 +175,7 @@ object CommitmentsOverviewBuilder {
 
         var total = BigDecimal.ZERO.setScale(Money.SCALE, RoundingMode.HALF_EVEN)
         var paid = BigDecimal.ZERO.setScale(Money.SCALE, RoundingMode.HALF_EVEN)
-        rows.forEach { row ->
+        rows.filter { it.status != CommitmentPaymentStatus.UNSEEN }.forEach { row ->
             total = total.add(row.amount.amount)
             if (row.status == CommitmentPaymentStatus.PAID) {
                 paid = paid.add(row.amount.amount)
@@ -193,12 +195,12 @@ object CommitmentsOverviewBuilder {
 
     /**
      * A schedule's payments that fall in the period, and the unpaid ones before it (they are late, not gone).
-     * A paid payment shows what was actually taken.
+     * A paid payment shows what was actually taken. One with no sign either way shows in its own period only.
      */
     internal fun buildScheduleRows(states: List<ScheduledPaymentState>, salaryPeriod: FinancialPeriod,
         primaryCurrency: Currency): List<CommitmentDashboardRow> =
         states.filter { it.amount.currency == primaryCurrency && it.payment.dueDate.isBefore(salaryPeriod.endDateExclusive) }
-            .filter { state -> if (state.paid) !state.payment.dueDate.isBefore(salaryPeriod.startDate) else true }
+            .filter { state -> if (state.paid || state.unseen) !state.payment.dueDate.isBefore(salaryPeriod.startDate) else true }
             .map { state ->
                 CommitmentDashboardRow(
                     key = "schedule:${state.schedule.id}#${state.payment.number}",
@@ -206,7 +208,11 @@ object CommitmentsOverviewBuilder {
                     displayName = state.schedule.name,
                     amount = state.amount,
                     expectedDate = state.payment.dueDate,
-                    status = if (state.paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
+                    status = when {
+                        state.paid -> CommitmentPaymentStatus.PAID
+                        state.unseen -> CommitmentPaymentStatus.UNSEEN
+                        else -> CommitmentPaymentStatus.UNPAID
+                    },
                     paymentTransactionId = state.paidBy?.id,
                     accountKey = state.schedule.accountKey,
                     scheduleId = state.schedule.id,
@@ -214,7 +220,7 @@ object CommitmentsOverviewBuilder {
                     installmentCount = state.count,
                     scheduleRemaining = state.remaining,
                     scheduleConfirmed = state.schedule.confirmed,
-                    paidOff = state.paid && state.remaining.amount.signum() == 0,
+                    paidOff = state.paid && state.remaining.amount.signum() == 0 && states.none { it.unseen && it.schedule.id == state.schedule.id },
                 )
             }
 
@@ -424,9 +430,11 @@ object CommitmentsOverviewBuilder {
         // Over: what was paid this period still shows, and nothing is left to pay.
         if (loan.end != null || loan.remainingBalance?.amount?.signum() == 0) return listOfNotNull(paid)
         val dues = loan.dues
-        if (dues != null) return listOfNotNull(paid) + dues.map { due ->
-            // The one date ahead keeps the loan's own key, so the next period's copy of it is the same row.
-            row(if (due.late || due.markedPaid || paid != null) "$key#${due.on}" else key, due.amount, due.on, due.markedPaid)
+        if (dues != null) {
+            // The first date ahead keeps the loan's own key; every other one has its day in its key, a date that passed
+            // days ago and is not late yet and those of a period still to come included, so no two are ever the same row.
+            val ahead = if (loan.asOf?.isBefore(salaryPeriod.startDate) == true) null else dues.firstOrNull { !it.late && !it.markedPaid && (loan.asOf == null || !it.on.isBefore(loan.asOf)) }
+            return listOfNotNull(paid) + dues.map { due -> row(if (due !== ahead || paid != null) "$key#${due.on}" else key, due.amount, due.on, due.markedPaid) }
         }
         if (paid != null) return listOf(paid)
         if (looksQuiet(loan, salaryPeriod, zoneId)) return emptyList()

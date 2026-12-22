@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.baraa.masroof.MasroofApplication
@@ -142,7 +143,10 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
     states.groupBy { it.schedule.id }.values.forEach { payments ->
         val schedule = payments.first().schedule
         val unpaid = payments.filterNot { it.paid }.sortedBy { it.payment.dueDate }
-        val next = unpaid.firstOrNull()
+        // Its date passed with no sign either way: said plainly, never as late.
+        val unseen = unpaid.filter { it.unseen }
+        val next = unpaid.firstOrNull { !it.unseen }
+        val markable = next ?: unseen.firstOrNull()
         val paidCount = payments.size - unpaid.size
         val extended = MasroofThemeExtras.extendedColors
         MasroofCard(Modifier.testTag("schedule-${schedule.id}")) {
@@ -155,9 +159,9 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
                     PaymentScheduleOrigin.TABBY -> R.string.schedule_origin_tabby
                 }), MasroofCardAccent.Account)
                 MasroofItemMenu(schedule.name, buildList {
-                    if (next != null) {
+                    if (markable != null) {
                         add(MasroofMenuItem(stringResource(R.string.loan_paid_off_action), "menu-paid-off") { onPaidOff(schedule.id) })
-                        add(MasroofMenuItem(stringResource(R.string.loan_installment_action), "menu-installment-paid") { onMarkPaid(schedule.id, next.payment.number) })
+                        add(MasroofMenuItem(stringResource(R.string.loan_installment_action), "menu-installment-paid") { onMarkPaid(schedule.id, markable.payment.number) })
                         // The service's own messages set the dates and amounts of its orders.
                         if (schedule.origin == PaymentScheduleOrigin.MANUAL) add(MasroofMenuItem(stringResource(R.string.owed_edit), "menu-edit") { onEdit(schedule.id) })
                     }
@@ -179,9 +183,11 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
             }
             MasroofText(AppDigits.display(stringResource(R.string.schedule_progress, paidCount, payments.size)),
                 style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (next == null) {
+            if (unseen.isNotEmpty()) MasroofText(AppDigits.display(pluralStringResource(R.plurals.schedule_unseen_count, unseen.size, unseen.size)),
+                Modifier.testTag("schedule-unseen"), style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (next == null && unseen.isEmpty()) {
                 MasroofBadge(stringResource(R.string.schedule_done), MasroofCardAccent.Inflow)
-            } else {
+            } else if (next != null) {
                 val late = !next.payment.dueDate.plusDays(com.baraa.masroof.application.dashboard.LoanRhythm.GRACE_DAYS).isAfter(today)
                 val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.payment.dueDate)
                 GlanceStatPair(stringResource(R.string.schedule_remaining), AppDigits.display(formatLocalizedMoney(payments.first().remaining)),

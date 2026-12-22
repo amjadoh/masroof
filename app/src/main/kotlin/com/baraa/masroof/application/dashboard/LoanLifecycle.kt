@@ -211,13 +211,20 @@ object LoanRhythm {
     private const val SIZES = 6
 }
 
-/** The bank's own words that a financing is over. Offers, requests, refusals and a single installment do not count. */
+/**
+ * The bank's own words that a financing is over. Offers, requests, refusals and a single installment do not count,
+ * except the last one; nor does something else that was closed (a complaint, a ticket). The financing must be named in
+ * the same line or in the title: a line below that only mentions it says nothing about what was closed.
+ */
 object LoanClosingWords {
     private val SUBJECT = Regex("تمويل|قرض|\\bloan\\b|\\bfinanc")
     private val NOT_DONE = setOf("لم", "لن", "لا", "ما", "غير", "تعذر", "فشل", "رفض", "طلب", "طلبك", "بطلب", "سيتم", "راح", "سوف", "اذا", "لو", "عند",
         "سدد", "سددي", "بادر", "يمكنك", "تقدر", "احصل", "واحصل", "استفد", "واستفد", "عرض", "عرضنا", "السماح", "صلاحيه", "مهله", "ترغب", "للاستفاده",
         "not", "if", "can", "could", "will", "offer", "request", "unable", "failed", "when", "get", "enjoy", "until")
-    private val INSTALLMENT = Regex("قسط|دفعه|installment|instalment")
+    private val INSTALLMENT = Regex("قسط|دفعه|دفعت|installment|instalment")
+    private val LAST_INSTALLMENT = Regex("(?:اخر|\\blast|\\bfinal)\\s+(?:loan\\s+|financing\\s+)?(?:ال)?(?:قسط|دفعه|installment|instalment|payment)|(?:قسط|دفع[هت])\\S*\\s+(?:ال)?(?:اخير|نهائي)")
+    /** What a bank also closes or settles, that is not the financing. */
+    private val SOMETHING_ELSE = Regex("شكو|بلاغ|تذكره|استفسار|ملاحظت|complaint|ticket|\\bcase\\b|inquiry|enquiry")
     private val PAID_IN_FULL = Regex("(?:تم|تمت|جري)\\s+(?:\\S+\\s+){0,2}?(?:ال)?(?:سداد|تسديد)\\s+(?:\\S+\\s+){0,2}?(?:ال)?(?:مبكر|كامل|بالكامل|كاملا)" +
         "|(?:تم|تمت|جري)\\s+(?:بالكامل|كامل)\\s+(?:ال)?سداد")
     private val CLOSED = Regex("(?:تم|تمت|جري)\\s+(?:\\S+\\s+)?(?:ال)?(?:اقفال|اغلاق|انهاء|تسويه)(?:\\s|$)" +
@@ -228,9 +235,12 @@ object LoanClosingWords {
 
     fun closes(body: String): Boolean {
         val text = fold(body)
-        if (!SUBJECT.containsMatchIn(text)) return false
+        val title = text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
         return text.split('\n', '.', '!', '؟', '?').any { line ->
-            val said = CLOSED.containsMatchIn(line) || PAID_IN_FULL.containsMatchIn(line) && !INSTALLMENT.containsMatchIn(line)
+            // What was closed: named in the line itself, or in the title over it.
+            val about = if (SUBJECT.containsMatchIn(line)) line else "$title $line"
+            val said = (CLOSED.containsMatchIn(line) || PAID_IN_FULL.containsMatchIn(line)) && SUBJECT.containsMatchIn(about) &&
+                (!INSTALLMENT.containsMatchIn(about) || LAST_INSTALLMENT.containsMatchIn(about)) && !SOMETHING_ELSE.containsMatchIn(about)
             said && line.split(Regex("[^\\p{L}\\p{N}]+")).none { it in NOT_DONE || it.startsWith("طلب") }
         }
     }

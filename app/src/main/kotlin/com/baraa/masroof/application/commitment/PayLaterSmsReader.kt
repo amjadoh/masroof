@@ -14,6 +14,13 @@ sealed interface PayLaterMessage {
     /** The service received a payment of [amount] on [day]. */
     data class Received(val origin: PaymentScheduleOrigin, val amount: Money, val day: LocalDate) : PayLaterMessage
 
+    /**
+     * The service itself says a payment whose date passed is still not paid. [store] and [amount] when it names them.
+     * A [reminder] only asks for a payment: it is about a late one when it comes right after a date, with none near ahead.
+     */
+    data class Late(val origin: PaymentScheduleOrigin, val store: String?, val amount: Money?, val day: LocalDate,
+        val reminder: Boolean = false) : PayLaterMessage
+
     /** A payment of [amount] for the order from [store] falls on [dueDate]. */
     data class Upcoming(val origin: PaymentScheduleOrigin, val store: String, val amount: Money, val dueDate: LocalDate) : PayLaterMessage
 }
@@ -29,6 +36,8 @@ sealed interface PayLaterMessage {
  *   ([PaymentSchedules.states]).
  * - Tabby's long financing message states the total and the monthly installment.
  * - Tabby «لقد تلقينا سداد دفعتك» and Tamara «دفعة قادمة … مستحقة خلال يومين» confirm one payment.
+ * - Either one's own notice that a payment is late, or was not taken, marks that payment. Nothing else makes one late:
+ *   a debit message that never came does not.
  * Verification codes and everything else are not payments and read as null.
  */
 object PayLaterSmsReader {
@@ -43,6 +52,15 @@ object PayLaterSmsReader {
     private val TABBY_FINANCING_DATE = Regex("التاريخ\\s*:\\s*([0-9]{4})-([0-9]{2})-([0-9]{2})")
     private val TABBY_RECEIVED = Regex("تلقينا سداد دفعتك بمقدار\\s*$NUMBER\\s*SAR")
     private const val TABBY_EXPECTED_PAYMENTS = 4
+    private const val PAYMENT_WORD = "(?:دفعت|دفعة|قسط|payment|installment|instalment)"
+    private const val LATE_WORD = "(?:متأخر|تأخر|تأخير|فات موعد|تجاوز(?:ت)? موعد|مضى موعد|لم يتم (?:سداد|خصم|دفع)|لم نتمكن من (?:خصم|تحصيل|سحب)|تعذر (?:خصم|تحصيل|سحب)|overdue|past due|\\blate\\b|missed|(?:could ?n.t|unable to) (?:collect|charge|process))"
+    private val LATE_NOTICE = Regex("$PAYMENT_WORD.{0,80}$LATE_WORD|$LATE_WORD.{0,80}$PAYMENT_WORD", RegexOption.IGNORE_CASE)
+    private val REMINDER = Regex("(?:تذكير|نذكرك|reminder).{0,80}$PAYMENT_WORD|$PAYMENT_WORD.{0,80}(?:ما زالت|لا تزال|مازالت|still) .{0,20}(?:مستحق|غير مدفوع|due|unpaid)", RegexOption.IGNORE_CASE)
+    private val AHEAD = Regex("قادم|القادم|خلال|غدا|غدًا|ستخصم|سيتم|upcoming|will be|tomorrow", RegexOption.IGNORE_CASE)
+    /** What would happen if it were late, or that nothing is. */
+    private val NOT_LATE = Regex("تجنب|لتفادي|لتجنب|في حال|إذا|اذا|بدون تأخير|بدون رسوم|avoid|\\bif\\b|no late|without", RegexOption.IGNORE_CASE)
+    private val LATE_AMOUNT = Regex("(?:SAR|ر\\.س\\.?|ريال)\\s*$NUMBER|$NUMBER\\s*(?:SAR|ر\\.س|ريال)", RegexOption.IGNORE_CASE)
+    private val LATE_STORE = Regex("(?:لطلبك من|طلبك من|لدى|order (?:from|at))\\s+([^\\n.،,]+)", RegexOption.IGNORE_CASE)
 
     fun origin(sender: String): PaymentScheduleOrigin? = when (sender.trim().lowercase()) {
         "tamara" -> PaymentScheduleOrigin.TAMARA
@@ -54,12 +72,21 @@ object PayLaterSmsReader {
         val origin = origin(sender) ?: return null
         val text = latinDigits(body)
         return runCatching {
-            when (origin) {
+            late(origin, text, receivedOn) ?: when (origin) {
                 PaymentScheduleOrigin.TAMARA -> tamara(text, receivedOn)
                 PaymentScheduleOrigin.TABBY -> tabby(text, receivedOn)
                 PaymentScheduleOrigin.MANUAL -> null
             }
         }.getOrNull()
+    }
+
+    private fun late(origin: PaymentScheduleOrigin, text: String, receivedOn: LocalDate): PayLaterMessage? {
+        // A dot inside a number or «ر.س» does not end a sentence.
+        val sentences = text.split(Regex("[\\n!؟?]|\\.\\s")).filterNot(NOT_LATE::containsMatchIn)
+        val said = sentences.any(LATE_NOTICE::containsMatchIn)
+        if (!said && sentences.none { REMINDER.containsMatchIn(it) && !AHEAD.containsMatchIn(it) }) return null
+        val amount = LATE_AMOUNT.findAll(text).toList().singleOrNull()?.groupValues?.let { it[1].ifEmpty { it[2] } }?.let(::money)
+        return PayLaterMessage.Late(origin, LATE_STORE.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }, amount, receivedOn, reminder = !said)
     }
 
     private fun tamara(text: String, receivedOn: LocalDate): PayLaterMessage? {
@@ -144,11 +171,15 @@ object PayLaterSchedules {
     private val SAME = BigDecimal("0.01")
     private const val RECEIVED_WINDOW_DAYS = 20L
     private const val UPCOMING_WINDOW_DAYS = 6L
+    private const val LATE_WINDOW_DAYS = 45L
+    private const val REMINDER_DAYS = 10L
 
     /**
      * [schedules] after [message]; the same list when the message changes nothing.
      * - A plan is added once.
      * - A received payment marks the nearest unpaid payment of that amount.
+     * - A late notice marks the unpaid payment it is about: past its date, of its amount and store when it names them,
+     *   the last one of the only order that fits. When several orders fit, none is marked.
      * - An upcoming payment corrects the nearest unpaid payment of that store (its amount, its date, and the amount
      *   of those after it), and makes a one-payment schedule when the order itself was never seen.
      */
@@ -168,6 +199,24 @@ object PayLaterSchedules {
             if (target == null) schedules else schedules.map { schedule ->
                 if (schedule.id != target.first.id) schedule else schedule.copy(payments = schedule.payments.map {
                     if (it.number == target.second.number) it.copy(markedPaidOn = message.day) else it
+                })
+            }
+        }
+
+        is PayLaterMessage.Late -> {
+            val store = message.store?.let(PayLaterSmsReader::storeKey)
+            val target = schedules.filter { it.origin == message.origin && (store == null || sameStore(PayLaterSmsReader.storeKey(it.name), store)) }
+                .filterNot { schedule -> message.reminder && schedule.payments.any { !it.dueDate.isBefore(message.day) &&
+                    !it.dueDate.isAfter(message.day.plusDays(REMINDER_DAYS)) } }
+                .mapNotNull { schedule -> schedule.payments.filter { payment ->
+                    payment.markedPaidOn == null && payment.dueDate.isBefore(message.day) &&
+                        !payment.dueDate.isBefore(message.day.minusDays(if (message.reminder) REMINDER_DAYS else LATE_WINDOW_DAYS)) &&
+                        (message.amount == null || payment.amount.amount.subtract(message.amount.amount).abs() <= SAME)
+                }.maxByOrNull { it.dueDate }?.let { schedule to it } }
+                .singleOrNull()
+            if (target == null || target.second.saidLateOn != null) schedules else schedules.map { schedule ->
+                if (schedule.id != target.first.id) schedule else schedule.copy(payments = schedule.payments.map {
+                    if (it.number == target.second.number) it.copy(saidLateOn = message.day) else it
                 })
             }
         }

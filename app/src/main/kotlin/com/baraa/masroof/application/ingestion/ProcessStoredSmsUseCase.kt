@@ -66,6 +66,8 @@ class ProcessStoredSmsUseCase(
     private val reviewRepository: ReviewRepository? = null,
     private val debugProcessHalt: DebugProcessHaltProbe = DebugProcessHaltProbe.NONE,
     private val patternProcessing: (suspend (String, suspend () -> SmsIngestionResult, suspend () -> SmsIngestionResult) -> SmsIngestionResult)? = null,
+    /** Stands in for [patternProcessing] in the correction pass after an update, which also reads posted messages again. */
+    private val correctionProcessing: (suspend (String, suspend () -> SmsIngestionResult, suspend () -> SmsIngestionResult) -> SmsIngestionResult)? = null,
     /** Enqueues the one historical recovery pass after an interactive retry row is written. */
     private val onHistoricalRetry: (() -> Unit)? = null,
 ) {
@@ -148,7 +150,14 @@ class ProcessStoredSmsUseCase(
     suspend fun reparseAndStore(rawSms: RawSms, historicalBatch: Boolean = false,
         refreshSuccessfulUnposted: Boolean = false): SmsIngestionResult =
         processStoredEvidence(rawSms, logOutcome = false, deriveImmediately = false, historicalBatch = historicalBatch,
-            refreshSuccessfulUnposted = refreshSuccessfulUnposted)
+            refresh = if (refreshSuccessfulUnposted) StoredRefresh.UNPOSTED else StoredRefresh.NONE)
+
+    /** [reparseAndStore] for the correction pass after an update: a message the app itself posted is read again too. */
+    suspend fun rereadForCorrection(rawSms: RawSms): SmsIngestionResult =
+        processStoredEvidence(rawSms, logOutcome = false, deriveImmediately = false, historicalBatch = true, refresh = StoredRefresh.POSTED_TOO)
+
+    /** Which completely read messages a stored-message pass reads again. */
+    private enum class StoredRefresh { NONE, UNPOSTED, POSTED_TOO }
 
     /**
      * Adapter selection for stored evidence:
@@ -164,20 +173,20 @@ class ProcessStoredSmsUseCase(
         logOutcome: Boolean,
         deriveImmediately: Boolean = true,
         historicalBatch: Boolean = false,
-        refreshSuccessfulUnposted: Boolean = false,
+        refresh: StoredRefresh = StoredRefresh.NONE,
     ): SmsIngestionResult {
         val selected = explicitSelectionAdapter(rawSms)
         if (selected != null) {
-            return parseAndPersist(rawSms, selected, logOutcome, deriveImmediately, historicalBatch, refreshSuccessfulUnposted)
+            return parseAndPersist(rawSms, selected, logOutcome, deriveImmediately, historicalBatch, refresh)
         }
         val storedBank = parsedEventRepository.findByRawSmsId(rawSms.id)?.event?.bank
         val storedAdapter = storedBank?.let(bankSmsRegistry::adapterFor)
         if (storedAdapter != null) {
-            return parseAndPersist(rawSms, storedAdapter, logOutcome, deriveImmediately, historicalBatch, refreshSuccessfulUnposted)
+            return parseAndPersist(rawSms, storedAdapter, logOutcome, deriveImmediately, historicalBatch, refresh)
         }
         return when (val route = bankSmsRegistry.route(rawSms.sender, rawSms.body)) {
             is BankRoutingResult.Matched ->
-                parseAndPersist(rawSms, route.adapter, logOutcome, deriveImmediately, historicalBatch, refreshSuccessfulUnposted)
+                parseAndPersist(rawSms, route.adapter, logOutcome, deriveImmediately, historicalBatch, refresh)
             is BankRoutingResult.Ambiguous ->
                 holdAmbiguousRoute(rawSms, route, logOutcome)
             is BankRoutingResult.SuspectedBank ->
@@ -185,7 +194,7 @@ class ProcessStoredSmsUseCase(
             is BankRoutingResult.NotMatched -> {
                 val sole = bankSmsRegistry.singleAdapterOrNull()
                 if (sole != null) {
-                    parseAndPersist(rawSms, sole, logOutcome, deriveImmediately, historicalBatch, refreshSuccessfulUnposted)
+                    parseAndPersist(rawSms, sole, logOutcome, deriveImmediately, historicalBatch, refresh)
                 } else {
                     SmsIngestionResult.NotRelevant(reason = route.reason)
                 }
@@ -254,15 +263,15 @@ class ProcessStoredSmsUseCase(
         logOutcome: Boolean,
         deriveImmediately: Boolean,
         historicalBatch: Boolean = false,
-        refreshSuccessfulUnposted: Boolean = false,
+        refresh: StoredRefresh = StoredRefresh.NONE,
     ): SmsIngestionResult {
         if (adapter !is com.baraa.masroof.bank.MessagePatternSmsAdapter)
             return parseAndStore(rawSms, adapter, logOutcome, deriveImmediately, historicalBatch)
-        val protection = patternProcessing ?: return processingFailure(rawSms, "pattern_protection_unavailable", null, logOutcome)
+        val protection = (if (refresh == StoredRefresh.POSTED_TOO) correctionProcessing else patternProcessing) ?: return processingFailure(rawSms, "pattern_protection_unavailable", null, logOutcome)
         val result = protection(rawSms.id, {
             // Only an explicit stored-message refresh may revisit successful, unposted evidence.
             // PatternEvidenceProtection still preserves posted rows and every human decision.
-            if (!refreshSuccessfulUnposted && parsedEventRepository.findByRawSmsId(rawSms.id)?.event?.parseStatus == com.baraa.masroof.domain.model.ParseStatus.SUCCESS) {
+            if (refresh == StoredRefresh.NONE && parsedEventRepository.findByRawSmsId(rawSms.id)?.event?.parseStatus == com.baraa.masroof.domain.model.ParseStatus.SUCCESS) {
                 resumePatternEvidence(rawSms, logOutcome, deriveImmediately = false)
             } else {
                 val active = bankSmsRegistry.adapterFor(adapter.bank) as? com.baraa.masroof.bank.MessagePatternSmsAdapter

@@ -113,7 +113,7 @@ data class LiabilityMovement(
  */
 object LiabilityFundingLedger {
     private val TOLERANCE = BigDecimal("0.01")
-    private const val POOL_DAYS = 31L
+    const val POOL_DAYS = 31L
 
     fun coveredDebits(movements: List<LiabilityMovement>): Set<String> {
         val pool = hashMapOf<String, BigDecimal>()

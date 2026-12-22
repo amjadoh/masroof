@@ -74,7 +74,7 @@ private fun LoanBalanceSheet(loan: LoanOverview, onDismiss: () -> Unit, onSave: 
 internal fun CommitmentRowMenu(row: CommitmentDashboardRow, loan: LoanOverview?, actions: OwedItemActions?, onEdit: () -> Unit) {
     if (actions == null) return
     val undo = LocalUndoBar.current
-    val unpaid = row.status == CommitmentPaymentStatus.UNPAID
+    val unpaid = row.status != CommitmentPaymentStatus.PAID
     val paidOff = stringResource(R.string.loan_paid_off_done)
     val installment = stringResource(R.string.loan_installment_done)
     val stopped = stringResource(R.string.owed_stopped_done)

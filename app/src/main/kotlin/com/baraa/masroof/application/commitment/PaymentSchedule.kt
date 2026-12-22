@@ -19,6 +19,8 @@ data class ScheduledPayment(
     val dueDate: LocalDate,
     val amount: Money,
     val markedPaidOn: LocalDate? = null,
+    /** Set when the pay-later service itself wrote, after the date, that this payment is late or still due. */
+    val saidLateOn: LocalDate? = null,
 )
 
 /**
@@ -49,6 +51,11 @@ data class ScheduledPaymentState(
     val paidOn: LocalDate?,
     /** Everything of this schedule still to pay, this payment included when it is unpaid. */
     val remaining: Money,
+    /**
+     * A pay-later payment whose date passed with no debit message, while its service never said it is late. The service
+     * takes it from the card by itself, so a missing message proves nothing: it is neither paid nor owed, nor asked about.
+     */
+    val unseen: Boolean = false,
 ) {
     val paid: Boolean get() = paidOn != null
     val count: Int get() = schedule.payments.size
@@ -110,9 +117,12 @@ object PaymentSchedules {
      *
      * A payment due before [since] with no movement and no mark is taken as settled long ago: its movements are no
      * longer looked at, and it is neither asked about nor counted in what remains.
+     *
+     * With [today], a pay-later payment whose date passed with no sign either way is [ScheduledPaymentState.unseen]
+     * and stays so: it is not counted in what remains, and age alone never makes it paid.
      */
     fun states(schedules: List<PaymentSchedule>, transactions: List<FinancialTransaction>, zoneId: ZoneId,
-        since: LocalDate? = null): List<ScheduledPaymentState> {
+        since: LocalDate? = null, today: LocalDate? = null): List<ScheduledPaymentState> {
         val resolved = schedules.map { withCountFromFirstDebit(it, transactions, zoneId) }
         val used = hashSetOf<String>()
         val paidBy = hashMapOf<String, FinancialTransaction>()
@@ -141,19 +151,22 @@ object PaymentSchedules {
             val rows = schedule.payments.sortedBy { it.number }.map { payment ->
                 val debit = paidBy[key(schedule, payment)]
                 if (debit != null) lastTaken = debit.amount
-                val settled = debit != null || payment.markedPaidOn != null || since != null && payment.dueDate.isBefore(since)
+                val unseen = today != null && schedule.origin != PaymentScheduleOrigin.MANUAL && debit == null && payment.markedPaidOn == null &&
+                    payment.saidLateOn == null && payment.dueDate.isBefore(today)
+                val settled = !unseen && (debit != null || payment.markedPaidOn != null || since != null && payment.dueDate.isBefore(since))
                 // One debit may have paid several payments: each shows its own amount.
                 val shared = debit != null && schedule.payments.count { paidBy[key(schedule, it)]?.id == debit.id } > 1
                 val amount = (if (shared) payment.amount else debit?.amount) ?: lastTaken?.takeIf { !schedule.confirmed && !settled } ?: payment.amount
-                PaymentRow(payment, debit, amount, settled)
+                PaymentRow(payment, debit, amount, settled, unseen)
             }
-            val remaining = rows.filterNot { it.settled }.fold(Money.zero(currencyOf(schedule))) { sum, row -> sum + row.amount }
+            val remaining = rows.filterNot { it.settled || it.unseen }.fold(Money.zero(currencyOf(schedule))) { sum, row -> sum + row.amount }
             rows.map { row ->
                 ScheduledPaymentState(
                     schedule = schedule, payment = row.payment, amount = row.amount, paidBy = row.debit,
                     paidOn = row.debit?.occurredAt?.atZone(zoneId)?.toLocalDate() ?: row.payment.markedPaidOn
                         ?: row.payment.dueDate.takeIf { row.settled },
                     remaining = remaining,
+                    unseen = row.unseen,
                 )
             }
         }
@@ -186,7 +199,7 @@ object PaymentSchedules {
         }
     }
 
-    private class PaymentRow(val payment: ScheduledPayment, val debit: FinancialTransaction?, val amount: Money, val settled: Boolean)
+    private class PaymentRow(val payment: ScheduledPayment, val debit: FinancialTransaction?, val amount: Money, val settled: Boolean, val unseen: Boolean)
 
     private fun currencyOf(schedule: PaymentSchedule) =
         schedule.payments.firstOrNull()?.amount?.currency ?: schedule.total?.currency ?: com.baraa.masroof.core.money.Currency.SAR
@@ -229,7 +242,8 @@ object PaymentSchedules {
                 parts.takeIf { it in 2..12 && gap <= EXACT.multiply(BigDecimal(parts)) }
             }.toList().let { counts -> counts.firstOrNull { it == USUAL_PARTS } ?: counts.firstOrNull() } ?: return schedule
         val payments = monthly(first.dueDate, split(total, count)).map { payment ->
-            if (payment.number == 1) payment.copy(markedPaidOn = first.markedPaidOn) else payment
+            if (payment.number == 1) payment.copy(markedPaidOn = first.markedPaidOn)
+            else payment.copy(saidLateOn = schedule.payments.firstOrNull { it.dueDate == payment.dueDate }?.saidLateOn)
         }
         return schedule.copy(payments = payments, confirmed = true)
     }

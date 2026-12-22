@@ -39,7 +39,7 @@ class PaymentScheduleBook(
             FinancialPeriodPolicy.toInclusiveStartInstant(from, zoneId),
             FinancialPeriodPolicy.toInclusiveStartInstant(today.plusDays(PaymentSchedules.LATE_DAYS + 1), zoneId),
         )
-        return PaymentSchedules.states(live, movements, zoneId, since)
+        return PaymentSchedules.states(live, movements, zoneId, since, today)
     }
 
     /**

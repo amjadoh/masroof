@@ -79,6 +79,11 @@ import java.util.TreeMap
  *    passes until they settle;
  * 4. the remaining days one message at a time, oldest first, as they arrive live, and the automatic passes again.
  *
+ * With `MASROOF_PRIVATE_LEDGER` naming a folder that holds a ledger an older version built from the same messages
+ * (`masroof.db` and `definitions.json`), nothing is imported: that ledger is opened as after an update, the correction
+ * pass runs, then the automatic passes, then the owner says whose the newly read cards are, and the same report is
+ * written of what it became.
+ *
  * The report says, for each bank and month, what came in, what went out, what moved between the owner's own
  * containers, what paid a commitment, what is doubtful, and what was read but reached no movement; then what still
  * asks the owner, the accounts and cards (bank and last four only), the commitments with their dates, the pay-later
@@ -122,13 +127,26 @@ class FiveBankPrivateMeasureTest {
             override fun queryInbox(receivedAfter: Instant?): Sequence<InboxRow> =
                 messages.asSequence().filter { receivedAfter == null || it.receivedAt >= receivedAfter }.map { InboxRow.Valid(it) }
         }
-        val container = AppContainer(TestStorageContext(host, STORAGE), smsDataSourceOverride = inbox)
+        val context = TestStorageContext(host, STORAGE)
+        val older = System.getenv("MASROOF_PRIVATE_LEDGER")?.takeIf { it.isNotBlank() }?.let(::File)
+        if (older != null) {
+            older.listFiles().orEmpty().filter { it.name.startsWith("masroof.db") }.forEach { it.copyTo(context.getDatabasePath(it.name), overwrite = true) }
+            File(older, "definitions.json").copyTo(File(context.filesDir, "message-patterns/definitions.json"), overwrite = true)
+            // The older version finished its own one-time repair on its first start; the files do not carry that mark.
+            context.getSharedPreferences(com.baraa.masroof.application.maintenance.MaintenancePreferences.PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putInt(com.baraa.masroof.application.maintenance.MaintenancePreferences.KEY_TRANSFER_INTEGRITY_REPAIR_VERSION,
+                    com.baraa.masroof.application.maintenance.TransferIntegrityRepairCoordinator.CURRENT_VERSION).commit()
+        }
+        val container = AppContainer(context, smsDataSourceOverride = inbox)
         try {
             WorkManagerTestInitHelper.initializeTestWorkManager(host,
                 Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(container.workerFactory).build())
             // The passes run here, at the points the phone runs them, so the result does not depend on timing.
             container.autoReviewEnabled = false
-            runBlocking { measure(container, messages, OwnerSetUp(accounts, notMine, cardTypes), liveDays, target) }
+            runBlocking {
+                if (older != null) measureUpdated(container, messages, OwnerSetUp(accounts, notMine, cardTypes), target)
+                else measure(container, messages, OwnerSetUp(accounts, notMine, cardTypes), liveDays, target)
+            }
         } finally {
             runCatching { container.close() }
             runCatching { WorkManagerTestInitHelper.closeWorkDatabase() }
@@ -141,20 +159,8 @@ class FiveBankPrivateMeasureTest {
     /** What the owner chooses on the phone; keys are `BANK_ID:last4`. */
     private class OwnerSetUp(val bankAccounts: Map<String, String>, val notMine: Set<String>, val cardTypes: Map<String, CardType>)
 
-    private suspend fun measure(container: AppContainer, messages: List<ProviderSmsRecord>, owner: OwnerSetUp,
-        liveDays: Long, target: File) {
-        container.runStartupMaintenance()
-        assertEquals(StartupMaintenanceOutcome.READY, withTimeout(120_000) { container.awaitStartupMaintenance() })
-        val steps = TreeMap<String, String>()
-
-        // 1. The first-run import.
-        val liveFrom = messages.last().receivedAt.minus(Duration.ofDays(liveDays)).takeIf { liveDays > 0 && it > messages.first().receivedAt }
-        val scan = container.historicalSmsScanner.scan(receivedBefore = liveFrom)
-        steps["1_import"] = "scanned=${scan.scanned} inserted=${scan.inserted} parsed=${scan.parsed} review=${scan.reviewRequired} " +
-            "nonFinancial=${scan.nonFinancial} unsupported=${scan.unsupported} notRelevant=${scan.notRelevant} failed=${scan.failed} " +
-            "failure=${scan.failure?.let { it::class.java.simpleName }}"
-
-        // 2. The first-run ownership step, and the refresh it ends with.
+    /** Every account, card and financing found and not decided yet is the owner's, except what he said is not. */
+    private suspend fun tickOwnership(container: AppContainer, owner: OwnerSetUp): String {
         val ownership = container.onboardingOwnershipWorkflow
         val found = ownership.loadSnapshot()
         for (candidate in found.accounts.filter { it.ownership == OwnershipStatus.UNKNOWN && it.discoveredFromSms }) {
@@ -180,7 +186,42 @@ class FiveBankPrivateMeasureTest {
         for (loan in container.loanRegistryRepository.listAll().filter { it.ownership == OwnershipStatus.UNKNOWN }) {
             container.settingsRegistryWorkflow.confirmLoanOwned(LoanReference(loan.bank, loan.loanType))
         }
-        steps["2_ownership"] = "accounts=${found.accounts.size} cards=${found.cards.size} card_types_suggested=$suggestedTypes card_types_assumed_debit=$assumedDebit"
+        return "accounts=${found.accounts.size} cards=${found.cards.size} card_types_suggested=$suggestedTypes card_types_assumed_debit=$assumedDebit"
+    }
+
+    private suspend fun measureUpdated(container: AppContainer, messages: List<ProviderSmsRecord>, owner: OwnerSetUp, target: File) {
+        container.runStartupMaintenance()
+        assertEquals(StartupMaintenanceOutcome.READY, withTimeout(120_000) { container.awaitStartupMaintenance() })
+        container.onboardingPreferencesRepository.setOnboardingCompleted(true)
+        val steps = TreeMap<String, String>()
+        steps["1_older_movements"] = container.financialTransactionRepository.listAll().size.toString()
+        val started = System.nanoTime()
+        steps["2_correction"] = container.correctHistoryAfterUpdateBestEffort().toString() + " seconds=" + (System.nanoTime() - started) / 1_000_000_000
+        steps["3_refresh"] = refresh(container)
+        steps["4_auto_review"] = autoReview(container)
+        // Cards the older version could not read at all are new to him: he says once whose they are.
+        steps["5_asks_before_new_cards_are_ticked"] = container.autoReviewWorkflow.needsYou().total.toString()
+        steps["6_ownership"] = tickOwnership(container, owner)
+        steps["6_refresh"] = refresh(container)
+        steps["6_auto_review"] = autoReview(container)
+        report(container, messages, steps, emptyList(), target)
+    }
+
+    private suspend fun measure(container: AppContainer, messages: List<ProviderSmsRecord>, owner: OwnerSetUp,
+        liveDays: Long, target: File) {
+        container.runStartupMaintenance()
+        assertEquals(StartupMaintenanceOutcome.READY, withTimeout(120_000) { container.awaitStartupMaintenance() })
+        val steps = TreeMap<String, String>()
+
+        // 1. The first-run import.
+        val liveFrom = messages.last().receivedAt.minus(Duration.ofDays(liveDays)).takeIf { liveDays > 0 && it > messages.first().receivedAt }
+        val scan = container.historicalSmsScanner.scan(receivedBefore = liveFrom)
+        steps["1_import"] = "scanned=${scan.scanned} inserted=${scan.inserted} parsed=${scan.parsed} review=${scan.reviewRequired} " +
+            "nonFinancial=${scan.nonFinancial} unsupported=${scan.unsupported} notRelevant=${scan.notRelevant} failed=${scan.failed} " +
+            "failure=${scan.failure?.let { it::class.java.simpleName }}"
+
+        // 2. The first-run ownership step, and the refresh it ends with.
+        steps["2_ownership"] = tickOwnership(container, owner)
         steps["2_refresh"] = refresh(container)
 
         // 3. The bank account set-up, then the automatic passes.
@@ -190,7 +231,7 @@ class FiveBankPrivateMeasureTest {
             try {
                 // A bank the app reads no messages for (its account only receives or sends transfers): the owner adds it by hand.
                 if (patterns.load().banks.none { it.bankId == bank }) {
-                    ownership.confirmAccountOwned(AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
+                    container.onboardingOwnershipWorkflow.confirmAccountOwned(AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
                     continue
                 }
                 val account = patterns.confirmPatternAccount(bank, last4)

@@ -55,7 +55,8 @@ class ProvenCardPayments(
      */
     suspend fun run(): Int {
         val until = now()
-        val records = parsed.listReceivedBetween(if (historyChecked) until.minus(RECENT) else Instant.EPOCH, until.plusMillis(1))
+        val from = if (historyChecked) until.minus(RECENT) else Instant.EPOCH
+        val records = parsed.listReceivedBetween(from, until.plusMillis(1))
         val creditCards = cards.listAll().filter { it.ownership == OwnershipStatus.OWNED && it.cardType == CardType.CREDIT }
             .groupBy { it.bank }
         var changed = 0
@@ -80,6 +81,8 @@ class ProvenCardPayments(
                 Code(record, raw.receivedAt, operation.amount.amount)
             }.sortedBy { it.at }
             for ((index, code) in repayments.withIndex()) {
+                // What came right before it may be outside what was read: nothing is decided from half of the evidence.
+                if (historyChecked && code.at.isBefore(from.plus(EDGE))) continue
                 val posted = transactions.findByRawSmsId(code.record.event.rawSmsId)
                 val proven = posted?.categoryId == CardLimitProof.CATEGORY
                 if (proven && confirmations.any { confirms(it, code, repayments, readings.values.flatten()) }) {
@@ -93,7 +96,7 @@ class ProvenCardPayments(
                 val next = ofCard.filter { it.at.isAfter(code.at) }.minOf { it.at }
                 if (repayments.drop(index + 1).any { it.amount.compareTo(code.amount) == 0 && it.at.isBefore(next) }) continue
                 if (confirmations.any { confirms(it, code, repayments, ofCard) }) continue
-                if (paidFromElsewhere(code, account, before, next, records)) continue
+                if (paidAnotherWay(code, account, before, next, records)) continue
                 if (post(code, card, account)) changed++
             }
         }
@@ -142,18 +145,20 @@ class ProvenCardPayments(
     }
 
     /**
-     * The same sum left another place of the owner's between the two card messages: he may have paid the card from
-     * there after this code failed. Then the limit rose, but not from [account], and that movement is already counted.
+     * The same sum left a place of the owner's between the two card messages, [account] included: he may have paid the
+     * card that way (a transfer, a bill) after this code failed. Then that movement already counts. A repayment another
+     * code proved is not it: its own limits prove it.
      */
-    private suspend fun paidFromElsewhere(code: Code, account: AccountReference, before: Instant, next: Instant,
+    private suspend fun paidAnotherWay(code: Code, account: AccountReference, before: Instant, next: Instant,
         records: List<ParsedEventRecord>): Boolean {
-        val accountId = FinancialContainerIdFactory.accountId(account)
         if (transactions.listOccurredBetween(before.minus(NEARBY), next.plus(NEARBY)).any {
-                it.sourceContainerId != null && it.sourceContainerId != accountId && it.amount.currency == Currency.SAR &&
+                it.sourceContainerId != null && it.categoryId != CardLimitProof.CATEGORY && it.amount.currency == Currency.SAR &&
                     it.amount.amount.compareTo(code.amount) == 0 }) return true
         val outgoing = records.filter { it.event.messageFamily in LEAVES && it.event.amount?.currency == Currency.SAR &&
             it.event.amount?.amount?.compareTo(code.amount) == 0 &&
-            (it.event.bank != account.bank || it.event.sourceAccountRef != null && it.event.sourceAccountRef != account) }
+            // The bank's own word of a card repayment is weighed against the limits in [confirms].
+            (it.event.messageFamily != MessageFamily.CARD_PAYMENT || it.event.bank != account.bank ||
+                it.event.sourceAccountRef != null && it.event.sourceAccountRef != account) }
         if (outgoing.isEmpty()) return false
         val times = rawMessages.getByIds(outgoing.map { it.event.rawSmsId }).map { it.receivedAt }
         return times.any { !it.isBefore(before.minus(NEARBY)) && !it.isAfter(next.plus(NEARBY)) }
@@ -215,6 +220,8 @@ class ProvenCardPayments(
     companion object {
         private val RECENT: Duration = Duration.ofDays(14)
         private val NEARBY: Duration = Duration.ofMinutes(10)
+        /** A code this close to the start of what was read is not judged: its evidence may lie before. */
+        private val EDGE: Duration = Duration.ofDays(3)
         /** The bank's message for a code may come this late and still be about it. */
         private val LATE_CONFIRMATION: Duration = Duration.ofDays(3)
         private val REPAYMENT_WORDS = listOf("سداد بطاق", "سداد البطاق", "تسديد", "card payment").map { ArabicTextFolding.foldForComparison(it) }

@@ -120,7 +120,7 @@ class CommitmentsDashboardProjection(
             FinancialPeriodPolicy.toInclusiveStartInstant(from, context.zoneId),
             FinancialPeriodPolicy.toInclusiveStartInstant(until, context.zoneId),
         )
-        return PaymentSchedules.states(live, movements, context.zoneId, since)
+        return PaymentSchedules.states(live, movements, context.zoneId, since, context.today)
     }
 
     /** Charges in the [HISTORY_DAYS] before the period: a subscription expects what it last cost. */

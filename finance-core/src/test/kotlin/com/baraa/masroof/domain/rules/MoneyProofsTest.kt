@@ -124,6 +124,73 @@ class MoneyProofsTest {
         assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens, gap.until.plusSeconds(86_400)).isEmpty())
     }
 
+    private fun step(number: Int) = at("2026-03-01T09:00:00Z").plusSeconds(number * 36_000L)
+
+    @Test
+    fun aMovementWhoseMessageCameLaterIsNotAGap() {
+        // The purchase of 130 happened in step 20 and its message arrived after three later ones.
+        fun late(amount: String?, happened: Instant) = CardBalanceEffect(step(23).plusSeconds(600), amount?.let(::BigDecimal), happened)
+        assertEquals(1, CardBalanceGaps.find(chain(20 to "130"), tens, later).size)
+        assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens + late("-130", step(19).plusSeconds(7_200)), later).isEmpty())
+        // The bank's clock is a few minutes off the message's arrival.
+        assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens + late("-130", step(19).minusSeconds(300)), later).isEmpty())
+        // Another sum, or one in another currency, still leaves the step unproven.
+        assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens + late("-90", step(19).plusSeconds(7_200)), later).isEmpty())
+        assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens + late(null, step(19).plusSeconds(7_200)), later).isEmpty())
+        // One that happened days before explains nothing here.
+        assertEquals(1, CardBalanceGaps.find(chain(20 to "130"), tens + CardBalanceEffect(step(3), BigDecimal.ZERO, step(2)), later).size)
+    }
+
+    @Test
+    fun anUnsettledMomentOrAnUncertainNeighbourLeavesTheStepUnproven() {
+        val inside = step(19).plusSeconds(7_200)
+        assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens, later, listOf(inside)).isEmpty())
+        assertTrue(CardBalanceGaps.find(chain(20 to "130"), tens, later, listOf(step(18).plusSeconds(7_200))).isEmpty())
+        assertEquals(1, CardBalanceGaps.find(chain(20 to "130"), tens, later, listOf(step(5).plusSeconds(7_200))).size)
+    }
+
+    @Test
+    fun twoMessagesOfOneSecondInTheOtherOrderMakeNoMovement() {
+        // Purchases of 10 then 130 in the same second, their messages stored the other way round.
+        val ordered = chain(21 to "120")
+        val same = step(20)
+        val swapped = ordered.toMutableList()
+        swapped[20] = CardBalanceReading(same, ordered[21].remaining)
+        swapped[21] = CardBalanceReading(same, ordered[20].remaining)
+        val effects = tens.toMutableList()
+        effects[21] = CardBalanceEffect(same, BigDecimal("-130"))
+        assertTrue(CardBalanceGaps.find(swapped, effects, later).isEmpty())
+    }
+
+    @Test
+    fun aLoweredLimitIsNotSpending() {
+        assertTrue(CardBalanceGaps.find(chain(20 to "1000"), tens, later).isEmpty())
+        assertEquals(1, CardBalanceGaps.find(chain(20 to "1001"), tens, later).size)
+    }
+
+    @Test
+    fun aDebitThatFitsPaymentsToTwoBillersProvesNeither() {
+        val bank = "BANK_TESTFIN"
+        val debits = listOf(debit(bank, "2026-04-01T00:10:00Z", "700.00"), debit(bank, "2026-05-01T00:10:00Z", "700.00"))
+        val one = listOf(paid("905", "2026-03-27T07:00:00Z", "700.00"), paid("905", "2026-04-27T07:00:00Z", "700.00"))
+        assertEquals(mapOf("905" to bank), FinancingBillerProof.find(one, debits, zone, later))
+        // The other biller was paid the same sum once, a day later: that month says nothing for either.
+        assertTrue(FinancingBillerProof.find(one + paid("911", "2026-03-28T07:00:00Z", "700.00"), debits, zone, later).isEmpty())
+        assertTrue(FinancingBillerProof.find(one + paid("911", "2026-03-26T07:00:00Z", "700.00"), debits, zone, later).isEmpty())
+    }
+
+    @Test
+    fun explainedPaymentsMustBeFewerThanTheExactOnes() {
+        val bank = "BANK_TESTFIN"
+        val exact = listOf(paid("905", "2026-03-27T07:00:00Z", "700.00"), paid("905", "2026-04-27T07:00:00Z", "700.00"), paid("905", "2026-05-27T07:00:00Z", "760.00"))
+        val debits = listOf(debit(bank, "2026-04-01T00:10:00Z", "700.00"), debit(bank, "2026-05-01T00:10:00Z", "700.00"),
+            debit(bank, "2026-05-28T00:10:00Z", "60.00"), debit(bank, "2026-06-01T00:10:00Z", "700.00"))
+        val short = listOf("2026-07-05", "2026-08-05", "2026-09-05").map { paid("905", "${it}T07:00:00Z", "300.00") to debit(bank, "${it}T12:00:00Z", "300.00") }
+        fun with(count: Int) = FinancingBillerProof.find(exact + short.take(count).map { it.first }, debits, zone, later, short.take(count).map { it.second })
+        assertEquals(mapOf("905" to bank), with(2))
+        assertTrue(with(3).isEmpty())
+    }
+
     @Test
     fun aBillerThatFitsTwoFinancingsIsNotGuessed() {
         val payments = listOf(paid("905", "2026-03-27T07:00:00Z", "700.00"), paid("905", "2026-04-27T07:00:00Z", "700.00"))

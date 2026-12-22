@@ -880,6 +880,15 @@
     <string name="schedule_next">الدفعة الجاية</string>
     <string name="schedule_late">دفعة ما شفنا خصمها</string>
     <string name="schedule_expected">متوقع</string>
+    <string name="schedule_unseen">مر موعدها وما وصلتنا رسالة خصمها</string>
+    <plurals name="schedule_unseen_count">
+        <item quantity="zero">كل الدفعات لها رسالة</item>
+        <item quantity="one">دفعة مر موعدها وما وصلتنا رسالة خصمها</item>
+        <item quantity="two">دفعتين مر موعدهم وما وصلتنا رسالة خصمهم</item>
+        <item quantity="few">%1$d دفعات مر موعدها وما وصلتنا رسالة خصمها</item>
+        <item quantity="many">%1$d دفعة مر موعدها وما وصلتنا رسالة خصمها</item>
+        <item quantity="other">%1$d دفعة مر موعدها وما وصلتنا رسالة خصمها</item>
+    </plurals>
     <string name="schedule_done">خلص السداد</string>
     <string name="schedule_origin_manual">يدوي</string>
     <string name="schedule_origin_tamara">تمارا</string>

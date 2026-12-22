@@ -35,6 +35,31 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
         current
     }
 
+    /**
+     * The correction pass after an update brings installed built-in rules to what the app now ships, so old messages are
+     * read as a new install reads them. Built-in rules cannot be edited; what the owner did choose stays: a rule he
+     * turned off or deleted, and the account and currency he set the bank up with. Returns whether anything changed.
+     */
+    fun upgradeBuiltInRules(bundled: List<BankMessagePatterns>): Boolean = synchronized(lock) {
+        var current = load()
+        val before = current.generation
+        for (seed in bundled) {
+            val prior = current.banks.singleOrNull { it.bankId == seed.bankId } ?: continue
+            val installed = prior.currentPatterns.associateBy { it.id }
+            val newer = seed.currentPatterns.mapNotNull { rule ->
+                val mine = installed[rule.id]?.takeIf { it.roleProfile != null && rule.roleProfile != null } ?: return@mapNotNull null
+                val chosen = mine.factContract?.takeIf { (it.accountBindings.isNotEmpty() || it.currency != null) && it.family == rule.factContract?.family }
+                val next = rule.copy(revision = mine.revision, enabled = mine.enabled, factContract = if (chosen == null) rule.factContract
+                    else rule.factContract?.copy(version = chosen.version, currency = chosen.currency, accountBindings = chosen.accountBindings))
+                if (next == mine) null else next.copy(revision = Math.addExact(mine.revision, 1))
+            }
+            if (newer.isEmpty()) continue
+            val ids = newer.mapTo(hashSetOf()) { it.id }
+            current = write(current, prior.copy(patterns = keepRecent(prior.patterns.filterNot { it.id in ids } + newer)))
+        }
+        current.generation != before
+    }
+
     fun saveBank(expectedGeneration: Long, bank: BankMessagePatterns): MessagePatternConfiguration = synchronized(lock) {
         val current = load()
         check(current.generation == expectedGeneration) { "Pattern configuration changed" }
