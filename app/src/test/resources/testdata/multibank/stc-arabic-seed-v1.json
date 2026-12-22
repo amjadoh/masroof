@@ -72,11 +72,11 @@
       "teach": false
     },
     {
-      "id": "stc-sarie-in-lines-rs",
+      "id": "stc-sarie-in-lines-ar",
       "operation": "TRANSFER_IN",
       "body": "حوالة واردة (سريع)\n2310.75 رس\nمن TEST PERSON J\nمن TESTBANK\nحساب *771\n09-10-2026 17:13\nمرجع *QX12",
       "fields": {
-        "amount": "2310.75",
+        "amount": "2310.75 رس",
         "counterparty": "TEST PERSON J",
         "counterparty_bank": "TESTBANK",
         "destination_account": "*771",
@@ -86,11 +86,11 @@
       "teach": true
     },
     {
-      "id": "stc-sarie-in-lines-rs",
+      "id": "stc-sarie-in-lines-ar",
       "operation": "TRANSFER_IN",
-      "body": "حوالة واردة (سريع)\n415.00 رس\nمن OTHERBANK\nمن TEST PERSON K\nحساب *772\n10-10-2026 18:14\nمرجع *QX13",
+      "body": "حوالة واردة (سريع)\n415.00 SR\nمن OTHERBANK\nمن TEST PERSON K\nحساب *772\n10-10-2026 18:14\nمرجع *QX13",
       "fields": {
-        "amount": "415.00",
+        "amount": "415.00 SR",
         "counterparty": "OTHERBANK",
         "counterparty_bank": "TEST PERSON K",
         "destination_account": "*772",

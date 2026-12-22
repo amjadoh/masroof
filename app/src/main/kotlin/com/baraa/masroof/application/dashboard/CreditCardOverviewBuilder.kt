@@ -229,6 +229,8 @@ object CreditCardOverviewBuilder {
                 // A financing installment charged to the card is card spending: the account flow leaves it out
                 // because its source is not an account, so this is the only place it is counted.
                 FinancialTransactionType.LOAN_REPAYMENT,
+                // The owner's wallet filled from the card: his own money to the month, but the card owes it.
+                FinancialTransactionType.SELF_TRANSFER,
                 -> {
                     if (tx.sourceContainerId != cardId) continue
                     gross += amount

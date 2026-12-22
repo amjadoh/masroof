@@ -37,7 +37,7 @@ class SnbMiddleMaskReadingTest {
         val paid = read("snb.installment", null, installment)
         assertEquals(paid.diagnostics.toString(), ParseStatus.SUCCESS, paid.status)
         assertEquals("2345", paid.facts.sourceAccount?.maskedNumber)
-        val deposit = read("snb.transfer-in", null, "ايداع صراف آلي\nمبلغ 90 SAR\nحساب 345*067\nفي 08/11/26 21:21")
+        val deposit = read("snb.transfer-in", null, "حوالة واردة داخلية\nمبلغ 90 SAR\nحساب 345*067\nفي 08/11/26 21:21")
         assertEquals("2345", deposit.facts.destinationAccount?.maskedNumber)
     }
 

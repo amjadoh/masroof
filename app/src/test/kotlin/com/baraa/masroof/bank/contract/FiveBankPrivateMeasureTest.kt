@@ -356,6 +356,8 @@ class FiveBankPrivateMeasureTest {
         val reader = com.baraa.masroof.engine.bank.patterns.PatternFactInterpreter(
             (AppContainer::class.java.getDeclaredField("messagePatternStore").apply { isAccessible = true }.get(container)
                 as com.baraa.masroof.data.patterns.MessagePatternStore).load())
+        val templates = container.messagePatternsWorkflow.load().banks.associate { bank ->
+            bank.bankId to bank.currentPatterns.filter { it.roleProfile == null } }
         val rawById = container.rawSmsRepository.getByIds(doubtful.mapNotNull { decisionsById[it.id]?.rawSmsId }).associateBy { it.id }
         val reviewReasons = container.reviewRepository.listAll().associate { it.rawSmsId to it.reasons.joinToString(",") }
         for (movement in doubtful) {
@@ -505,6 +507,7 @@ class FiveBankPrivateMeasureTest {
                         com.baraa.masroof.finance.value.BankId(event.bank.id)).diagnostics.map { it.code }.distinct().joinToString(",")
                 }.getOrElse { it::class.java.simpleName }.masked())
                 put("review_reasons", decision?.rawSmsId?.let { id -> reviewReasons[id] }?.masked())
+                if (raw != null) put("nearest_format", nearestFormat(templates[it.bankId].orEmpty(), raw.body))
             } }))
             put("waiting_reviews", JsonArray(reviewRows))
             put("format_approval", formatApprovalDiagnostics(container))
@@ -600,6 +603,22 @@ class FiveBankPrivateMeasureTest {
                 }
             }
         })
+    }
+
+    /**
+     * The shipped format closest to a message none read: its id, how many of its own fixed parts appear in order, and
+     * the line counts. It says where the format stops fitting and nothing about what the message says.
+     */
+    private fun nearestFormat(formats: List<com.baraa.masroof.engine.bank.patterns.SavedMessagePattern>, body: String): String? {
+        fun fold(text: String) = com.baraa.masroof.parsing.normalizer.MessageNormalizer().normalize(text).comparisonBody
+        val text = fold(body)
+        return formats.map { format ->
+            val fixed = format.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.StaticText>()
+                .flatMap { it.value.split('\n') }.map { fold(it).trim().trimEnd(':').trim() }.filter { it.isNotEmpty() }
+            var from = 0
+            val found = fixed.takeWhile { part -> text.indexOf(part, from).also { if (it >= 0) from = it + part.length } >= 0 }.size
+            Triple(format, found, "${format.id}:$found/${fixed.size} lines=${body.trim().lines().size}/${format.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.StaticText>().sumOf { it.value.count { c -> c == '\n' } } + 1}")
+        }.filter { it.second > 0 }.maxByOrNull { it.second }?.third
     }
 
     /** The bank a biller text names, by the bank names the app ships; null when none. */

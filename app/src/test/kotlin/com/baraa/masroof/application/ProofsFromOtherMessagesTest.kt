@@ -178,6 +178,28 @@ class ProofsFromOtherMessagesTest {
         assertTrue(c.autoReviewWorkflow.standing().toString(), c.autoReviewWorkflow.standing().isEmpty())
     }
 
+    @Test
+    fun aWalletFilledFromTheOwnersCardIsOneMoveNotAPurchaseAndAnotherCardsPurchaseStays() = fixture { c ->
+        val wallet = c.messagePatternsWorkflow.confirmPatternAccount(STC, "7123")
+        c.messagePatternsWorkflow.configureBankAccount(c.messagePatternsWorkflow.load().generation, STC, wallet.id, "SAR", personalLoan = false)
+        setUp(c, SNB, "2345", "8765")
+        ownCard(c, SNB, "4141", CardType.CREDIT)
+        val paid = c.send("card", SNB_SENDER, purchase("250", "12/10/26 18:05", "310.00"), at("2026-10-12T15:05:00Z"))
+        val filled = c.send("fill", STC_SENDER, "إضافة أموال لحسابك\nبـ:250.00 ر.س\nعبر:*8765\nفي:12/10/26 18:06", at("2026-10-12T15:06:00Z"))
+        // The same amount from another card minutes later, and a filling whose card nobody reported.
+        val shop = c.send("shop", SNB_SENDER, purchase("250", "12/10/26 18:10", "90.00").replace("8765", "4141"), at("2026-10-12T15:10:00Z"))
+        val alone = c.send("alone", STC_SENDER, "إضافة أموال لحسابك\nبـ:75.00 ر.س\nعبر:*9090\nفي:13/10/26 18:06", at("2026-10-13T15:06:00Z"))
+        settle(c)
+        c.refreshReviewQueue()
+        val move = c.posted(filled)
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, move.type)
+        assertEquals("card:$SNB:8765", move.sourceContainerId)
+        assertEquals("account:$STC:7123", move.destinationContainerId)
+        assertEquals(move.id, c.posted(paid).id)
+        assertEquals(FinancialTransactionType.EXPENSE, c.posted(shop).type)
+        assertNull(c.posted(alone).sourceContainerId)
+    }
+
     private fun at(value: String) = Instant.parse(value)
     private fun code(amount: String) = "لا تشارك رمز التفعيل 0000\nسداد بطاقة إئتمانية\nمبلغ SAR $amount"
     private fun purchase(amount: String, time: String, left: String) =

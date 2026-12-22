@@ -764,6 +764,9 @@ class TransactionReconciliationService(
         val sameOperation = mergeSameOperationNotices(records)
         failed += sameOperation.failed
         failedRawSmsIds += sameOperation.failedRawSmsIds
+        val filled = joinWalletFills(records, wholeHistory = scope == null)
+        failed += filled.failed
+        failedRawSmsIds += filled.failedRawSmsIds
         reviewCandidates.removeAll { it.rawSmsId in settledRawSmsIds }
         if (scope == null) {
             val inside = upgradeDebitsInsideFinancing()
@@ -1318,6 +1321,62 @@ class TransactionReconciliationService(
     }
 
     /**
+     * A wallet filled from the owner's own card in another bank reports twice: the wallet says money came from card
+     * ••1234, and that card's bank says a purchase. Counted apart, the filling is spending and then so is everything
+     * the wallet pays. The two join as one move from the card to the wallet when the wallet's message names the last
+     * digits of the very card that paid, for the same amount within minutes, and each fits no other.
+     */
+    private suspend fun joinWalletFills(records: List<ParsedEventRecord>, wholeHistory: Boolean): UpgradePassResult {
+        suspend fun fill(row: FinancialTransaction): Pair<ParsedEventRecord, String>? {
+            if (row.type != FinancialTransactionType.SELF_TRANSFER || row.sourceContainerId != null || row.linkedParsedEventIds.size != 1) return null
+            val raw = financialTransactionRepository.listRawSmsIds(row.id).singleOrNull() ?: return null
+            val card = CashDepositPolicy.fillingCard(rawSmsRepository.getById(raw)?.body) ?: return null
+            return loadByRawSmsIds(listOf(raw)).singleOrNull()?.let { it to card }
+        }
+        fun paidBy(row: FinancialTransaction, card: String) = row.type == FinancialTransactionType.EXPENSE && row.linkedParsedEventIds.size == 1 &&
+            row.categoryId == null && FinancialContainerIdParser.cardLast4(row.sourceContainerId) == card
+        suspend fun near(row: FinancialTransaction) = financialTransactionRepository
+            .listOccurredBetween(row.occurredAt.minus(SAME_OPERATION_WINDOW), row.occurredAt.plus(SAME_OPERATION_WINDOW).plusMillis(1))
+            .filter { it.id != row.id && it.amount == row.amount }
+        val fills = linkedMapOf<String, Triple<FinancialTransaction, ParsedEventRecord, String>>()
+        for (record in records) {
+            val row = financialTransactionRepository.findByRawSmsId(record.event.rawSmsId) ?: continue
+            // Either message may come first, so a new purchase looks for the wallet's message beside it too; over the
+            // whole history every wallet message is here already.
+            val rows = when {
+                record.event.messageFamily == MessageFamily.TRANSFER_IN -> listOf(row)
+                !wholeHistory && record.event.messageFamily == MessageFamily.PURCHASE && row.type == FinancialTransactionType.EXPENSE &&
+                    FinancialContainerIdParser.cardLast4(row.sourceContainerId) != null ->
+                    near(row).filter { it.type == FinancialTransactionType.SELF_TRANSFER && it.sourceContainerId == null }
+                else -> continue
+            }
+            for (candidate in rows) if (candidate.id !in fills) fill(candidate)?.let { (leg, card) -> fills[candidate.id] = Triple(candidate, leg, card) }
+        }
+        var failed = 0
+        val failedIds = linkedSetOf<String>()
+        for ((row, leg, card) in fills.values) {
+            val purchase = near(row).filter { paidBy(it, card) }.singleOrNull() ?: continue
+            if (near(purchase).count { other -> fill(other)?.second == card } != 1) continue
+            val cardBank = FinancialContainerIdParser.cardBankId(purchase.sourceContainerId) ?: continue
+            if (cardBank.equals(FinancialContainerIdParser.accountBankId(row.destinationContainerId), ignoreCase = true)) continue
+            val purchaseRaw = financialTransactionRepository.listRawSmsIds(purchase.id).singleOrNull() ?: continue
+            val paid = loadByRawSmsIds(listOf(purchaseRaw)).singleOrNull() ?: continue
+            val rawIds = listOf(leg.event.rawSmsId, purchaseRaw)
+            if (rawIds.any { preservesExplicitUserDecision(it) }) continue
+            val joined = row.copy(sourceContainerId = purchase.sourceContainerId,
+                linkedParsedEventIds = (row.linkedParsedEventIds + purchase.linkedParsedEventIds).distinct())
+            val result = guardedWrite(rawIds, listOf(leg, paid).associateBy { it.event.rawSmsId }, postedLegs = rawIds.toSet()) {
+                financialTransactionRepository.replaceExclusiveStaleLinks(joined, rawIds, listOf(purchaseRaw))
+            }
+            if (result is FinancialTransactionSaveResult.Conflict) {
+                failed++
+                failedIds += rawIds
+            }
+        }
+        return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
+    }
+
+    /**
      * Installments and fees debited inside a financing account from money an earlier payment already put there
      * ([LiabilityFundingLedger]): marked so they count nowhere. The whole history is worked out again each time, so
      * a mark comes off when the payment behind it is gone. A row the user decided by hand is left alone.
@@ -1334,7 +1393,8 @@ class TransactionReconciliationService(
             row.type == FinancialTransactionType.LOAN_REPAYMENT && bank != null && row.sourceContainerId != null &&
                 !containerBank(row.sourceContainerId).equals(bank, ignoreCase = true)
         }
-        if (funding.isEmpty()) return UpgradePassResult()
+        // Marks left by a payment that is no longer one still have to come off.
+        if (funding.isEmpty() && rows.none { FinanceCompanyPolicy.insideOriginalType(it) != null }) return UpgradePassResult()
         val fundingIds = funding.mapTo(hashSetOf()) { it.id }
         val candidates = rows.filter { row ->
             row.id !in fundingIds && row.linkedParsedEventIds.size in 1..2 &&
@@ -1351,7 +1411,7 @@ class TransactionReconciliationService(
             val family = record.event.messageFamily
             if (family != MessageFamily.FINANCING_INSTALLMENT && family != MessageFamily.FEE) return@mapNotNull null
             val bank = record.event.bank.id
-            if (bank !in fundedBanks) return@mapNotNull null
+            if (bank !in fundedBanks && FinanceCompanyPolicy.insideOriginalType(row) == null) return@mapNotNull null
             val sourceBank = containerBank(row.sourceContainerId)
             if (sourceBank != null && !sourceBank.equals(bank, ignoreCase = true)) return@mapNotNull null
             Triple(row, record, bank)

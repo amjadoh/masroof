@@ -54,12 +54,15 @@ class StcArabicReadingTest {
     }
 
     @Test fun theSendersBankLineIsNeverTakenAsHisName() {
-        val contract = "stc-sarie-in-lines-rs" to PatternFactContract(MessageFamily.TRANSFER_IN, MoneyDirection.INCOMING,
+        val contract = "stc-sarie-in-lines-ar" to PatternFactContract(MessageFamily.TRANSFER_IN, MoneyDirection.INCOMING,
             currency = com.baraa.masroof.finance.value.Currency.SAR, version = 2, contextReferences = setOf("counterparty_bank", "destination_account"))
         fun body(first: String, second: String) = "حوالة واردة (سريع)\n415.00 رس\nمن $first\nمن $second\nحساب *772\n10-10-2026 18:14\nمرجع *QX13"
         assertEquals("فلان بن فلان الاختبار", read(body("TESTBANK", "فلان بن فلان الاختبار"), contract).facts.counterparty)
         assertEquals("فلان بن فلان الاختبار", read(body("فلان بن فلان الاختبار", "TESTBANK"), contract).facts.counterparty)
         assertEquals("فلان بن فلان الاختبار", read(body("مصرف الاختبار", "فلان بن فلان الاختبار"), contract).facts.counterparty)
+        // The currency is written in more than one way.
+        for (currency in listOf("ر.س", "SAR", "SR")) assertEquals("415.00",
+            read(body("TESTBANK", "فلان الاختبار").replace("رس", currency), contract).facts.amount?.amount?.toPlainString())
         // The older form with the word «بنك» keeps its own definition; the two never conflict.
         val older = PatternFactInterpreter(configuration).previewRouted(MessageInput("fictional", "STC Bank",
             "حوالة واردة (سريع)\n415.00 رس\nمن فلان الاختبار\nمن بنك الاختبار\nحساب *772\n10-10-2026 18:14\nمرجع *QX13",

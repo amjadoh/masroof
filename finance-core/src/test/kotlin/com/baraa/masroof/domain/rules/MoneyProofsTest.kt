@@ -67,5 +67,8 @@ class MoneyProofsTest {
         assertTrue(CashDepositPolicy.isCashDeposit("إضافة أموال لحسابك\nبـ:50.00 ر.س"))
         assertTrue(CashDepositPolicy.isCashDeposit("Adding money to account\nAmount: 50 SAR"))
         assertFalse(CashDepositPolicy.isCashDeposit("حوالة داخلية واردة\nبـ:50.00 ر.س"))
+        assertEquals("6621", CashDepositPolicy.fillingCard("إضافة أموال لحسابك\nبـ:50.00 ر.س\nعبر:*6621\nفي:12/10/26 18:06"))
+        assertEquals(null, CashDepositPolicy.fillingCard("إضافة أموال لحسابك\nبـ:50.00 ر.س"))
+        assertEquals(null, CashDepositPolicy.fillingCard("حوالة داخلية واردة\nبـ:50.00 ر.س\nحساب:*6621"))
     }
 }
