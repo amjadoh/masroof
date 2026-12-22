@@ -152,6 +152,28 @@ class FiveBankSmsTest {
         }
     }
 
+    /** The sender's name follows the sender's account on one line; it is the only proof of whose account that is. Invented values. */
+    @Test fun incomingTransferReadsTheSendersNameWrittenAfterTheSendersAccount() {
+        val at = Instant.parse("2026-09-15T09:30:00Z")
+        fun read(body: String) = configuredAdapter("BANK_SNB").parse(SmsParseInput("in-name", "SNB-AlAhli", body, at))
+        val local = read("حوالة واردة محلية ب 150 SAR\nمن *1111 TEST PERSON NAME\n15/09/26 12:30")
+        assertTrue(local.toString(), local is ParseResult.Success)
+        local as ParseResult.Success
+        assertEquals("TEST PERSON NAME", local.event.counterparty)
+        assertEquals(com.baraa.masroof.domain.model.AccountReference(Bank.UNKNOWN, "1111"), local.event.sourceAccountRef)
+        assertEquals(Bank("BANK_SNB"), local.event.destinationAccountRef?.bank)
+        val internal = read("حوالة واردة داخلية ب150 SAR\nمن1111* TEST PERSON NAME\n15/09/26 12:30")
+        assertTrue(internal.toString(), internal is ParseResult.Success)
+        internal as ParseResult.Success
+        assertEquals("TEST PERSON NAME", internal.event.counterparty)
+        // The account after «من» is the sender's: the money lands on the owner's own account, never on that one.
+        assertEquals(com.baraa.masroof.domain.model.AccountReference(Bank("BANK_SNB"), "1234"), internal.event.destinationAccountRef)
+        assertEquals("1111", internal.event.sourceAccountRef?.maskedNumber)
+        // An account alone names nobody.
+        val bare = read("حوالة واردة محلية ب 150 SAR\nمن *1111\n15/09/26 12:30")
+        assertNull(bare.toString(), (bare as? ParseResult.Success)?.event?.counterparty)
+    }
+
     @Test fun confirmedSetup_readsChangingValuesAndNeverOverridesExplicitCreditCardOrAccount() {
         val barq = configuredAdapter("BANK_BARQ")
         for (amount in listOf("9.75", "4321", "12500.50")) {

@@ -253,17 +253,28 @@ object TransactionMatcher {
         if (outDestinationBank != null && outDestinationBank != Bank.UNKNOWN && !namesBank(outDestinationBank, incoming.bank)) return false
         val inSourceBank = incoming.sourceAccountRef?.bank
         if (inSourceBank != null && inSourceBank != Bank.UNKNOWN && !namesBank(inSourceBank, outgoing.bank)) return false
-        val beneficiary = HolderName.of(outgoing.counterparty) ?: return false
-        val sender = HolderName.of(incoming.counterparty) ?: return false
-        return when {
-            beneficiary.masked && sender.masked -> false
-            beneficiary.masked -> beneficiary.isStartOf(sender.visible)
-            sender.masked -> sender.isStartOf(beneficiary.visible)
-            else -> beneficiary.visible == sender.visible
-        }
+        return sameHolderName(outgoing.counterparty, incoming.counterparty)
     }
 
     private val HOLDER_CLOCK_SKEW: Duration = Duration.ofMinutes(1)
+
+    /**
+     * True when [first] and [second] are one holder's name under the [hasSameHolderBridge] rules: both at least
+     * two words, at most one of them masked, the masked one a start of the other.
+     */
+    fun sameHolderName(first: String?, second: String?): Boolean {
+        val a = HolderName.of(first) ?: return false
+        val b = HolderName.of(second) ?: return false
+        return when {
+            a.masked && b.masked -> false
+            a.masked -> a.isStartOf(b.visible)
+            b.masked -> b.isStartOf(a.visible)
+            else -> a.visible == b.visible
+        }
+    }
+
+    /** A name complete enough to identify a holder: unmasked, two words or more. */
+    fun isFullHolderName(name: String?): Boolean = HolderName.of(name)?.masked == false
 
     /**
      * A bank whose accounts sit on another bank's IBANs. A sending bank names the IBAN's bank, so SNB writes

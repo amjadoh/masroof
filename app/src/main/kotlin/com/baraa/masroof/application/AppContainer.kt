@@ -221,6 +221,12 @@ class AppContainer(
                     pending, patternApprovalWorkflow, autoDecisionStore)
             },
             onChanged = { maintenanceCompletionSignal.notifyCompleted() },
+            undoAccount = { record ->
+                val last4 = record.accountLast4
+                val bank = record.bankId
+                if (last4 == null || bank == null) false
+                else ownAccountFromHolder.takeBack(com.baraa.masroof.domain.model.AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
+            },
         )
     }
     val autoReviewReader: com.baraa.masroof.application.review.auto.AutoReviewReader get() = autoReviewWorkflow
@@ -389,6 +395,25 @@ class AppContainer(
         )
     }
 
+    /** Adds the owner's account in a bank that sends no messages when a transfer from it carries the owner's name. */
+    val ownAccountFromHolder: com.baraa.masroof.application.transaction.OwnAccountFromHolder =
+        com.baraa.masroof.application.transaction.OwnAccountFromHolder(
+            transactions = financialTransactionRepository,
+            accounts = accountRegistryRepository,
+            onAdded = { account, event ->
+                autoDecisionStore.update { log ->
+                    log.copy(records = log.records + com.baraa.masroof.data.autoreview.AutoDecisionRecord(
+                        id = java.util.UUID.randomUUID().toString(),
+                        kind = com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_ACCOUNT_ADDED,
+                        atEpochMillis = clock.now().toEpochMilli(), bankId = account.bank.id,
+                        reason = com.baraa.masroof.data.autoreview.AutoDecisionRecord.REASON_OWNER_NAME,
+                        rawSmsId = event.rawSmsId, accountLast4 = account.maskedNumber,
+                        amount = event.amount?.amount?.toPlainString(), currency = event.amount?.currency?.name,
+                    ))
+                }
+            },
+        )
+
     val transactionReconciliationService: TransactionReconciliationService =
         TransactionReconciliationService(
             parsedEventRepository = parsedEventRepository,
@@ -401,6 +426,7 @@ class AppContainer(
             automaticWrite = { expected, posted, write -> automaticInterpretationWriteGuard.write(expected, posted, write) },
             confirmedLoanPayments = confirmedLoanPaymentsWorkflow,
             cardRegistry = cardRegistryRepository,
+            ownAccountFromHolder = ownAccountFromHolder,
         )
 
     val reviewQueueUpdater: ReviewQueueUpdater =
