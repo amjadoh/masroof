@@ -131,9 +131,10 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
         val corrections = dao.feedback().filter { it.kind in setOf("NOT_RECURRING", "DISMISSED") }.sortedByDescending { it.decidedAt }.mapNotNull { row ->
             candidates.firstOrNull { it.seriesKey == row.seriesKey }?.let { AnalysisRecurringCorrection(row.seriesKey, it.name, row.kind) }
         }
-        mutable.value = AnalysisUiState(cached, true, false, dao.alerts().filterNot { it.resolved }, prefs, history,
+        val stored = AnalysisUiState(cached, true, false, dao.alerts().filterNot { it.resolved }, prefs, history,
             forecastPerformance = ForecastPerformancePolicy.evaluate(comparisons), forecastComparisons = comparisons, learning = learning,
             recurringCorrections = corrections)
+        mutable.update { shown -> stored.keepingWorkedOut(shown) }
     }
 
     private data class Source(val clean: CleanData, val start: Long, val end: Long, val today: Long,

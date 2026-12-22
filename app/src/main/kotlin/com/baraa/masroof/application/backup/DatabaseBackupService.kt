@@ -623,6 +623,7 @@ class DatabaseBackupService(
             historicalImportCompleted = onboarding.getBoolean(KEY_IMPORT_COMPLETED, false),
             onboardingSetup = onboarding.getString(SharedPrefsOnboardingPreferencesRepository.KEY_SETUP_DRAFT, null),
             accountOpeningBalances = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository.KEY_OPENING_BALANCES, null),
+            loanMarks = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository.KEY_LOAN_MARKS, null),
             languageTag = locale.getString(
                 SharedPrefsAppLocaleRepository.KEY_LANGUAGE_TAG,
                 AppLocale.DEFAULT_TAG,
@@ -656,6 +657,7 @@ class DatabaseBackupService(
             putBoolean(KEY_IMPORT_COMPLETED, snapshot.historicalImportCompleted)
             putString(SharedPrefsOnboardingPreferencesRepository.KEY_SETUP_DRAFT, snapshot.onboardingSetup)
             putString(com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository.KEY_OPENING_BALANCES, snapshot.accountOpeningBalances)
+            putString(com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository.KEY_LOAN_MARKS, snapshot.loanMarks)
             val start = snapshot.historicalImportStartEpochMillis
             if (start == null) {
                 remove(KEY_IMPORT_START_EPOCH_MILLIS)
@@ -729,6 +731,28 @@ class DatabaseBackupService(
             throw error
         } catch (ignored: Exception) {
             throw BackupArchiveException(BackupArchiveRejection.MALFORMED)
+        }
+    }
+
+    /**
+     * Keeps the ledger as it is now in [directory], with [files] beside it, for a way back from a change to old movements.
+     * Written once: a copy that is there already is the older ledger and is never replaced. Nothing leaves the app's own storage.
+     * Throws when the copy is not whole.
+     */
+    suspend fun keepLedgerCopy(directory: File, files: List<File>): Unit = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            databaseAccessGate.withAccess {
+                if (directory.isDirectory) return@withAccess
+                val making = File(directory.path + ".making")
+                SensitiveFileCleanup.delete(making)
+                check(making.mkdirs()) { "Cannot create the ledger copy" }
+                val copy = File(making, MasroofDatabase.NAME)
+                writeConsistentSnapshot(copy)
+                verifyIsolatedSnapshot(copy)
+                for (file in files) if (file.isFile) file.copyTo(File(making, file.name))
+                // The name appears only on a whole copy, so one that was interrupted is made again.
+                check(making.renameTo(directory)) { "Cannot finish the ledger copy" }
+            }
         }
     }
 

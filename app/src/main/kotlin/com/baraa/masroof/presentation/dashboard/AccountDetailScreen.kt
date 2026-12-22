@@ -23,6 +23,8 @@ fun AccountDetailScreen(
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
     balanceCheck: BalanceCheckActions? = null,
+    /** Set when the app added this account by itself: takes that decision back. */
+    onTakeBackAutoAdded: (() -> Unit)? = null,
 ) {
     val summary = account.periodSummary
     val accountTransactions = DashboardSummaryTransactionFilter.forAccount(
@@ -38,6 +40,19 @@ fun AccountDetailScreen(
         state = state,
         onBack = onBack,
     ) {
+        if (onTakeBackAutoAdded != null) {
+            com.baraa.masroof.presentation.common.MasroofCard(androidx.compose.ui.Modifier.testTag("account-auto-added-card")) {
+                AutoAddedBadge()
+                com.baraa.masroof.presentation.common.MasroofText(
+                    androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.account_auto_added_why),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+                com.baraa.masroof.presentation.common.MasroofOutlinedButton(onClick = onTakeBackAutoAdded,
+                    modifier = androidx.compose.ui.Modifier.testTag("account-auto-added-undo")) {
+                    com.baraa.masroof.presentation.common.MasroofText(androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.account_auto_added_undo))
+                }
+            }
+        }
         if (summary != null) {
             AccountPeriodSummaryCard(
                 summary = summary,

@@ -1,12 +1,11 @@
 package com.baraa.masroof.presentation.dashboard
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,8 +19,13 @@ import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofOutlinedButton as OutlinedButton
 import com.baraa.masroof.presentation.common.MasroofText as Text
 import com.baraa.masroof.presentation.common.MasroofTextButton as TextButton
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -44,6 +48,8 @@ import com.baraa.masroof.presentation.common.ShareActionIcon
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
 import com.baraa.masroof.presentation.review.ReviewReasonLabels
+import com.baraa.masroof.application.interpretation.InterpretationOrigin
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofIconSizes
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
@@ -66,6 +72,8 @@ fun TransactionDetailScreen(
     onIgnore: () -> Unit,
     onMarkAsCommitment: () -> Unit = {},
     ownedCards: List<OwnedCardUi> = emptyList(),
+    undo: ReclassifyUndo? = null,
+    onUndo: () -> Unit = {},
 ) {
     var showReclassifySheet by rememberSaveable { mutableStateOf(false) }
     var pendingType by rememberSaveable { mutableStateOf<String?>(null) }
@@ -288,6 +296,40 @@ fun TransactionDetailScreen(
                     },
                     modifier = Modifier.padding(top = MasroofSpacing.sectionHeaderGap),
                 )
+                // The type the app settled on, who settled it, and the way to change it, all in one place.
+                val origin = smsEvidence.firstOrNull()?.provenance?.origin
+                Row(Modifier.fillMaxWidth().padding(vertical = MasroofSpacing.sectionGap), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
+                    androidx.compose.material3.Surface(shape = com.baraa.masroof.ui.theme.MasroofBadgeShape,
+                        color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+                        Row(Modifier.padding(horizontal = MasroofSpacing.sectionGap, vertical = MasroofSpacing.smallGap),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.smallGap)) {
+                            Icon(MasroofIcons.transactionType(transaction.typeLabelResHint), null, Modifier.size(MasroofIconSizes.sm))
+                            Text(transactionTypeLabel(transaction.typeLabelResHint), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                    if (origin != null && origin != InterpretationOrigin.UNAVAILABLE && origin != InterpretationOrigin.UNRESOLVED) {
+                        Text(stringResource(if (origin == InterpretationOrigin.MANUAL) R.string.detail_decided_you else R.string.detail_decided_auto),
+                            Modifier.weight(1f).testTag("transaction-decided-mark"), style = MasroofGlance.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        pendingType = null
+                        showReclassifySheet = true
+                    },
+                    enabled = !actionInProgress,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget).testTag("transaction-change-type"),
+                ) {
+                    Icon(
+                        imageVector = MasroofIcons.reviewQueue,
+                        contentDescription = null,
+                        modifier = Modifier.size(MasroofIconSizes.md),
+                    )
+                    Spacer(Modifier.width(MasroofSpacing.sectionHeaderGap))
+                    Text(stringResource(R.string.transaction_detail_edit_category))
+                }
             }
 
             MasroofSectionHeader(
@@ -395,23 +437,6 @@ fun TransactionDetailScreen(
                 }
             }
 
-            OutlinedButton(
-                onClick = {
-                    pendingType = null
-                    showReclassifySheet = true
-                },
-                enabled = !actionInProgress,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(
-                    imageVector = MasroofIcons.reviewQueue,
-                    contentDescription = null,
-                    modifier = Modifier.size(MasroofIconSizes.md),
-                )
-                Spacer(Modifier.width(MasroofSpacing.sectionHeaderGap))
-                Text(stringResource(R.string.transaction_detail_edit_category))
-            }
-
             if (!isCommitted && CommitmentFromTransactionService.canMarkAsCommitment(transaction.type)) {
                 IconTextButtonOutlined(
                     onClick = { showMarkCommitmentConfirmDialog = true },
@@ -437,10 +462,21 @@ fun TransactionDetailScreen(
             )
 
             if (reclassifySuccess) {
-                Text(
-                    stringResource(R.string.transaction_detail_reclassify_success),
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                // A change is never final in one tap: "undo" stays for a few seconds right under the result.
+                var undoShown by remember(undo?.token) { mutableStateOf(true) }
+                LaunchedEffect(undo?.token) { if (undo != null) { kotlinx.coroutines.delay(UNDO_VISIBLE_MILLIS); undoShown = false } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        stringResource(R.string.transaction_detail_reclassify_success),
+                        Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (undo != null && undo.transactionId == transaction.id && undoShown) {
+                        TextButton(onClick = onUndo, enabled = !actionInProgress, modifier = Modifier.testTag("transaction-undo")) {
+                            Text(stringResource(R.string.undo_action))
+                        }
+                    }
+                }
             }
             if (markCommitmentSuccess) {
                 Text(
@@ -483,6 +519,8 @@ fun TransactionDetailScreen(
         }
     }
 }
+
+internal const val UNDO_VISIBLE_MILLIS = 8_000L
 
 private val IGNORE_ERROR_REASONS = setOf(
     "delete_failed",

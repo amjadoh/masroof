@@ -1,0 +1,195 @@
+package com.baraa.masroof.application.review.auto
+
+import com.baraa.masroof.application.review.UnconfirmedOtpFinder
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.model.MessageFamily
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Invented messages only: fictional amounts, names and references. */
+class AutoReviewPolicyTest {
+    private val unreadable = listOf("parse_review_required")
+
+    private fun decide(body: String, family: MessageFamily? = MessageFamily.UNKNOWN, amount: Money? = null,
+        reasons: List<String> = unreadable, counted: Boolean = false, ignored: Boolean = false, again: Boolean = false) =
+        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again))
+
+    @Test fun noticeWithoutAmountIsSetAside() {
+        assertEquals(AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null),
+            decide("تحديث بيانات\nتم تحديث رقم جوالك بنجاح"))
+    }
+
+    @Test fun offerWithANumberButNoMovementIsSetAside() {
+        val decision = decide("عرض خاص\nاحصل على تمويل حتى 50000 SAR") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.NO_MOVEMENT_WORDS, decision.reason)
+        assertEquals(Money.of("50000", Currency.SAR), decision.amount)
+    }
+
+    private fun reason(d: AutoReviewDecision) = (d as AutoReviewDecision.Quiet).reason
+
+    @Test fun smallDeclinedOperationIsSetAsideButALargeOneStaysDoubtful() {
+        assertEquals(QuietReason.NOT_EXECUTED,
+            (decide("عملية شراء مرفوضة\nالمبلغ: 90 SAR\nلدى متجر تجريبي") as AutoReviewDecision.Quiet).reason)
+        // Real transfers often end with "if this was not done by you": a large one is never hidden by that wording.
+        assertEquals(QuietReason.LARGE_UNREADABLE,
+            reason(decide("تحويل مبلغ\nالمبلغ: 9000 SAR\nاذا لم تتم العملية من قبلك اتصل بنا")))
+        org.junit.Assert.assertTrue(QuietReason.LARGE_UNREADABLE.doubtful)
+        org.junit.Assert.assertFalse(QuietReason.NOT_EXECUTED.doubtful)
+    }
+
+    @Test fun theLargestAmountCountsAndALabelledBareNumberIsRiyals() {
+        assertEquals(QuietReason.LARGE_UNREADABLE,
+            reason(decide("تحويل مبلغ\nالرصيد: 150 SAR\nتحويل 3,000 SAR الى حساب تجريبي")))
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("Transfer\nAmount: 5,000.00\nTo: TEST PERSON")))
+        assertEquals(QuietReason.SMALL_UNREADABLE, (decide("Transfer\nAmount: 45.50\nTo: TEST PERSON") as AutoReviewDecision.Quiet).reason)
+    }
+
+    @Test fun smallUnreadableMovementIsSetAsideAndLargeOneIsDoubtful() {
+        assertEquals(QuietReason.SMALL_UNREADABLE,
+            (decide("تحويل مبلغ\nالمبلغ: 120 SAR\nالى: حساب تجريبي") as AutoReviewDecision.Quiet).reason)
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي")))
+        // The threshold itself is doubtful.
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("تحويل مبلغ\nالمبلغ: 2000 SAR")))
+        assertEquals(QuietReason.SMALL_UNREADABLE, (decide("تحويل مبلغ\nالمبلغ: 1999.99 SAR") as AutoReviewDecision.Quiet).reason)
+    }
+
+    @Test fun foreignAmountUsesTheLowerForeignThreshold() {
+        assertEquals(QuietReason.LARGE_UNREADABLE, reason(decide("Transfer\nAmount: USD 600")))
+        assertEquals(QuietReason.SMALL_UNREADABLE, (decide("Transfer\nAmount: USD 40") as AutoReviewDecision.Quiet).reason)
+    }
+
+    @Test fun knownMovementWithoutAmountIsDoubtfulNotAQuestion() {
+        assertEquals(AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null),
+            decide("حوالة صادرة\nالى: شخص تجريبي", family = MessageFamily.TRANSFER_OUT))
+    }
+
+    @Test fun parsedAmountWinsOverTextAndKnownMovementSkipsTheWordCheck() {
+        val decision = decide("نص بدون كلمات حركة", family = MessageFamily.PURCHASE, amount = Money.of("15.00", Currency.SAR))
+        assertEquals(AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, Money.of("15.00", Currency.SAR), incoming = false), decision)
+    }
+
+    @Test fun humanPrecedentAndUndoWin() {
+        val large = "تحويل مبلغ\nالمبلغ: 7500 SAR"
+        assertEquals(QuietReason.YOU_IGNORED_SIMILAR, (decide(large, ignored = true) as AutoReviewDecision.Quiet).reason)
+        assertEquals(QuietReason.LIKE_ONE_YOU_COUNTED, reason(decide("تحديث بيانات", counted = true)))
+        assertEquals(AutoReviewDecision.Ask(AskReason.YOU_ASKED_TO_SEE), decide("تحديث بيانات", again = true))
+        // An ignored sibling never hides a message the bank rules already read as a movement.
+        assertEquals(QuietReason.LARGE_UNREADABLE,
+            reason(decide(large, family = MessageFamily.TRANSFER_OUT, amount = Money.of("7500", Currency.SAR), ignored = true)))
+    }
+
+    /** Regression: a message with an amount and a movement word used to be set aside and counted nowhere. */
+    @Test fun anAmountWithAMovementWordIsCountedAsADoubtfulMovementWhateverItsSize() {
+        val small = decide("عملية انترنت\nب: 180.25 SAR\nمن: متجر تجريبي") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.SMALL_UNREADABLE, small.reason)
+        assertEquals(false, small.incoming)
+        assertEquals(Money.of("180.25", Currency.SAR), small.amount)
+        org.junit.Assert.assertTrue(small.reason.doubtful)
+        val large = decide("تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي") as AutoReviewDecision.Quiet
+        assertEquals(false, large.incoming)
+        // Money in is told by the title line, or by the family the bank rules read.
+        assertEquals(true, (decide("حوالة داخلية واردة\nالمبلغ: 300 SAR\nمن: شخص تجريبي") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("استرجاع شراء اون لاين\nمبلغ العملية 45.00 SAR") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("نص", family = MessageFamily.REFUND, amount = Money.of("20", Currency.SAR)) as AutoReviewDecision.Quiet).incoming)
+        // A purchase that mentions a refund policy lower down is still money out.
+        assertEquals(false, (decide("شراء عبر الانترنت\nالمبلغ: 60 SAR\nالاسترداد خلال 7 ايام") as AutoReviewDecision.Quiet).incoming)
+        // A structure the user counted before is counted too when it names an amount.
+        assertEquals(false, (decide("تحويل مبلغ\nالمبلغ: 90 SAR", counted = true) as AutoReviewDecision.Quiet).incoming)
+    }
+
+    @Test fun aDepositFromTheOwnersCardMovesTheBalanceButIsNotIncome() {
+        val deposit = decide("ايداع من بطاقة ائتمان\nمبلغ 900SAR\nحساب1234*") as AutoReviewDecision.Quiet
+        assertEquals(true, deposit.incoming)
+        assertEquals(true, deposit.ownMove)
+        assertEquals(false, (decide("ايداع صراف\nمبلغ 700 SAR") as AutoReviewDecision.Quiet).ownMove)
+    }
+
+    /**
+     * Private measure finding: a card repayment and a loan installment the parser named but could not finish counted
+     * as spending, beside the card's purchases and the installment due.
+     */
+    @Test fun aCardRepaymentOrAnInstallmentSetAsideMovesTheBalanceButIsNotSpending() {
+        for (family in listOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT)) {
+            val decision = decide("عملية سداد\nالمبلغ: 2500 SAR", family = family,
+                reasons = unreadable) as AutoReviewDecision.Quiet
+            assertEquals(family.name, false, decision.incoming)
+            assertEquals(family.name, true, decision.ownMove)
+        }
+        val bill = decide("سداد فاتورة\nالمبلغ: 250 SAR", family = MessageFamily.BILL_PAYMENT,
+            reasons = unreadable) as AutoReviewDecision.Quiet
+        assertEquals(false, bill.ownMove)
+    }
+
+    /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
+    @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
+        assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("Local transfer\nAmount: 300 SAR\nCredited to your account") as AutoReviewDecision.Quiet).incoming)
+        // Nothing says it arrived: still money out, as before.
+        assertEquals(false, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى: حساب تجريبي") as AutoReviewDecision.Quiet).incoming)
+        // A title that says «out» wins over anything lower down.
+        assertEquals(false, (decide("حوالة صادرة\nالمبلغ: 300 SAR\nمن حسابك الى حسابك الاخر") as AutoReviewDecision.Quiet).incoming)
+    }
+
+    @Test fun theMovementsOwnAmountIsCountedNeverTheBalanceLine() {
+        val purchase = decide("شراء\nبـ: 50 SAR\nالرصيد: 3,200 SAR") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.LARGE_UNREADABLE, purchase.reason)
+        assertEquals(Money.of("50", Currency.SAR), purchase.amount)
+        assertEquals(false, purchase.incoming)
+        // Only a balance is named: nothing to count.
+        assertEquals(null, (decide("سحب\nالرصيد المتاح: 900 SAR") as AutoReviewDecision.Quiet).incoming)
+        // A small real transfer ending with the bank's "if this was not you" line is still counted.
+        assertEquals(false, (decide("تحويل مبلغ\nالمبلغ: 300 SAR\nاذا لم تتم العملية من قبلك اتصل بنا") as AutoReviewDecision.Quiet).incoming)
+        // "Credit card" in a title is spending, not money in; receiving a payment is money in.
+        assertEquals(false, (decide("Credit Card purchase\nAmount: 80 SAR") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("تم استلام دفعة\nالمبلغ: 80 SAR") as AutoReviewDecision.Quiet).incoming)
+        // A daily limit notice is not a movement.
+        assertEquals(QuietReason.NO_MOVEMENT_WORDS, reason(decide("تنبيه\nحد العملية اليومي 5,000 ريال")))
+    }
+
+    @Test fun aLargeOperationDeclinedInItsTitleIsNotCounted() {
+        val declined = decide("رصيد غير كافي-شراء عبر الانترنت\nب: 4200 SAR\nفي: متجر تجريبي") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.NOT_EXECUTED, declined.reason)
+        assertEquals(null, declined.incoming)
+    }
+
+    @Test fun whatMovedNoMoneyIsNeverCounted() {
+        listOf(
+            decide("تحديث بيانات\nتم تحديث رقم جوالك بنجاح"),
+            decide("عرض خاص\nاحصل على تمويل حتى 50000 SAR"),
+            decide("عملية شراء مرفوضة\nالمبلغ: 90 SAR\nلدى متجر تجريبي"),
+            decide("حوالة صادرة\nالى: شخص تجريبي", family = MessageFamily.TRANSFER_OUT),
+            decide("تحويل مبلغ\nالمبلغ: 7500 SAR", ignored = true),
+            // An offer that names a movement word and an amount is marketing, not a movement.
+            decide("استمتع بخصم عند الشراء بمبلغ 200 SAR من متجر تجريبي"),
+        ).forEach { assertEquals(it.toString(), null, (it as AutoReviewDecision.Quiet).incoming) }
+        assertEquals(QuietReason.OFFER, reason(decide("استمتع بخصم عند الشراء بمبلغ 200 SAR من متجر تجريبي")))
+    }
+
+    @Test fun ownershipPairingBankChoiceAndRetriesAreNotThisPolicys() {
+        val body = "تحديث بيانات"
+        listOf(listOf("purchase_instrument_ownership_unknown"), listOf("transfer_pending_match"), listOf("ambiguous_bank_route"),
+            listOf("processing_error"), listOf("parse_review_required", "instrument_ownership_unknown"),
+            listOf("user_selected_bank:BANK_TEST", "parse_review_required")).forEach { reasons ->
+            assertEquals(reasons.toString(), AutoReviewDecision.NotMine, decide(body, reasons = reasons))
+        }
+    }
+
+    @Test fun oneTimeCodeWithoutBankMessageIsDoubtfulOnlyWhenLarge() {
+        val reasons = listOf(UnconfirmedOtpFinder.REASON)
+        val small = "لا تشارك رمز التفعيل 1111\nتحويل لبنك محلي | مبلغ SAR 84"
+        val large = "لا تشارك رمز التفعيل 2222\nتحويل لبنك محلي | مبلغ SAR 3,500"
+        assertEquals(AutoReviewDecision.Quiet(QuietReason.SMALL_CODE_WITHOUT_MESSAGE, Money.of("84.0", Currency.SAR)),
+            decide(small, family = MessageFamily.OTP, reasons = reasons))
+        assertEquals(QuietReason.LARGE_CODE_WITHOUT_MESSAGE, reason(decide(large, family = MessageFamily.OTP, reasons = reasons)))
+    }
+
+    @Test fun structureKeyIgnoresValuesButNotWording() {
+        val a = AutoReviewWorkflow.structureKey("BANK TEST", "تحويل مبلغ\nالمبلغ: 7500 SAR\nالتاريخ: 01/02/26")
+        val b = AutoReviewWorkflow.structureKey("BANK TEST", "تحويل مبلغ\nالمبلغ: 12.50 SAR\nالتاريخ: 09/10/26")
+        val other = AutoReviewWorkflow.structureKey("BANK TEST", "عرض خاص\nالمبلغ: 7500 SAR")
+        val otherSender = AutoReviewWorkflow.structureKey("OTHER", "تحويل مبلغ\nالمبلغ: 7500 SAR\nالتاريخ: 01/02/26")
+        assertEquals(a, b)
+        org.junit.Assert.assertTrue(a != other && a != otherSender)
+    }
+}

@@ -191,6 +191,9 @@ interface FinancialTransactionRepository {
      */
     suspend fun unlinkRawSms(rawSmsId: String): Boolean
 
+    /** Deletes a row no message is linked to; false when it is not there or a message stands behind it. */
+    suspend fun deleteWithoutSms(transactionId: String): Boolean = false
+
     /**
      * Attaches an additional RawSms evidence row to an existing transaction when the
      * same transfer was assembled twice from separate bank messages.

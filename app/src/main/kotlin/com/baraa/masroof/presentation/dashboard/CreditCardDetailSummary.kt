@@ -13,9 +13,10 @@ import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.statementDueFor
-import com.baraa.masroof.presentation.common.MasroofHeroCard
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.baraa.masroof.ui.glance.GlanceCardFace
+import com.baraa.masroof.ui.glance.GlanceCardStat
 import com.baraa.masroof.presentation.common.MasroofDetailRow
-import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.domain.model.CardNetwork
 import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
@@ -38,13 +39,26 @@ fun CreditCardDetailSummaryCard(
     val due = statement?.amount
     val dueDate = statement?.dueDate
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        MasroofHeroCard(
-            title = row.displayLabel(ownedCards) + " · " + stringResource(R.string.approved_available_balance),
-            value = row.snapshot?.negativeAvailableBalance?.let { "−${formatLocalizedMoney(it)}" }
+        val bankName = com.baraa.masroof.application.locale.AppDigits.display(com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank))
+        val shownDue = facility?.companionDue?.amount?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) }
+        GlanceCardFace(
+            bankId = row.bank.id,
+            initial = bankInitial(bankName),
+            bankName = bankName,
+            cardNumber = "•• " + com.baraa.masroof.presentation.common.formatCardLast4(row.last4),
+            headlineLabel = stringResource(R.string.approved_available_balance),
+            headline = row.snapshot?.negativeAvailableBalance?.let { "−${formatLocalizedMoney(it)}" }
                 ?: row.snapshot?.availableBalance?.let { formatLocalizedMoney(it) } ?: unavailable,
-            subtitle = com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank) +
-                (if (facility != null && facility.primaryLast4 != row.last4) " · " + stringResource(R.string.reference_linked_primary_caption, facility.primaryLast4) else ""),
-            role = MasroofHeroRole.Card,
+            stats = listOfNotNull(
+                GlanceCardStat(stringResource(R.string.home_card_spent_cycle), formatLocalizedMoney(row.statementSpendingNet)),
+                GlanceCardStat(stringResource(R.string.home_card_amount_due), shownDue ?: unavailable,
+                    dueDate?.let { com.baraa.masroof.application.locale.AppDigits.display(date.format(it)) }),
+                facility?.currentOwed?.takeIf { it.amount.signum() > 0 }?.let {
+                    GlanceCardStat(stringResource(R.string.card_face_owed_now), formatLocalizedMoney(it), stringResource(R.string.home_card_estimate))
+                },
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            footnote = if (facility != null && facility.primaryLast4 != row.last4) com.baraa.masroof.application.locale.AppDigits.display(stringResource(R.string.reference_linked_primary_caption, facility.primaryLast4)) else null,
         )
         MasroofCard {
             com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)

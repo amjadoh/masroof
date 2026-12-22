@@ -81,9 +81,37 @@ data class TransactionPreviewUi(
     val exchangeRateSource: ExchangeRateSource? = null,
 )
 
+/**
+ * Money a message named but the app could not read completely ("مشكوك"): counted in the figures, not a posted
+ * transaction. [id] is its line in the automatic decisions log, so one tap can send the message back to be fixed.
+ */
+data class DoubtfulMovementUi(
+    val id: String,
+    val amount: Money,
+    val localDate: LocalDate,
+    val incoming: Boolean,
+    val bankId: String?,
+    val accountLast4: String?,
+)
+
+/** What a one-touch type change replaced, so it can be put back. [token] changes with every change so the undo bar shows again. */
+data class ReclassifyUndo(val transactionId: String, val previousType: FinancialTransactionType, val newType: FinancialTransactionType, val token: Long)
+
 data class DashboardUiState(
     val transactionListQuery: TransactionListFilterState = TransactionListFilterState(),
     val transactionListProjection: TransactionListProjectionUi = TransactionListProjectionUi(),
+    /** True while the Transactions list searches every month, not just the open period. */
+    val transactionListAllMonths: Boolean = false,
+    /** Every month's rows (newest first), filled month by month after the user asks for all months. */
+    val searchPool: List<TransactionPreviewUi> = emptyList(),
+    val searchPoolLoading: Boolean = false,
+    val searchPoolMonths: Int = 0,
+    /** Cash, banks, in/out and the next dues, computed by the data layer ([MoneyAtAGlance]). */
+    val glance: com.baraa.masroof.application.dashboard.MoneyAtAGlance? = null,
+    /** In and out of the month before the one shown; null until loaded. */
+    val previousTotals: PeriodTotals? = null,
+    /** The last reclassify, kept so the screen can offer "undo" for a few seconds. */
+    val lastReclassify: ReclassifyUndo? = null,
     val loading: Boolean = true,
     val period: FinancialPeriod? = null,
     val periodLabel: String = "",
@@ -99,6 +127,10 @@ data class DashboardUiState(
     val spendingTrends: com.baraa.masroof.application.dashboard.DashboardSpendingTrends? = null,
     val bankHierarchy: BankHierarchyOverview? = null,
     val accountsFleet: AccountsSummary? = null,
+    /** Every doubtful movement still standing, newest first, whatever the period: the home line's total is theirs. */
+    val doubtfulMovements: List<DoubtfulMovementUi> = emptyList(),
+    /** `bankId:maskedNumber` of each account the app added by itself, with the log line that takes it back. */
+    val autoAddedAccounts: Map<String, String> = emptyMap(),
     val recentTransactions: List<TransactionPreviewUi> = emptyList(),
     val allTransactions: List<TransactionPreviewUi> = emptyList(),
     val isCurrentPeriod: Boolean = true,
@@ -203,3 +235,9 @@ object ExchangeRateSourcePresentation {
             ExchangeRateSource.MARKET -> R.string.exchange_rate_source_market
         }
 }
+
+data class PeriodTotals(
+    val forPeriod: com.baraa.masroof.domain.period.FinancialPeriod,
+    val inflow: com.baraa.masroof.core.money.Money?,
+    val outflow: com.baraa.masroof.core.money.Money?,
+)

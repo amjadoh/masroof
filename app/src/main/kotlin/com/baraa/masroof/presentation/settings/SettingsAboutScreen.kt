@@ -1,20 +1,14 @@
 
 package com.baraa.masroof.presentation.settings
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import com.baraa.masroof.ui.theme.MasroofSpacing
-import com.baraa.masroof.ui.theme.MasroofSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.baraa.masroof.presentation.common.MasroofButton as Button
@@ -23,17 +17,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofOutlinedButton as OutlinedButton
 import com.baraa.masroof.presentation.common.MasroofFormField as OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.baraa.masroof.presentation.common.MasroofText as Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -136,21 +130,6 @@ fun SettingsAboutScreen(
             }
 
 
-            MasroofCard {
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_updates_title),
-                    stringResource(R.string.settings_updates_hint), MasroofIcons.importBackup, onOpenUpdates)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_logs_title),
-                    stringResource(R.string.settings_logs_subtitle), MasroofIcons.logs, onOpenLogs)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_show_guide_title),
-                    stringResource(R.string.settings_show_guide_subtitle), MasroofIcons.periodHint, onShowGuideAgain)
-                val context = androidx.compose.ui.platform.LocalContext.current
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_report_problem_title),
-                    stringResource(R.string.settings_report_problem_subtitle), MasroofIcons.guidance, divider = false, onClick = {
-                        val body = "Version: $appVersion\nAndroid: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n\n"
-                        val url = "https://github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/issues/new?body=${android.net.Uri.encode(body)}"
-                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                    })
-            }
 
             }
         }

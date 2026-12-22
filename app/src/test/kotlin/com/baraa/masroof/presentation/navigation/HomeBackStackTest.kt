@@ -101,4 +101,16 @@ class HomeBackStackTest {
     }
 
     private fun save(stack: HomeBackStack) = with(HomeBackStackSaver) { androidx.compose.runtime.saveable.SaverScope { true }.save(stack) }!!
+
+    @Test
+    fun reviewInsideTransactionsTab_tabTapReplacesIt_andSegmentSwitchDoesNotGrowTheStack() {
+        val transactions = switchHomeTab(homeRootStack(), HomeDestination.AllTransactions)
+        val review = replaceTopHome(transactions, HomeDestination.Review)
+        assertEquals(listOf(HomeDestination.Dashboard, HomeDestination.Review), destinations(review))
+        assertEquals(HomeDestination.AllTransactions, review.top().destination.tab())
+
+        val again = switchHomeTab(review, HomeDestination.AllTransactions)
+        assertEquals(listOf(HomeDestination.Dashboard, HomeDestination.AllTransactions), destinations(again))
+        assertSame(again, replaceTopHome(again, HomeDestination.AllTransactions))
+    }
 }

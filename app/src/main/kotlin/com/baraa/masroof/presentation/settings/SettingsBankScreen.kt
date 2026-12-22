@@ -120,8 +120,11 @@ fun SettingsBankScreen(
     }
 }
 
-private fun referenceLinkFamilyRes(family: String): Int =
-    if (family == "FINANCING_INSTALLMENT") R.string.settings_reference_link_installment else R.string.settings_reference_link_card_payment
+private fun referenceLinkFamilyRes(family: String): Int = when (family) {
+    "FINANCING_INSTALLMENT" -> R.string.settings_reference_link_installment
+    "BILL_PAYMENT" -> R.string.txn_type_bill_payment
+    else -> R.string.settings_reference_link_card_payment
+}
 
 internal sealed interface RegistryCategorySubtitleState {
     data object Empty : RegistryCategorySubtitleState

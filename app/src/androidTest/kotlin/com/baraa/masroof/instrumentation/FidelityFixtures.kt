@@ -103,13 +103,41 @@ internal object FidelityFixtures {
         val commitment = CommitmentDashboardRow("internet",CommitmentDashboardSource.USER,"الإنترنت",money("200"),LocalDate.parse("2026-10-05"),CommitmentPaymentStatus.PAID,userCommitmentId="internet")
         val obligations = CommitmentsOverview(listOf(
             CommitmentDashboardRow("credit",CommitmentDashboardSource.CREDIT_CARD,"المبلغ المستحق على البطاقة •• 7271",money("2200"),LocalDate.parse("2026-10-15"),CommitmentPaymentStatus.UNPAID,creditFacilityKey="${bank.id}:7271"),
-            CommitmentDashboardRow("loan",CommitmentDashboardSource.LOAN,"قسط القرض الشخصي",money("1800"),LocalDate.parse("2026-09-27"),CommitmentPaymentStatus.PAID,loanKey="${bank.id}:PERSONAL"),commitment),
-            money("4200"),money("2000"),money("2200"),Currency.SAR)
+            CommitmentDashboardRow("loan",CommitmentDashboardSource.LOAN,"قسط القرض الشخصي",money("1800"),LocalDate.parse("2026-09-27"),CommitmentPaymentStatus.PAID,loanKey="${bank.id}:PERSONAL"),commitment,
+            // Invented pay-later order and hand-typed financing: one payment each, with its number and what is left.
+            CommitmentDashboardRow("schedule:order#2",CommitmentDashboardSource.SCHEDULE,"متجر الأثاث",money("300"),LocalDate.parse("2026-10-20"),CommitmentPaymentStatus.UNPAID,
+                scheduleId="order",installmentNumber=2,installmentCount=4,scheduleRemaining=money("900")),
+            CommitmentDashboardRow("schedule:car#3",CommitmentDashboardSource.SCHEDULE,"تمويل السيارة",money("1500"),LocalDate.parse("2026-10-25"),CommitmentPaymentStatus.UNPAID,
+                scheduleId="car",installmentNumber=3,installmentCount=12,scheduleRemaining=money("15000"))),
+            money("6000"),money("2000"),money("4000"),Currency.SAR)
         val merchant = MerchantSpendingOverview(listOf(
             MerchantSpendingRow("noon","NOON",signed("1400"),2,setOf("ref-10","ref-11")),
             MerchantSpendingRow("amazon","AMAZON",signed("1250"),2,setOf("ref-5","ref-6","ref-7")),
             MerchantSpendingRow("tamimi","TAMIMI",signed("400"),2,setOf("ref-8","ref-9"))))
-        return DashboardUiState(loading=false, period=period,
+        // The home's own figures: three banks, in and out against last month, and dues spread over the next weeks.
+        val today = LocalDate.now()
+        val rajhi = Bank("BANK_ALRAJHI")
+        val snb = Bank("BANK_SNB")
+        fun balance(owner: Bank, number: String, amount: String, daysOld: Long) =
+            AccountBalance(owner, number, signed(amount), today.minusDays(daysOld), signed("0"))
+        fun due(key: String, source: CommitmentDashboardSource, name: String, amount: String, inDays: Long) =
+            CommitmentDashboardRow(key, source, name, money(amount), today.plusDays(inDays), CommitmentPaymentStatus.UNPAID)
+        val glance = MoneyAtAGlance.from(
+            balances = listOf(balance(rajhi, "1111", "14320.50", 0), balance(snb, "2222", "6150", 2),
+                balance(bank, "3001", "3975.25", 1), balance(bank, "5002", "1000", 1)),
+            owned = listOf(rajhi to "1111", snb to "2222", bank to "3001", bank to "5002"),
+            month = MonthFlow(money("13000"), money("8350")),
+            commitments = listOf(
+                due("glance-card", CommitmentDashboardSource.CREDIT_CARD, "سداد البطاقة •• 7271", "2200", 2),
+                due("glance-order", CommitmentDashboardSource.SCHEDULE, "متجر الأثاث", "300", 5)
+                    .copy(scheduleId = "order", installmentNumber = 2, installmentCount = 4, scheduleRemaining = money("900")),
+                due("glance-loan", CommitmentDashboardSource.LOAN, "قسط القرض الشخصي", "1800", 9),
+                due("glance-net", CommitmentDashboardSource.USER, "الإنترنت", "200", 16),
+                due("glance-gym", CommitmentDashboardSource.USER, "اشتراك النادي", "350", 24)),
+            today = today, monthEnd = today.plusDays(12), cards = MoneyAtAGlance.cards(allCards))
+        return DashboardUiState(loading=false, period=period, glance=glance.copy(doubtfulReading=money("430")),
+            previousTotals=PeriodTotals(period, money("12400"), money("9100")),
+            doubtfulMovements=listOf(DoubtfulMovementUi("doubt-1", money("430"), LocalDate.parse("2026-10-09"), false, bank.id, "3001")),
             summary=MonthlyFinancialSummary(period,Currency.SAR,money("3850"),money("150"),signed("3700"),money("12000"),money("1000"),money("500"),money("2200"),money("400"),money("1000"),17,2),
             flowDetailGrouping=CurrentAccountFlowDetailGrouper.group(transactions,emptyList(),Currency.SAR,emptyMap(),
                 setOf(account("3001"),account("5002")),setOf("3001","5002")),
@@ -125,6 +153,35 @@ internal object FidelityFixtures {
             transactionDebitSpendInvolvement=rows.associate { "ref-${it.id}" to if(it.card=="4421")setOf("${bank.id}:4421") else emptySet() },
             transactionLoanInvolvement=mapOf("ref-4" to setOf(FinancialContainerIdFactory.loanId(bank,LoanType.PERSONAL))),
             smsPermissionGranted=true)
+    }
+
+    val owedActions = com.baraa.masroof.application.commitment.OwedItemActions(LoanMarkStore.NONE, null, null, zone)
+
+    // Invented loans for the late, paid-off and archived states.
+    private val running = LoanOverview(bank, LoanType.PERSONAL, "القرض الشخصي", money("84200"), Instant.parse("2026-09-27T07:00:00Z"),
+        money("1800"), Instant.parse("2026-09-27T07:00:00Z"), signed("1800"), null, recordedPaid = money("21600"), asOf = LocalDate.parse("2026-10-09"),
+        dues = listOf(LoanDueDate(LocalDate.parse("2026-10-27"), money("1800"), late = false)))
+
+    private fun late(vararg days: String) = running.copy(salaryPeriodPayment = signed("0"),
+        latestInstallmentAsOf = LocalDate.parse(days.first()).minusMonths(1).atTime(10, 0).atZone(zone).toInstant(),
+        remainingBalanceAsOf = LocalDate.parse(days.first()).minusMonths(1).atTime(10, 0).atZone(zone).toInstant(),
+        dues = days.map { LoanDueDate(LocalDate.parse(it), money("1800"), late = true) } + running.dues!!)
+
+    private fun ended(name: String, type: LoanType, paid: String, on: String, reason: LoanEndReason): LoanOverview {
+        val at = Instant.parse("${on}T09:00:00Z")
+        return LoanOverview(bank, type, name, money("0"), at, money("950"), at, signed("950"), null, recordedPaid = money(paid),
+            end = LoanEnd(at, LocalDate.parse(on), reason), dues = emptyList(), asOf = LocalDate.parse("2026-10-09"))
+    }
+
+    fun loansFor(page: String): LoansOverview = when (page) {
+        "loanLateOne" -> LoansOverview(listOf(late("2026-09-27")), null, Currency.SAR)
+        "loanLateTwo" -> LoansOverview(listOf(late("2026-08-27", "2026-09-27")), null, Currency.SAR)
+        // Closed by itself this period: the last payment took what was left to zero.
+        "loanPaidOff" -> LoansOverview(listOf(running, ended("تمويل السيارة", LoanType.AUTO, "11400", "2026-10-04", LoanEndReason.PAID_DOWN)), null, Currency.SAR)
+        "loanMenu" -> LoansOverview(listOf(running), null, Currency.SAR)
+        else -> LoansOverview(listOf(running), null, Currency.SAR, finished = listOf(
+            ended("تمويل السيارة", LoanType.AUTO, "11400", "2026-08-04", LoanEndReason.PAID_DOWN),
+            ended("تمويل الأثاث", LoanType.PERSONAL, "3800", "2026-05-19", LoanEndReason.OWNER_SAID)))
     }
 
     fun settings(language: String): SettingsUiState {
@@ -150,4 +207,20 @@ internal object FidelityFixtures {
         AppLogEntry(1,Instant.parse("2026-10-10T07:20:00Z").toEpochMilli(),"sms",AppLogLevel.INFO,"اكتملت معالجة الرسائل المستوردة."),
         AppLogEntry(2,Instant.parse("2026-10-10T07:18:00Z").toEpochMilli(),"sms",AppLogLevel.WARN,"حوالة غير مؤكدة تحتاج مطابقة."),
         AppLogEntry(3,Instant.parse("2026-10-10T06:55:00Z").toEpochMilli(),"sms",AppLogLevel.ERROR,"لم تكتمل معالجة إحدى الرسائل؛ حُفظت لإعادة المحاولة."))
+
+    /**
+     * Invented schedules for the commitments page: a financing typed in by hand with a payment whose date has come
+     * (so "انخصمت" shows), and a pay-later order that is still expected.
+     */
+    fun schedules(today: LocalDate): List<com.baraa.masroof.application.commitment.ScheduledPaymentState> {
+        val schedules = com.baraa.masroof.application.commitment.PaymentSchedules
+        val car = schedules.manual("car", "تمويل السيارة", money("1500"), today.minusMonths(2).minusDays(1), 12, null).let { schedule ->
+            schedule.copy(payments = schedule.payments.map { if (it.number <= 2) it.copy(markedPaidOn = it.dueDate) else it })
+        }
+        val order = com.baraa.masroof.application.commitment.PaymentSchedule("order",
+            com.baraa.masroof.application.commitment.PaymentScheduleOrigin.TAMARA, "متجر الأثاث",
+            schedules.monthly(today.minusDays(25), schedules.split(money("1200"), 4))
+                .map { if (it.number == 1) it.copy(markedPaidOn = it.dueDate) else it }, total = money("1200"))
+        return schedules.states(listOf(car, order), emptyList(), zone)
+    }
 }

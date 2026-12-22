@@ -21,6 +21,16 @@ class SnbAtmWithdrawalReadingTest {
         assertEquals("43.25", result.facts.amount?.amount?.toPlainString())
     }
 
+    @Test fun aPlaceCodeWithDigitsIsAPlaceNotABrokenAmount() {
+        val place = body.replace("TEST ATM BUILD MAKKAH SA", "TESTBK9900112233 MAKKAH SA")
+        val result = parse(place)
+        assertEquals(result.diagnostics.toString(), ParseStatus.SUCCESS, result.status)
+        assertEquals("43.25", result.facts.amount?.amount?.toPlainString())
+        // Without the amount line the place still proves nothing, and a broken amount stays broken.
+        assertEquals(ParseStatus.REVIEW_REQUIRED, parse(place.replace("مبلغ 43.25 SAR\n", "")).status)
+        assertEquals(ParseStatus.REVIEW_REQUIRED, parse(body.replace("TEST ATM BUILD MAKKAH SA", "SAR 4x5")).status)
+    }
+
     @Test fun placeLineStillLeavesAMissingAmountForReview() {
         val result = parse("سحب صراف آلي\nبطاقة مدى *8765\nبـ TEST ATM BUILD MAKKAH SA\nفي 08/11/26 18:39")
         assertEquals(ParseStatus.REVIEW_REQUIRED, result.status)

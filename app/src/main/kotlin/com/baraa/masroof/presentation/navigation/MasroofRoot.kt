@@ -1,8 +1,6 @@
 package com.baraa.masroof.presentation.navigation
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.res.stringResource
@@ -14,6 +12,8 @@ import com.baraa.masroof.presentation.common.MasroofIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -88,6 +88,17 @@ fun MasroofRoot(
         if (entering.destination == HomeDestination.Review && homeStack.entries.none { it.id == entering.id }) reviewViewModel.closeDetail()
         homeStack = next
     }
+    // Tab counters: messages that need a fix (the open review list once loaded, otherwise the dashboard's count),
+    // and message patterns waiting for approval (see PendingApprovals for the hook the auto-decision log will use).
+    val reviewCount by remember(dashboardViewModel, reviewViewModel) {
+        kotlinx.coroutines.flow.combine(
+            dashboardViewModel.uiState.map { it.summary?.reviewRequiredCount ?: 0 },
+            reviewViewModel.uiState.map { if (!it.loading && it.listMode == com.baraa.masroof.presentation.review.ReviewListMode.PENDING) it.items.size else null },
+        ) { fromSummary, fromReview -> fromReview ?: fromSummary }.distinctUntilChanged()
+    }.collectAsState(initial = 0)
+    val pendingApprovals by remember(settingsViewModel) {
+        settingsViewModel.uiState.map { com.baraa.masroof.presentation.patterns.PendingApprovals.count(it.bankCatalog, it.askingPatterns) }.distinctUntilChanged()
+    }.collectAsState(initial = 0)
     val tourTargets = remember { com.baraa.masroof.ui.components.MasroofCoachMarkTargets() }
     val dashboardLoading by remember(dashboardViewModel) {
         dashboardViewModel.uiState.map { it.loading }.distinctUntilChanged()
@@ -127,17 +138,22 @@ fun MasroofRoot(
             )
         }
         if (onboarding.step == OnboardingStep.HOME) {
+            // Three tabs: what needs fixing lives inside Transactions, so its count rides on that tab.
             val entries = listOf(
                 Triple(HomeDestination.Dashboard, R.string.approved_nav_home, MasroofIcons.dashboard),
                 Triple(HomeDestination.AllTransactions, R.string.approved_nav_transactions, MasroofIcons.recentTransactions),
-                Triple(HomeDestination.Review, R.string.approved_nav_review, MasroofIcons.reviewQueue),
                 Triple(HomeDestination.Settings, R.string.approved_nav_settings, MasroofIcons.settings),
             )
             com.baraa.masroof.presentation.common.MasroofBottomNavigation(entries.map { (destination, label, icon) ->
                 com.baraa.masroof.presentation.common.MasroofNavigationItem(stringResource(label), icon,
-                    top == destination,
+                    top.tab() == destination,
                     stringResource(if (destination == HomeDestination.Settings) R.string.dashboard_open_settings else label),
-                    tourId = HomeTour.tabId(destination))
+                    tourId = HomeTour.tabId(destination),
+                    badge = when (destination) {
+                        HomeDestination.AllTransactions -> reviewCount
+                        HomeDestination.Settings -> pendingApprovals
+                        else -> 0
+                    })
             }) { index ->
                 if (settingsViewModel.uiState.value.importingSms) return@MasroofBottomNavigation
                 navigate(switchHomeTab(homeStack, entries[index].first))
@@ -178,6 +194,8 @@ private fun MasroofContent(
     val reviewState by reviewViewModel.uiState.collectAsState()
     val dashboardState by dashboardViewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
+    val reviewCount = if (!reviewState.loading && reviewState.listMode == com.baraa.masroof.presentation.review.ReviewListMode.PENDING)
+        reviewState.items.size else dashboardState.summary?.reviewRequiredCount ?: 0
     val top = stack.top()
     // Each visit keeps its own saved state (settings stack, selected card, scroll) while covered by another screen.
     val destinationStateHolder = rememberSaveableStateHolder()
@@ -283,6 +301,7 @@ private fun MasroofContent(
                     onReclassify = dashboardViewModel::reclassifySelectedTransaction,
                     onIgnore = dashboardViewModel::ignoreSelectedTransaction,
                     onMarkAsCommitment = dashboardViewModel::markSelectedTransactionAsCommitment,
+                    onUndoReclassify = dashboardViewModel::undoLastReclassify,
                 )
             ) {
                 return
@@ -321,12 +340,20 @@ private fun MasroofContent(
                 onOpenDebitDetail = { debit -> openCards(debit = CardOwnershipKey.of(debit)) },
                 onRequestSmsPermission = onRequestPermissions,
                 onOpenAppSettings = onOpenAppSettings,
+                pendingApprovals = com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog, settingsState.askingPatterns) + reviewCount,
+                onOpenPendingApprovals = {
+                    // The strip counts patterns and review items; open whichever one actually has something.
+                    if (com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog, settingsState.askingPatterns) > 0)
+                        openSettings(launch = SettingsLaunchRequest(SettingsDestination.PendingApprovals))
+                    else onStackChange(replaceTopHome(stack, HomeDestination.Review))
+                },
             )
                 if (labOverlayDetail) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {
                     BackHandler(onBack = closeTransactionDetail)
                     showTransactionDetail(dashboardState, closeTransactionDetail,
                         dashboardViewModel::reclassifySelectedTransaction, dashboardViewModel::ignoreSelectedTransaction,
-                        dashboardViewModel::markSelectedTransactionAsCommitment, overlayOnList = true)
+                        dashboardViewModel::markSelectedTransactionAsCommitment, overlayOnList = true,
+                        onUndoReclassify = dashboardViewModel::undoLastReclassify)
                 }
             }
             HomeDestination.AccountsSummary -> AccountsSummaryRoute(
@@ -373,11 +400,13 @@ private fun MasroofContent(
                             openLoans(loan = row.loanKey, exitsSummary = true)
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
                             push(HomeDestination.AccountsSummary)
+                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
+                            openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->
                             openSettings(launch = SettingsLaunchRequest(SettingsDestination.CommitmentDetail(id)))
                         }
                     }
-                }, onOpenPayment = ::openTransaction)
+                }, onOpenPayment = ::openTransaction, actions = dashboardViewModel.owedActions)
             HomeDestination.DailyExpenses -> com.baraa.masroof.presentation.dashboard.DailyExpensesScreen(
                 state = dashboardState, onBack = ::pop,
                 onOpenTransaction = ::openTransaction)
@@ -399,6 +428,7 @@ private fun MasroofContent(
             HomeDestination.Review -> ReviewRoute(
                 viewModel = reviewViewModel,
                 onBack = ::pop,
+                onShowAllTransactions = { onStackChange(replaceTopHome(stack, HomeDestination.AllTransactions)) },
             )
             HomeDestination.AllTransactions -> {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -411,6 +441,15 @@ private fun MasroofContent(
                         onOpenTransaction = ::openTransaction,
                         ownedCards = dashboardState.ownedCards,
                         ownedAccounts = dashboardState.ownedAccounts,
+                        onAllMonthsChange = dashboardViewModel::setTransactionListAllMonths,
+                        poolLoading = dashboardState.searchPoolLoading,
+                        poolMonths = dashboardState.searchPoolMonths,
+                        reviewCount = reviewCount,
+                        onOpenReview = { onStackChange(replaceTopHome(stack, HomeDestination.Review)) },
+                        doubtful = dashboardState.doubtfulMovements,
+                        onFixDoubtful = { id ->
+                            dashboardViewModel.undoAutoDecision(id) { onStackChange(replaceTopHome(stack, HomeDestination.Review)) }
+                        },
                     )
                     if (detailOnTop) showTransactionDetail(
                         dashboardState = dashboardState,
@@ -419,6 +458,7 @@ private fun MasroofContent(
                         onIgnore = dashboardViewModel::ignoreSelectedTransaction,
                         onMarkAsCommitment = dashboardViewModel::markSelectedTransactionAsCommitment,
                         overlayOnList = true,
+                        onUndoReclassify = dashboardViewModel::undoLastReclassify,
                     )
                 }
             }
@@ -473,6 +513,7 @@ private fun showTransactionDetail(
     onIgnore: () -> Unit,
     onMarkAsCommitment: () -> Unit,
     overlayOnList: Boolean = false,
+    onUndoReclassify: () -> Unit = {},
 ): Boolean {
     val selectedId = dashboardState.selectedTransactionId ?: return false
     val selected = dashboardState.allTransactions.find { it.id == selectedId }
@@ -496,6 +537,8 @@ private fun showTransactionDetail(
                 onIgnore = onIgnore,
                 onMarkAsCommitment = onMarkAsCommitment,
                 ownedCards = dashboardState.ownedCards,
+                undo = dashboardState.lastReclassify,
+                onUndo = onUndoReclassify,
             )
         }
         if (overlayOnList) {

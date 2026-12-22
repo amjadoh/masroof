@@ -120,6 +120,19 @@ class SavedMessagePattern(val id: String, val bankId: String, val sender: String
         return result.copy(fields = result.fields.filterKeys { it !in ignored })
     }
 
+    /** Same movement and the same fields in the same order, with every fixed word of [general] and more of its own. */
+    private fun specializes(general: SavedMessagePattern): Boolean {
+        if (this === general || roleProfile != null || general.roleProfile != null || label != general.label ||
+            sender != general.sender || parts.size != general.parts.size) return false
+        val pairs = parts.zip(general.parts)
+        return pairs.all { (mine, theirs) -> when {
+            mine is StaticText && theirs is StaticText -> mine.value.contains(theirs.value)
+            // A currency may be a fixed word in one and part of the amount in the other.
+            mine is FieldSlot && theirs is FieldSlot -> mine.field == theirs.field && mine.ignored == theirs.ignored
+            else -> false
+        } } && pairs.any { (mine, theirs) -> mine is StaticText && mine != theirs }
+    }
+
     companion object {
         private val numericMoneyFields = setOf("amount", "available_balance", "outstanding_balance",
             "international_fee", "foreign_amount", "due_amount", "fee")
@@ -166,6 +179,19 @@ class SavedMessagePattern(val id: String, val bankId: String, val sender: String
         }
 
         fun unique(patterns: List<SavedMessagePattern>, bankId: String, sender: String, body: String): Pair<SavedMessagePattern, Preview>? =
-            patterns.mapNotNull { pattern -> pattern.preview(bankId, sender, body)?.let { pattern to it } }.singleOrNull()
+            withoutGeneralForms(patterns.mapNotNull { pattern -> pattern.preview(bankId, sender, body)?.let { pattern to it } }).singleOrNull()
+
+        /**
+         * Two definitions of one movement may both read a message when one only adds fixed words to the other
+         * («من بنك …» beside «من …»). They read the same fields, so the one with more fixed words stands and the other
+         * is no conflict. Approval comes first: a waiting definition never takes a message from an approved one.
+         * Any other overlap stays a conflict.
+         */
+        internal fun withoutGeneralForms(matches: List<Pair<SavedMessagePattern, Preview>>): List<Pair<SavedMessagePattern, Preview>> =
+            if (matches.size < 2) matches else matches.filter { (one, _) -> matches.none { (other, _) ->
+                val approved = other.factContract != null
+                other.specializes(one) && (approved || one.factContract == null) ||
+                    one.specializes(other) && approved && one.factContract == null
+            } }
     }
 }

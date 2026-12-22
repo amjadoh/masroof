@@ -49,10 +49,15 @@ class ReferenceLinkSuggestionTest {
         assertTrue(workflow.referenceLinkSuggestions(bank.id).isEmpty())
     }
 
-    private fun withWorkflow(vararg owned: String, block: suspend (PatternApprovalWorkflow, MessagePatternStore) -> Unit) = runBlocking {
+    @Test fun aRelativesAccountWithTheSameEndingLeavesNoAnswer() = withWorkflow("4321", others = listOf("8321")) { workflow, _ ->
+        assertTrue(workflow.referenceLinkSuggestions(bank.id).isEmpty())
+    }
+
+    private fun withWorkflow(vararg owned: String, others: List<String> = emptyList(), block: suspend (PatternApprovalWorkflow, MessagePatternStore) -> Unit) = runBlocking {
         val directory = Files.createTempDirectory("reference-link-").toFile()
         try {
-            val accounts = StubAccountRegistryRepository(*owned.map { AccountRegistryEntry.forTest(bank, it) }.toTypedArray())
+            val accounts = StubAccountRegistryRepository(*(owned.map { AccountRegistryEntry.forTest(bank, it) } +
+                others.map { AccountRegistryEntry.forTest(bank, it).copy(ownership = com.baraa.masroof.domain.model.OwnershipStatus.EXTERNAL) }).toTypedArray())
             val store = MessagePatternStore(directory.resolve("patterns.json"))
             store.installMissingBanks(listOf(MessagePatternConfigurationCodec.decode(
                 File("src/main/assets/bank-patterns/BANK_SAB.patterns.json").readText()).banks.single()))

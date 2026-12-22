@@ -220,6 +220,10 @@ interface FinancialTransactionDao {
     }
 
     @Transaction
+    suspend fun deleteWithoutSms(id: String): Boolean =
+        listRawSmsIdsForTransaction(id).isEmpty() && deleteTransactionById(id) > 0
+
+    @Transaction
     suspend fun deleteIfExclusiveRawSmsLink(rawSmsId: String): Boolean {
         val link = findLinkByRawSmsId(rawSmsId) ?: return false
         val linkedRawSmsIds = listRawSmsIdsForTransaction(link.transactionId)

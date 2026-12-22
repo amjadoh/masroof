@@ -609,11 +609,13 @@ class AnalyticsJourneyTest {
                 compose.onNodeWithContentDescription(aboutObservation).performScrollTo().performClick()
                 compose.onNodeWithTag("guidance-popup").assertIsDisplayed()
                 compose.onNodeWithTag("analysis-transactions").assertDoesNotExist()
+                keepsObservationWhileRefreshing(workflow) { compose.onNodeWithTag("guidance-popup").assertIsDisplayed() }
                 instrument.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("guidance-popup").fetchSemanticsNodes().isEmpty() }
                 screen("$locale-${if (isDark) "dark" else "light"}-personal-spending-chart")
                 compose.onNodeWithTag("spending-observation-chart-observed-0").performScrollTo().performClick()
                 compose.waitUntil(30_000) { compose.onAllNodesWithTag("lab-evidence-observed-0").fetchSemanticsNodes().size == 1 }
+                keepsObservationWhileRefreshing(workflow) { compose.onNodeWithTag("lab-evidence-observed-0").assertExists() }
                 compose.onNodeWithTag("lab-evidence-observed-0").performScrollTo().assertIsDisplayed().performClick()
                 assertEquals("observed-0", opened)
                 compose.onNodeWithTag("lab-evidence-observed-6").performScrollTo().assertIsDisplayed()
@@ -730,6 +732,20 @@ class AnalyticsJourneyTest {
         }
         c.analytics.request()
     }
+    /** A change asks for a pass: what is on screen stays from the request until the pass ends, and in every state between. */
+    private fun keepsObservationWhileRefreshing(workflow: AnalyticsWorkflow, onScreen: () -> Unit) {
+        val seen = java.util.concurrent.CopyOnWriteArrayList<AnalysisUiState>()
+        val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { workflow.state.collect { seen += it } }
+        try {
+            workflow.request()
+            onScreen()
+            runBlocking { workflow.refresh() }
+            onScreen()
+        } finally { watching.cancel() }
+        assertTrue(seen.any { it.updating })
+        assertTrue(seen.all { state -> state.observations.any { it.id == "observed-0" } })
+    }
+
     // Workflow completion is external to Compose; waiting must not pump its virtual frame clock.
     // compose.waitUntil keeps the v2 test dispatcher running, so work launched from a click can finish.
     private fun awaitAnalysis(workflow: AnalyticsWorkflow, condition: (AnalysisUiState) -> Boolean): AnalysisUiState {

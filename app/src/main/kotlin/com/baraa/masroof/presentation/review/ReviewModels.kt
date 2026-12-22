@@ -19,7 +19,12 @@ data class ReviewListItemUi(
     val ignored: Boolean = false,
     /** Localized title used when the SMS named no merchant or counterparty. */
     val titleRes: Int? = null,
+    /** The raw message behind this item, so a one-touch ignore can be put back. */
+    val rawSmsId: String? = null,
 )
+
+/** A one-touch ignore from the list, kept for a few seconds so "undo" can restore it. [token] makes every ignore show the bar again. */
+data class ReviewUndo(val rawSmsId: String, val token: Long)
 
 data class ReviewBankChoiceUi(
     val bankId: String,
@@ -79,6 +84,7 @@ data class ReviewUiState(
     val error: ReviewError? = null,
     val actionErrorDetail: String? = null,
     val message: ReviewMessage? = null,
+    val undo: ReviewUndo? = null,
 )
 
 enum class ReviewError {

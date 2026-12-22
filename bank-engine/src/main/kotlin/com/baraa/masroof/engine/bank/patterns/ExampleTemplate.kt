@@ -17,7 +17,7 @@ enum class FieldKind(internal val dateFormat: String? = null, private val dateOn
 
     fun pattern(example: String): String = when (this) {
         MONEY -> {
-            val currency = "(?:sar|sr|usd|eur|gbp|ريال سعودي|ريال|ر\\.س\\.?)"
+            val currency = "(?:sar|sr|usd|eur|gbp|ريال سعودي|ريال|ر\\.س\\.?|رس)"
             "(?:$DECIMAL_PATTERN *$currency|$currency *$DECIMAL_PATTERN)"
         }
         DECIMAL -> DECIMAL_PATTERN
@@ -111,7 +111,8 @@ internal class ExampleTemplate private constructor(
                     append('(').append(if (selection.allowEmpty) "[^\\n]{0,160}" else fieldPattern).append(')')
                     cursor = end
                 }
-                append(literal(source.text.substring(cursor)))
+                // A message may or may not end with a blank line; what follows allows both.
+                append(literal(source.text.substring(cursor).trimEnd(' ', '\n')))
                 append("[ \\n]*\\z")
             }
             return ExampleTemplate(sender, label, ordered, Regex(expression))
@@ -131,7 +132,8 @@ internal class ExampleTemplate private constructor(
                     }
                     ' ', '\n' -> {
                         val char = value[index]
-                        append(if (char == ' ') " +" else "\\n+")
+                        // Spaces left at the end of a line are invisible to whoever taught the format.
+                        append(if (char == ' ') " +" else " *\\n+")
                         while (index < value.length && value[index] == char) index++
                     }
                     else -> {

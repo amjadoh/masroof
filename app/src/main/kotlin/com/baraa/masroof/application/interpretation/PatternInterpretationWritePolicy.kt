@@ -14,6 +14,18 @@ class PatternInterpretationWritePolicy(private val store: MessagePatternStore,
      * [posted] evidence is never re-read, so only its pattern's enabled state and owned accounts are checked:
      * a later save (new generation or revision) must not stop a posted leg from pairing.
      */
+    /**
+     * The pattern that read [record] is still there and enabled, whatever changed around it. A message whose pattern
+     * the user turned off is not read again behind his back: it waits for him.
+     */
+    fun patternStillEnabled(record: ParsedEventRecord): Boolean {
+        val stamp = PatternInterpretationStamp.decode(record.event.confidence.reasons) ?: return false
+        return runCatching {
+            store.load().banks.singleOrNull { it.bankId == record.event.bank.id }?.currentPatterns
+                ?.singleOrNull { it.id == stamp.patternId }?.enabled == true
+        }.getOrDefault(false)
+    }
+
     suspend fun isCurrent(record: ParsedEventRecord, posted: Boolean = false): Boolean {
         if (!isPatternDerived(record)) return true
         val stamp = PatternInterpretationStamp.decode(record.event.confidence.reasons) ?: return false
@@ -33,7 +45,9 @@ class PatternInterpretationWritePolicy(private val store: MessagePatternStore,
                     val cardReference = record.event.cardRef
                     // A card-explicit purchase/refund does not consume the account fallback.
                     // Card ownership remains enforced by financial classification.
-                    if (observed == null && stamp.roleProfile && binding.field == null &&
+                    // A bill rule linked by the digits its messages name also reads bills paid by a card, which name none.
+                    if (observed == null && stamp.roleProfile && (binding.field == null ||
+                            record.event.messageFamily == com.baraa.masroof.domain.model.MessageFamily.BILL_PAYMENT) &&
                         record.event.messageFamily in setOf(com.baraa.masroof.domain.model.MessageFamily.PURCHASE,
                             com.baraa.masroof.domain.model.MessageFamily.REFUND,
                             com.baraa.masroof.domain.model.MessageFamily.BILL_PAYMENT) &&

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.cashPosition
@@ -55,6 +56,9 @@ fun AccountsSummaryRoute(
                     onAdopt = { viewModel.adoptBankBalance(selectedAccount, it) },
                     onDismiss = viewModel::dismissBalanceCheck,
                 ) else null,
+                onTakeBackAutoAdded = state.autoAddedAccounts[ownedAccountKey(selectedAccount)]?.let { decisionId ->
+                    { viewModel.undoAutoDecision(decisionId) { selectedAccountKey = null } }
+                },
             )
         }
 
@@ -115,6 +119,7 @@ fun AccountsSummaryScreen(
                             AccountsSummaryAccountCard(
                                 account = account,
                                 onlyAccountInBank = state.ownedAccounts.count { it.bank == account.bank } == 1,
+                        autoAdded = ownedAccountKey(account) in state.autoAddedAccounts,
                                 onClick = { onOpenAccount(account) },
                             )
                         }
@@ -127,6 +132,7 @@ fun AccountsSummaryScreen(
                     AccountsSummaryAccountCard(
                         account = account,
                         onlyAccountInBank = state.ownedAccounts.count { it.bank == account.bank } == 1,
+                        autoAdded = ownedAccountKey(account) in state.autoAddedAccounts,
                         onClick = { onOpenAccount(account) },
                     )
                 }
@@ -142,7 +148,7 @@ private fun resolveOwnedAccountUi(
 ): OwnedAccountUi? = ownedAccounts.find { it.bank == bank && it.maskedNumber == maskedNumber }
 
 @Composable
-private fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBank: Boolean, onClick: () -> Unit) {
+private fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBank: Boolean, autoAdded: Boolean, onClick: () -> Unit) {
     val movement = account.periodSummary?.cashPosition()
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     val balance = account.balance
@@ -153,10 +159,18 @@ private fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBan
         bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(account.bank) + " • " +
             com.baraa.masroof.application.locale.AppDigits.display(DashboardRegistryLabels.accountLast4(account.maskedNumber)),
         bankColor = com.baraa.masroof.ui.theme.MasroofBankColors.of(account.bank.id)) {
+        if (autoAdded) AutoAddedBadge()
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_account_balance_title),
             balance?.let { formatLocalizedMoney(it.balance) } ?: stringResource(R.string.dashboard_account_balance_unset), dense = true)
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_remaining_title), movement?.remaining?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_total_inflow), movement?.inflow?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_total_spent), movement?.outflow?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
     }
+}
+
+/** The small mark on an account the app added by itself, from a transfer carrying the owner's own name. */
+@Composable
+internal fun AutoAddedBadge(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    com.baraa.masroof.presentation.common.MasroofBadge(stringResource(R.string.auto_review_added_automatically),
+        com.baraa.masroof.presentation.common.MasroofCardAccent.Account, modifier.testTag("account-auto-added"))
 }

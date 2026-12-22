@@ -115,6 +115,15 @@ object FinanceSync {
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build())
     }
 
+    /** What [work] gives, or null when it failed: a failure is not «there are none». */
+    internal suspend fun workedOut(work: suspend () -> FinanceExport.Extras): FinanceExport.Extras? = try {
+        work()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     /** One send. [recent] = only the last [RECENT_DAYS] days of transactions (the lists are always complete). */
     suspend fun sendNow(ctx: Context, recent: Boolean = false): Result<Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val result = runCatching {
@@ -124,6 +133,16 @@ object FinanceSync {
             check(container.awaitStartupMaintenance() == StartupMaintenanceOutcome.READY) { "not ready" }
             val db = container.database
             val now = Instant.now()
+            // Card limits, what is due and when, loans and installments come from what the dashboard already works out.
+            val extras = workedOut {
+                val today = java.time.LocalDate.now(java.time.ZoneId.systemDefault())
+                val overview = container.dashboardService.loadOverview(
+                    com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(today))
+                FinanceExportExtras.from(overview) { bank, last4 ->
+                    container.cardCompanionProfileRepository.get(
+                        com.baraa.masroof.application.credit.CardCompanionWorkflow.cardKey(bank, last4)).limitHalalas
+                }
+            }
             val batches = container.databaseAccessGate.withAccess {
                 val txs = if (recent) db.financialTransactionDao().listOccurredBetween(now.minusSeconds(RECENT_DAYS * 86400).toEpochMilli(), now.toEpochMilli() + 1)
                 else db.financialTransactionDao().listAll()
@@ -131,7 +150,7 @@ object FinanceSync {
                     db.cardRegistryDao().listAll().forEach { c -> c.displayName?.let { put("card:${c.bankId.replace(Regex("[^A-Za-z0-9_.-]"), "").take(20)}:${c.last4}", it) } }
                     db.accountRegistryDao().listAll().forEach { a -> val l4 = FinanceExport.last4(a.maskedNumber); if (l4 != null) a.displayName?.let { put("account:${a.bankId.replace(Regex("[^A-Za-z0-9_.-]"), "").take(20)}:$l4", it) } }
                 }
-                FinanceExport.batches(txs, db.parsedEventDao().listBalanceFacts(), db.commitmentDao().listAll(), now, labels) to txs.size
+                FinanceExport.batches(txs, db.parsedEventDao().listBalanceFacts(), db.commitmentDao().listAll(), now, labels, extras) to txs.size
             }
             batches.first.forEach { body ->
                 val reply = ctx.contentResolver.call(Uri.parse("content://${r.authority}"), "push", null, Bundle().apply { putString("payload", body) })

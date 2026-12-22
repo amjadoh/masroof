@@ -2,8 +2,6 @@ package com.baraa.masroof.presentation.dashboard
 
 import com.baraa.masroof.presentation.navigation.AnalyticsNavigation
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +17,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofText as Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.baraa.masroof.ui.components.coachMarkTarget
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
@@ -41,11 +42,11 @@ import com.baraa.masroof.presentation.common.IconTextButton
 import com.baraa.masroof.presentation.common.IconTextButtonOutlined
 import com.baraa.masroof.presentation.common.LongPullToRefreshBox
 import com.baraa.masroof.presentation.common.MasroofIcons
-import com.baraa.masroof.presentation.common.MasroofPeriodPill
 import com.baraa.masroof.presentation.common.MasroofSectionHeader
 import com.baraa.masroof.presentation.common.SmsPermissionNotice
 import com.baraa.masroof.presentation.common.UnregisteredCardsNotice
 import com.baraa.masroof.presentation.common.ForeignCurrencyNotice
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofSpacing
 
 @Composable
@@ -67,11 +68,16 @@ fun DashboardRoute(
     onOpenAppSettings: () -> Unit = {},
     onOpenReview: () -> Unit = {},
     onImportSms: () -> Unit = onOpenSettings,
+    pendingApprovals: Int = 0,
+    onOpenPendingApprovals: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) {
         viewModel.refresh()
     }
     val state by viewModel.uiState.collectAsState()
+    LaunchedEffect(state.period, state.loading) {
+        if (!state.loading && state.summary != null) viewModel.loadPreviousTotals()
+    }
     DashboardScreen(
         state = state,
         onPrevious = viewModel::goToPreviousPeriod,
@@ -93,6 +99,8 @@ fun DashboardRoute(
         onRequestSmsPermission = onRequestSmsPermission,
         onOpenAppSettings = onOpenAppSettings,
         onOpenReview = onOpenReview,
+        pendingApprovals = pendingApprovals,
+        onOpenPendingApprovals = onOpenPendingApprovals,
         onOpenCustomize = viewModel::openCustomizeSheet,
         onDismissCustomize = viewModel::dismissCustomizeSheet,
         onSaveCustomize = viewModel::saveCustomizeLayout,
@@ -133,6 +141,8 @@ internal fun DashboardScreen(
     onToggleCustomizeQuickExpense: () -> Unit,
     onToggleCustomizeQuickIncome: () -> Unit,
     onOpenReview: () -> Unit = {},
+    pendingApprovals: Int = 0,
+    onOpenPendingApprovals: () -> Unit = {},
 ) {
     var labAnalysisOpen by rememberSaveable { mutableStateOf(false) }
     val labDestination by AnalyticsNavigation.target.collectAsState()
@@ -199,17 +209,23 @@ internal fun DashboardScreen(
                     .padding(bottom = MasroofSpacing.screenVertical),
                 verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap),
             ) {
-                MasroofPeriodPill(
-                    label = periodRangeLabel,
+                PendingApprovalStrip(pendingApprovals, onOpenPendingApprovals)
+                com.baraa.masroof.ui.glance.GlancePeriodBar(
+                    label = com.baraa.masroof.application.locale.AppDigits.display(periodRangeLabel),
+                    previousDescription = stringResource(R.string.dashboard_period_previous),
+                    nextDescription = stringResource(R.string.dashboard_period_next),
                     onPrevious = onPrevious,
                     onNext = onNext,
-                    previousContentDescription = stringResource(R.string.dashboard_period_previous),
-                    nextContentDescription = stringResource(R.string.dashboard_period_next),
-                    onCustomize = onOpenCustomize,
-                    customizeLabel = stringResource(R.string.dashboard_customize),
-                    guidance = state.periodAdjustmentHint,
                     modifier = Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.PERIOD),
-                )
+                ) {
+                    state.periodAdjustmentHint?.let { com.baraa.masroof.presentation.common.MasroofGuidanceButton(periodRangeLabel, it) }
+                    val customize = stringResource(R.string.dashboard_customize)
+                    androidx.compose.material3.IconButton(onClick = onOpenCustomize,
+                        modifier = Modifier.size(MasroofGlance.touchTarget).testTag("dashboard-customize")) {
+                        Icon(MasroofIcons.customize, customize, Modifier.size(MasroofGlance.searchIcon),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
 
                 if (!state.isCurrentPeriod) {
                     IconTextButtonOutlined(
@@ -262,6 +278,8 @@ internal fun DashboardScreen(
                                 onOpenTransaction = onOpenTransaction,
                                 onRescan = onRescan,
                                 onOpenAnalytics = { labAnalysisOpen = true },
+                                onOpenCardDetail = onOpenCardDetail,
+                                onOpenDoubtful = onOpenAllTransactions,
                             )
 
                             if (summary.excludedOtherCurrencyCount > 0) {
@@ -297,6 +315,8 @@ private fun DashboardCustomizableSections(
     onOpenTransaction: (String) -> Unit,
     onRescan: () -> Unit,
     onOpenAnalytics: () -> Unit,
+    onOpenCardDetail: (CreditCardDashboardRow) -> Unit,
+    onOpenDoubtful: () -> Unit,
 ) {
     state.currentAccount ?: return
     val accountsFleet = resolveDashboardAccountsFleet(
@@ -310,35 +330,35 @@ private fun DashboardCustomizableSections(
         ) {
             when (entry.id) {
                 DashboardSectionId.HERO -> {
-                    DashboardHeroPager(
-                        accountsFleet = accountsFleet,
-                        accounts = state.ownedAccounts,
-                        onIncome = onOpenIncomeDetails,
-                        onOutflow = onOpenExpenseDetails,
-                        onOpenAccounts = onOpenAccountsSummary,
-                        modifier = Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY),
-                    )
+                    // All the cash; swipe it for in and out against last month.
+                    HomeDoubtLine(state.glance?.doubtfulReading, onOpenDoubtful)
+                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    HomeCashCard(state, onOpenAccountsSummary, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
+                        Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY))
                 }
 
-                DashboardSectionId.QUICK -> {
-                    DashboardQuickSummaryRow(
-                        trend = state.spendingTrends?.overall,
-                        showExpense = layout.quickExpenseVisible,
-                        showIncome = layout.quickIncomeVisible,
+                // The daily average is gone; the forecast door stays (one small card).
+                DashboardSectionId.QUICK -> Unit
+
+                DashboardSectionId.ACCOUNTS -> {
+                    // What is coming, then the cards, then one-tap doors to accounts, cards, loans and commitments.
+                    HomeUpcoming(state.glance, onOpenCommitments)
+                    Spacer(Modifier.height(MasroofGlance.blockGap))
+                    HomeCardsStrip(
+                        cards = state.followedCreditFacilities()?.facilities.orEmpty().flatMap { it.allCards },
+                        glance = state.glance?.cards.orEmpty(),
+                        onOpenCard = onOpenCardDetail,
+                        onOpenAll = onOpenCardsSummary,
                     )
+                    Spacer(Modifier.height(MasroofGlance.blockGap))
+                    DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
                     if (state.isCurrentPeriod) {
-                        androidx.compose.foundation.layout.Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                        Spacer(Modifier.height(MasroofSpacing.sectionGap))
                         com.baraa.masroof.presentation.analytics.ForecastCard(onOpenAnalytics)
                     }
                 }
-
-                DashboardSectionId.ACCOUNTS -> DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
-                // Entity cards now live in their unified summary screens.
-                DashboardSectionId.CARDS, DashboardSectionId.LOANS -> Unit
-
-                DashboardSectionId.COMMITMENTS -> {
-                    CommitmentsSection(overview = state.commitmentsOverview, onOpenCredit = onOpenCardsSummary)
-                }
+                // Entity cards now live in their unified summary screens; commitments are in "coming up".
+                DashboardSectionId.CARDS, DashboardSectionId.LOANS, DashboardSectionId.COMMITMENTS -> Unit
 
                 DashboardSectionId.MERCHANTS -> {
                     state.spendingTrends?.let { trends ->

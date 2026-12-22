@@ -16,6 +16,13 @@ data class CommitmentPaymentIdentity(val names: Set<String>, val billerCodes: Se
         fun supports(type: FinancialTransactionType): Boolean = type == FinancialTransactionType.EXPENSE ||
             type == FinancialTransactionType.FEE || type == FinancialTransactionType.BILL_PAYMENT ||
             type == FinancialTransactionType.EXTERNAL_TRANSFER_OUT
+        /**
+         * [supports] for one payment: a payment to a finance company ([com.baraa.masroof.domain.rules.FinanceCompanyPolicy])
+         * also pays a commitment the user wrote for it. A bank loan's own installment (it names its loan) never does:
+         * the loan row carries it.
+         */
+        fun supports(transaction: FinancialTransaction): Boolean = supports(transaction.type) ||
+            transaction.type == FinancialTransactionType.LOAN_REPAYMENT && transaction.destinationContainerId == null
         /** The dashboard's merchant key, so a commitment matches the merchant the dashboard groups. */
         fun normalize(value: String): String = MerchantNameNormalizer.key(value)
         fun from(transaction: FinancialTransaction, records: Map<String, ParsedEventRecord> = emptyMap()): CommitmentPaymentIdentity {

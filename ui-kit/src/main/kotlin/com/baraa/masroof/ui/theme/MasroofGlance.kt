@@ -1,0 +1,151 @@
+package com.baraa.masroof.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Tokens of the "sand and emerald" home (2026-12): the emerald vault that holds the cash figure, the in/out bars,
+ * the 30-day dues ruler and timeline, and the card faces tinted by bank. Every colour pair used for text is
+ * checked at 4.5:1 in [com.baraa.masroof.ui.theme] tests; the two chart colours pass the colour-blind checks.
+ */
+object MasroofGlance {
+    // The vault: deep emerald with sand ink, and a saffron accent for what is owed.
+    val vaultLight = Color(0xFF0F4D3A)
+    val vaultDark = Color(0xFF173B2E)
+    val onVault = Color(0xFFFBF6EC)
+    val onVaultMuted = Color(0xFFC3DACD)
+    val vaultAccent = Color(0xFFF6D48F)
+    const val vaultRippleAlpha = 0.07f
+    const val vaultDividerAlpha = 0.18f
+    const val vaultRippleCount = 7
+    val vaultRippleStep = 30.dp
+    val vaultRippleStroke = 1.dp
+    val vaultPadding = 22.dp
+    val vaultNumber = TextStyle(fontFamily = MasroofFontFamily, fontSize = 44.sp, lineHeight = 54.sp,
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+    val vaultUnit = TextStyle(fontFamily = MasroofFontFamily, fontSize = 15.sp, lineHeight = 22.sp,
+        fontWeight = MasroofFontWeights.medium)
+    val eyebrow = TextStyle(fontFamily = MasroofFontFamily, fontSize = 13.sp, lineHeight = 20.sp,
+        fontWeight = MasroofFontWeights.medium)
+
+    // Shared numbers.
+    val figureLarge = TextStyle(fontFamily = MasroofFontFamily, fontSize = 26.sp, lineHeight = 34.sp,
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+    val figure = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 26.sp,
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+    val figureSmall = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 22.sp,
+        fontWeight = MasroofFontWeights.semiBold, fontFeatureSettings = "tnum")
+    val caption = TextStyle(fontFamily = MasroofFontFamily, fontSize = 12.sp, lineHeight = 18.sp,
+        fontWeight = MasroofFontWeights.normal)
+    val captionStrong = TextStyle(fontFamily = MasroofFontFamily, fontSize = 12.sp, lineHeight = 18.sp,
+        fontWeight = MasroofFontWeights.semiBold)
+    val sentence = TextStyle(fontFamily = MasroofFontFamily, fontSize = 19.sp, lineHeight = 30.sp,
+        fontWeight = MasroofFontWeights.bold)
+    val bankMarkText = TextStyle(fontFamily = MasroofFontFamily, fontSize = 13.sp, lineHeight = 20.sp,
+        fontWeight = MasroofFontWeights.bold)
+    val avatarLetter = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 18.sp,
+        fontWeight = MasroofFontWeights.bold)
+    val dateDay = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 20.sp,
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+    val dateMonth = TextStyle(fontFamily = MasroofFontFamily, fontSize = 10.sp, lineHeight = 13.sp,
+        fontWeight = MasroofFontWeights.medium)
+
+    // Geometry.
+    val touchTarget = 48.dp
+    val blockGap = 20.dp
+    val innerGap = 14.dp
+    val tightGap = 6.dp
+    val hairGap = 2.dp
+    val avatar = 32.dp
+    val avatarSmall = 26.dp
+    val bankTileWidth = 164.dp
+    val markHorizontal = 10.dp
+    val markVertical = 4.dp
+    val pageDot = 6.dp
+    val pageDotActive = 18.dp
+    val swipeVelocity = 300f
+    val splitBarHeight = 10.dp
+    val splitBarRadius = 5.dp
+    val flowBarHeight = 14.dp
+    val flowBarRadius = 4.dp
+    val flowTickWidth = 2.dp
+    val flowTickOverhang = 4.dp
+    val legendTickHeight = 12.dp
+    val rulerHeight = 34.dp
+    val rulerLine = 2.dp
+    val rulerTick = 6.dp
+    val rulerDot = 5.dp
+    val rulerDotRing = 2.dp
+    val dateBadge = 48.dp
+    val dateBadgeRadius = 14.dp
+    val railWidth = 2.dp
+    val railDash = 4.dp
+    val timelineRowGap = 4.dp
+    val statePillHorizontal = 8.dp
+    val statePillVertical = 2.dp
+    val cardFaceWidth = 272.dp
+    val cardFacePadding = 18.dp
+    val cardFaceRadius = 22.dp
+    val meterHeight = 6.dp
+    val periodChevron = 40.dp
+    val searchIcon = 18.dp
+    const val pressedScale = 0.98f
+    const val motionMillis = 520
+    const val trackAlpha = 0.6f
+    const val faceDividerAlpha = 0.22f
+    const val faceRippleAlpha = 0.08f
+
+    // In and out: emerald against sand-bronze. Validated for colour-blind separation on both card surfaces.
+    val flowInLight = Color(0xFF127A57)
+    val flowOutLight = Color(0xFFC08A45)
+    val flowInDark = Color(0xFF3FA880)
+    val flowOutDark = Color(0xFFCF8A34)
+
+    // Card faces: the bank's colour pulled toward ink so sand text stays readable.
+    val faceInk = Color(0xFF1A1612)
+    val faceNeutral = Color(0xFF3A332C)
+    val onFace = Color(0xFFFBF6EC)
+    val onFaceMuted = Color(0xFFE4DACB)
+    const val faceInkShare = 0.4f
+    const val darkModeLift = 0.45f
+
+    @Composable
+    fun isDark(): Boolean = MaterialTheme.colorScheme.background == MasroofDarkColors.Background
+
+    @Composable
+    fun vault(): Color = if (isDark()) vaultDark else vaultLight
+
+    @Composable
+    fun flowIn(): Color = if (isDark()) flowInDark else flowInLight
+
+    @Composable
+    fun flowOut(): Color = if (isDark()) flowOutDark else flowOutLight
+
+    /** Bank colour for small marks (avatar, bar segment); lifted toward white on dark surfaces so it stays visible. */
+    fun bankMark(bankId: String, dark: Boolean): Color {
+        val base = MasroofBankColors.of(bankId) ?: faceNeutral
+        return if (dark) lerp(base, Color.White, darkModeLift) else base
+    }
+
+    /**
+     * How each bank writes its own short name: plain text, drawn in the bank's colour. Not a logo. Unknown banks
+     * return null and the caller shows a name instead.
+     */
+    fun bankShortMark(bankId: String): String? = shortMarks[bankId]
+
+    private val shortMarks = mapOf(
+        "BANK_SNB" to "SNB", "BANK_SAB" to "SAB", "BANK_ALRAJHI" to "الراجحي", "BANK_ALINMA" to "الإنماء",
+        "BANK_ALJAZIRA" to "الجزيرة", "BANK_RIYAD" to "الرياض", "BANK_ANB" to "ANB", "BANK_BSF" to "BSF",
+        "BANK_ALBILAD" to "البلاد", "BANK_BARQ" to "barq", "BANK_STC" to "stc bank", "BANK_D360" to "D360",
+        "BANK_EMIRATES_NBD" to "ENBD",
+    )
+
+    /** Card face behind sand text: the bank colour mixed with ink. */
+    fun bankFace(bankId: String): Color =
+        MasroofBankColors.of(bankId)?.let { lerp(it, faceInk, faceInkShare) } ?: faceNeutral
+}

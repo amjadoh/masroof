@@ -77,7 +77,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
         val pendingResult = pendingResultOrNull()
         app.container.applicationScope.launch {
             try {
-                app.container.liveSmsIntake.ingest(rawSms)
+                app.container.liveSmsIntake.ingestWithin(rawSms, app.container.applicationScope)
             } finally {
                 pendingResult?.finish()
             }

@@ -41,6 +41,8 @@ class ReplicaSetupJourneyTest {
         shell("rm -rf /sdcard/beta-dashboard-screenshots")
         runBlocking { TestRuntime.reset(host) }
         val container = AppContainer(TestStorageContext(host),smsDataSourceOverride = ReferenceHistory.source(host))
+        // This journey checks the review screen itself; the automatic pass would set its unread income aside.
+        container.autoReviewEnabled = false
         container.appLocaleRepository.setLanguageTag("en")
         container.runStartupMaintenance()
         runBlocking { container.awaitStartupMaintenance() }
@@ -174,7 +176,7 @@ class ReplicaSetupJourneyTest {
             screenshot("03d-unified-center-after-settings-cancel")
             click(R.string.approved_nav_transactions)
             screenshot("04-transactions")
-            click(R.string.approved_nav_review)
+            click(R.string.approved_nav_transactions); click(R.string.approved_nav_review)
             screenshot("05-review")
             click(R.string.approved_nav_settings)
             screenshot("06-settings")
@@ -191,7 +193,7 @@ class ReplicaSetupJourneyTest {
             compose.waitUntil(20_000) { dashboard.uiState.value.loansOverview?.hasContent == true }
             assertEquals(0,runBlocking { container.reviewRepository.listRequired().size })
             screenshot("08-dashboard-with-loan")
-            click(R.string.approved_nav_review)
+            click(R.string.approved_nav_transactions); click(R.string.approved_nav_review)
             screenshot("09-review-after-ownership")
             // A genuinely new title stays in the original review flow, not the cards settings.
             val body="سداد تمويل خاص\nمن: 3001\nالقسط: SAR 23\nالمبلغ المتبقي: SAR 298\nلـ: تمويل شخصي\nفي: "+java.time.LocalDateTime.now().minusMinutes(2).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
@@ -236,7 +238,7 @@ class ReplicaSetupJourneyTest {
                 java.time.LocalDateTime.now().minusMinutes(2).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
             runBlocking { container.processRawSmsUseCase.ingest(raw("ui-model-income",incoming)) }
             assertNull(runBlocking { container.financialTransactionRepository.findByRawSmsId("ui-model-income") })
-            click(R.string.approved_nav_review)
+            click(R.string.approved_nav_transactions); click(R.string.approved_nav_review)
             compose.runOnUiThread { review.refresh() }
             compose.waitUntil(20_000) { review.uiState.value.items.size == 1 }
             compose.onNodeWithText(text(R.string.reference_review_evidence)).performScrollTo().performClick()

@@ -97,10 +97,11 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
         val security = otpEvidence(SourceText(input.body))
         if (security.isNotEmpty()) return Interpretation(input.evidenceId, version, bank, Facts(MessageFamily.OTP),
             ParseStatus.NON_FINANCIAL, null, security, emptySet())
-        val taught = definition.currentPatterns.filter { it.roleProfile == null && it.sender in definition.senders }.mapNotNull { pattern ->
-            // Use the pattern's declared sender only to invoke its body compiler, after routing.
-            pattern.preview(bank.value, pattern.sender, input.body)?.let { pattern to it }
-        }
+        val taught = SavedMessagePattern.withoutGeneralForms(
+            definition.currentPatterns.filter { it.roleProfile == null && it.sender in definition.senders }.mapNotNull { pattern ->
+                // Use the pattern's declared sender only to invoke its body compiler, after routing.
+                pattern.preview(bank.value, pattern.sender, input.body)?.let { pattern to it }
+            })
         // An unapproved (preview-only) pattern is shown in previews but never competes with approved or bundled ones.
         val matches = taught.filter { it.first.factContract != null }
         val roles = definition.currentPatterns.filter { it.roleProfile != null && it.sender in definition.senders }
@@ -134,8 +135,11 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
         // A taught pattern may complete an incomplete recognized role of the same family, never contradict it.
         val completesRole = roleResult != null && roleResult.status != ParseStatus.SUCCESS && matches.size == 1 &&
             roleResult.facts.family != MessageFamily.UNKNOWN && matches.single().first.factContract?.family == roleResult.facts.family
+        // A built-in rule that came after users had taught these messages gives way to the format they approved.
+        val yields = matches.size == 1 && activeRoles.isNotEmpty() && activeRoles.all { pattern ->
+            pattern.roleProfile!!.rules.single().observations["taught.wins"].orEmpty().isNotEmpty() }
         // A matching preview-only template keeps its approval offer unless a recognized role is active.
-        if (roleResult != null && !completesRole && (taught.isEmpty() || activeRoles.isNotEmpty())) {
+        if (roleResult != null && !completesRole && !yields && (taught.isEmpty() || activeRoles.isNotEmpty())) {
             if (matches.isNotEmpty()) return unresolved("PATTERN_CONFLICT", Blocker.CONFLICTING_FACTS)
             val selected = activeRoles.firstOrNull() ?: roles.firstOrNull {
                 it.enabled && roleResult.familyInference != null && it.factContract?.family == roleResult.facts.family
@@ -148,7 +152,7 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             return withLinks(roleResult, linked).copy(version = InterpretationVersion(1, "message-pattern-roles-v1", "$fingerprint:${stamp.id}:${stamp.revision}"),
                 patternProvenance = PatternProvenance(fingerprint, stamp.id, stamp.revision, emptySet(), false, roleProfile = true))
         }
-        if (roleResult?.blockers?.contains(Blocker.CONFLICTING_FACTS) == true)
+        if (!yields && roleResult?.blockers?.contains(Blocker.CONFLICTING_FACTS) == true)
             return unresolved("PATTERN_PROFILE_CONTEXT_CONFLICT", Blocker.CONFLICTING_FACTS).let {
                 it.copy(diagnostics = it.diagnostics + roleResult.diagnostics)
             }
@@ -210,6 +214,9 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             definitionFacts += "${field.uppercase(Locale.ROOT)}_BANK"
             return AccountReference(referenceBank, raw)
         }
+        // Some banks write the sender's bank and name on two equal lines in either order: a bank is never the person.
+        fun personOf(name: String?, bankLine: String?): String? =
+            if (name != null && bankLine != null && namesABank(name) && !namesABank(bankLine)) bankLine else name
         val parsedTime = normalized("occurred_at")?.let { raw ->
             val kind = pattern.parts.filterIsInstance<FieldSlot>().single { it.field == "occurred_at" }.kind
             val parsed = kind.dateFormat?.let { format -> runCatching {
@@ -251,7 +258,7 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             loanType = contract.confirmedLoanType,
             sourceAccount = sourceBinding ?: sourceObserved,
             destinationAccount = destinationBinding ?: destinationObserved ?: namedDestination, card = card,
-            merchant = value("merchant"), counterparty = value("counterparty"), biller = value("biller"),
+            merchant = value("merchant"), counterparty = personOf(value("counterparty"), value("counterparty_bank")), biller = value("biller"),
             billerCode = value("biller_code"), transactionReference = value("reference"), occurredAtLocal = time,
             occurredAt = input.receivedAt.takeIf { receiptTime && input.durableSmsReceipt },
             availableBalance = money("available_balance"), outstandingBalance = money("outstanding_balance"),
@@ -268,7 +275,18 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             patternProvenance = PatternProvenance(fingerprint, pattern.id, pattern.revision, definitionFacts.toSet(), receiptTime))
     }
 
+    private val bankNames: Set<String> = snapshot.banks.flatMap { bank ->
+        bank.senders + listOfNotNull(bank.displayName) + bank.patterns.flatMap { it.roleProfile?.network?.bankAliases?.values?.flatten().orEmpty() }
+    }.mapTo(hashSetOf()) { SourceText(it).text.trim() }
+
+    /** A known bank name, a line with the word bank, or a one-word code beside a person's name. */
+    private fun namesABank(value: String): Boolean {
+        val words = SourceText(value).text.trim().split(' ').filter { it.isNotEmpty() }
+        return words.joinToString(" ") in bankNames || words.any { it in BANK_WORDS } || words.size == 1
+    }
+
     companion object {
+        private val BANK_WORDS = setOf("بنك", "البنك", "مصرف", "المصرف", "bank").mapTo(hashSetOf()) { SourceText(it).text }
         /**
          * Fills only a role the message left empty from the user's approved link; a value the message names stays
          * the message's. Purchases and refunds take only a card, never a funding account.
@@ -302,7 +320,7 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             MessageFamily.BILL_PAYMENT, MessageFamily.FINANCING_INSTALLMENT, MessageFamily.FEE)
         val CARD_LINKED = setOf(MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.CARD_PAYMENT)
         private val DECIMAL = Regex("(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?")
-        private const val CURRENCY = "sar|sr|usd|eur|gbp|ريال سعودي|ريال|ر\\.س\\.?"
+        private const val CURRENCY = "sar|sr|usd|eur|gbp|ريال سعودي|ريال|ر\\.س\\.?|رس"
         private val MONEY = Regex("(?:(${DECIMAL.pattern}) *($CURRENCY)|($CURRENCY) *(${DECIMAL.pattern}))")
         private val SUFFIX = Regex("[0-9]{4}")
         private const val MIN_TRANSACTION_YEAR = 2000

@@ -19,6 +19,7 @@ object MasroofSpacing {
     val cardInnerGap = 8.dp
     val listItemGap = 8.dp
     val carouselGap = 10.dp
+    val cardTileWidth = 230.dp
     val entityIconSize = 40.dp
     val bottomSheetSectionGap = 12.dp
 

@@ -93,6 +93,89 @@ class FiveBankSmsTest {
         assertFalse(impact.countsAsExpense)
         assertFalse(impact.countsAsIncome)
     }
+    /** SNB's older wording names the Barq wallet's IBAN bank (ANB) and debits its fee with the amount. */
+    @Test fun transferToOwnBarqWalletNamedByItsIbanBankIsOneSelfTransfer() {
+        val at = Instant.parse("2026-09-15T09:30:00Z")
+        val out = configuredAdapter("BANK_SNB").parse(SmsParseInput("host-out", "SNB-AlAhli",
+            "حوالة صادرة محلية\nمن:1234*\nإلى:TEST W. AND\nعبر:ARAB NATIONAL BANK\nآيبان:*1234\nمبلغ:300.25 SAR\nفي:15/09/26 12:30", at))
+        val incoming = configuredAdapter("BANK_BARQ").parse(SmsParseInput("host-in", "barq app",
+            "حوالة واردة محلية\n300.00 SAR\nمن:**1234\nبنك:NCBKSARI\n2026-09-15 12:30", at))
+        assertTrue(out.toString(), out is ParseResult.Success)
+        assertTrue(incoming.toString(), incoming is ParseResult.Success)
+        out as ParseResult.Success
+        incoming as ParseResult.Success
+        assertEquals(out.toString(), Bank("BANK_ANB"), out.event.destinationAccountRef?.bank)
+        assertEquals(incoming.toString(), Bank("BANK_BARQ"), incoming.event.destinationAccountRef?.bank)
+        val owned = com.baraa.masroof.domain.model.OwnershipStatus.OWNED
+        val unknown = com.baraa.masroof.domain.model.OwnershipStatus.UNKNOWN
+        val outgoing = com.baraa.masroof.domain.matching.TransferMatchCandidate(out.event, null, out.details.occurredAtLocal, at, owned, unknown,
+            effectiveOccurredAt = at)
+        // Only the wallet states a bank-local time; reconciliation supplies both legs' instants (here the same minute).
+        val received = com.baraa.masroof.domain.matching.TransferMatchCandidate(incoming.event, null, incoming.details.occurredAtLocal, at, unknown, owned,
+            effectiveOccurredAt = at)
+        assertTrue("$out\n$incoming", com.baraa.masroof.domain.matching.TransactionMatcher.compatiblePair(outgoing, received))
+        val paired = com.baraa.masroof.domain.assembly.TransactionAssembler.assembleMatchedPair(
+            com.baraa.masroof.domain.matching.TransferMatchPair(outgoing, received), owned, owned)
+        assertTrue(paired.toString(), paired is com.baraa.masroof.domain.assembly.TransactionAssembler.Outcome.Assembled)
+        val transaction = (paired as com.baraa.masroof.domain.assembly.TransactionAssembler.Outcome.Assembled).transaction
+        assertEquals(com.baraa.masroof.domain.model.FinancialTransactionType.SELF_TRANSFER, transaction.type)
+        assertEquals("300.00", transaction.amount.amount.toPlainString())
+    }
+
+    /** The Arabic wording of the same case («عبر: البنك العربي الوطني»), small and large, minutes apart. Invented values. */
+    @Test fun transferToOwnBarqWalletNamedInArabicPairsForSmallAndLargeAmountsMinutesApart() {
+        for ((sent, received) in listOf("200.25" to "200.00", "3000.25" to "3000.00")) {
+            val outAt = Instant.parse("2026-09-15T09:30:00Z")
+            val inAt = Instant.parse("2026-09-15T09:33:00Z")
+            val out = configuredAdapter("BANK_SNB").parse(SmsParseInput("host-out-$sent", "SNB-AlAhli",
+                "حوالة صادرة محلية\nمن:1234*\nإلى:TEST W. AND\nعبر:البنك العربي الوطني\nآيبان:*1234\nمبلغ:$sent SAR\nفي:15/09/26 12:30", outAt))
+            val incoming = configuredAdapter("BANK_BARQ").parse(SmsParseInput("host-in-$sent", "barq app",
+                "حوالة واردة محلية\n$received SAR\nمن:**1234\nبنك:NCBKSARI\n2026-09-15 12:33", inAt))
+            assertTrue(out.toString(), out is ParseResult.Success)
+            assertTrue(incoming.toString(), incoming is ParseResult.Success)
+            out as ParseResult.Success
+            incoming as ParseResult.Success
+            assertEquals(out.toString(), Bank("BANK_ANB"), out.event.destinationAccountRef?.bank)
+            val owned = com.baraa.masroof.domain.model.OwnershipStatus.OWNED
+            val unknown = com.baraa.masroof.domain.model.OwnershipStatus.UNKNOWN
+            val outgoing = com.baraa.masroof.domain.matching.TransferMatchCandidate(out.event, null, out.details.occurredAtLocal, outAt, owned, unknown,
+                effectiveOccurredAt = outAt)
+            val receivedLeg = com.baraa.masroof.domain.matching.TransferMatchCandidate(incoming.event, null, incoming.details.occurredAtLocal, inAt, unknown, owned,
+                effectiveOccurredAt = inAt)
+            assertTrue("$out\n$incoming", com.baraa.masroof.domain.matching.TransactionMatcher.compatiblePair(outgoing, receivedLeg))
+            val paired = com.baraa.masroof.domain.assembly.TransactionAssembler.assembleMatchedPair(
+                com.baraa.masroof.domain.matching.TransferMatchPair(outgoing, receivedLeg), owned, owned)
+            val transaction = (paired as com.baraa.masroof.domain.assembly.TransactionAssembler.Outcome.Assembled).transaction
+            // One own transfer: neither spending nor income.
+            assertEquals(com.baraa.masroof.domain.model.FinancialTransactionType.SELF_TRANSFER, transaction.type)
+            assertEquals(received, transaction.amount.amount.toPlainString().let { if ('.' in it) it else "$it.00" })
+        }
+    }
+
+    /** The sender's name follows the sender's account on one line; it is the only proof of whose account that is. Invented values. */
+    @Test fun incomingTransferReadsTheSendersNameWrittenAfterTheSendersAccount() {
+        val at = Instant.parse("2026-09-15T09:30:00Z")
+        fun read(body: String) = configuredAdapter("BANK_SNB").parse(SmsParseInput("in-name", "SNB-AlAhli", body, at))
+        val local = read("حوالة واردة محلية ب 150 SAR\nمن *1111 TEST PERSON NAME\n15/09/26 12:30")
+        assertTrue(local.toString(), local is ParseResult.Success)
+        local as ParseResult.Success
+        assertEquals("TEST PERSON NAME", local.event.counterparty)
+        assertEquals(com.baraa.masroof.domain.model.AccountReference(Bank.UNKNOWN, "1111"), local.event.sourceAccountRef)
+        assertEquals(Bank("BANK_SNB"), local.event.destinationAccountRef?.bank)
+        val internal = read("حوالة واردة داخلية ب150 SAR\nمن1111* TEST PERSON NAME\n15/09/26 12:30")
+        assertTrue(internal.toString(), internal is ParseResult.Success)
+        internal as ParseResult.Success
+        assertEquals("TEST PERSON NAME", internal.event.counterparty)
+        // The account after «من» is the sender's: the money lands on the owner's own account, never on that one.
+        assertEquals(com.baraa.masroof.domain.model.AccountReference(Bank("BANK_SNB"), "1234"), internal.event.destinationAccountRef)
+        assertEquals("1111", internal.event.sourceAccountRef?.maskedNumber)
+        // The other side of the transfer after the account is not a person.
+        assertNull((read("حوالة واردة محلية ب 150 SAR\nمن *1111 الى حساب تجريبي\n15/09/26 12:30") as? ParseResult.Success)?.event?.counterparty)
+        // An account alone names nobody.
+        val bare = read("حوالة واردة محلية ب 150 SAR\nمن *1111\n15/09/26 12:30")
+        assertNull(bare.toString(), (bare as? ParseResult.Success)?.event?.counterparty)
+    }
+
     @Test fun confirmedSetup_readsChangingValuesAndNeverOverridesExplicitCreditCardOrAccount() {
         val barq = configuredAdapter("BANK_BARQ")
         for (amount in listOf("9.75", "4321", "12500.50")) {
@@ -201,7 +284,8 @@ class FiveBankSmsTest {
             val config = MessagePatternConfigurationCodec.decode(File("src/main/assets/bank-patterns/$bank.patterns.json").readText())
             MessagePatternSmsAdapter(config.banks.single(), PatternFactInterpreter(config))
         }
-        private fun configuredConfiguration(bank: String): com.baraa.masroof.engine.bank.patterns.MessagePatternConfiguration {
+        /** The bank's shipped patterns as a set-up owner has them: each message with no account of its own lands on [account]. */
+        internal fun configuredConfiguration(bank: String, account: String = "1234"): com.baraa.masroof.engine.bank.patterns.MessagePatternConfiguration {
             val config = MessagePatternConfigurationCodec.decode(File("src/main/assets/bank-patterns/$bank.patterns.json").readText())
             return config.copy(banks = config.banks.map { definition -> definition.copy(patterns = definition.patterns.map { pattern ->
                 val contract = requireNotNull(pattern.factContract)
@@ -209,10 +293,11 @@ class FiveBankSmsTest {
                 if (family !in setOf("PURCHASE", "TRANSFER_IN", "TRANSFER_OUT", "REFUND", "WITHDRAWAL", "FEE", "FINANCING_INSTALLMENT")) pattern
                 else pattern.copy(revision = pattern.revision + 1, factContract = contract.copy(version = 2, currency = Currency.SAR,
                     accountBindings = listOf(PatternAccountBinding(if (family in setOf("TRANSFER_IN", "REFUND")) PatternAccountRole.DESTINATION else PatternAccountRole.SOURCE,
-                        BankId(bank), "1234"))))
+                        BankId(bank), account))))
             }) })
         }
-        private fun configuredAdapter(bank: String) = configuredConfiguration(bank).let { MessagePatternSmsAdapter(it.banks.single(), PatternFactInterpreter(it)) }
+        internal fun configuredAdapter(bank: String, account: String = "1234") =
+            configuredConfiguration(bank, account).let { MessagePatternSmsAdapter(it.banks.single(), PatternFactInterpreter(it)) }
         fun cases(): List<BankSmsAdapterContractCase> = adapters.map { (bank, adapter) ->
             val fixtures = rows.filter { it.text("bankId") == bank }
             val sender = fixtures.first().text("sender")

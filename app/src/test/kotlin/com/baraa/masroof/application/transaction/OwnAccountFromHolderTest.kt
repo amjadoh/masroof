@@ -1,0 +1,263 @@
+package com.baraa.masroof.application.transaction
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.data.repository.RoomAccountRegistryRepository
+import com.baraa.masroof.data.repository.RoomCardRegistryRepository
+import com.baraa.masroof.data.repository.RoomFinancialTransactionRepository
+import com.baraa.masroof.data.repository.RoomParsedEventRepository
+import com.baraa.masroof.data.repository.RoomRawSmsRepository
+import com.baraa.masroof.data.repository.RoomReviewRepository
+import com.baraa.masroof.data.room.MasroofDatabase
+import com.baraa.masroof.domain.model.AccountReference
+import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.model.BankNetworkType
+import com.baraa.masroof.domain.model.Confidence
+import com.baraa.masroof.domain.model.FinancialTransactionType
+import com.baraa.masroof.domain.model.MessageFamily
+import com.baraa.masroof.domain.model.MoneyDirection
+import com.baraa.masroof.domain.model.OwnershipStatus
+import com.baraa.masroof.domain.model.ParseStatus
+import com.baraa.masroof.domain.model.ParsedEvent
+import com.baraa.masroof.domain.model.RawSms
+import com.baraa.masroof.domain.ownership.OwnershipConfirmationService
+import com.baraa.masroof.domain.ownership.OwnershipResolver
+import com.baraa.masroof.domain.repository.NoOpLoanRegistryRepository
+import com.baraa.masroof.parsing.model.ParsedEventDetails
+import com.baraa.masroof.sms.hash.SmsBodyHasher
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * Invented people, accounts and amounts. Money from the owner's own account in a bank that sends no messages is a
+ * move between the owner's accounts: the account is added by itself, and its older transfers stop being income.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class OwnAccountFromHolderTest {
+    private lateinit var db: MasroofDatabase
+    private lateinit var rawRepo: RoomRawSmsRepository
+    private lateinit var parsedRepo: RoomParsedEventRepository
+    private lateinit var ftRepo: RoomFinancialTransactionRepository
+    private lateinit var accounts: com.baraa.masroof.domain.repository.AccountRegistryRepository
+    private lateinit var finder: OwnAccountFromHolder
+    private lateinit var reconciliation: TransactionReconciliationService
+    private val added = mutableListOf<AccountReference>()
+
+    @Before
+    fun setUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, MasroofDatabase::class.java).allowMainThreadQueries().build()
+        rawRepo = RoomRawSmsRepository(db.rawSmsDao())
+        parsedRepo = RoomParsedEventRepository(db.parsedEventDao())
+        ftRepo = RoomFinancialTransactionRepository(db.financialTransactionDao(), db.parsedEventDao())
+        accounts = RoomAccountRegistryRepository.from(db)
+        val cards = RoomCardRegistryRepository.from(db)
+        val confirmation = OwnershipConfirmationService(accounts, cards, NoOpLoanRegistryRepository)
+        confirmation.confirmAccountOwned(MAIN)
+        confirmation.confirmAccountOwned(WALLET)
+        finder = OwnAccountFromHolder(ftRepo, accounts, onAdded = { account, _ -> added += account })
+        reconciliation = TransactionReconciliationService(
+            parsedEventRepository = parsedRepo,
+            rawSmsRepository = rawRepo,
+            financialTransactionRepository = ftRepo,
+            ownershipResolver = OwnershipResolver(accounts, cards, NoOpLoanRegistryRepository),
+            reviewRepository = RoomReviewRepository(db.reviewItemDao()),
+            zoneId = ZoneId.of("Asia/Riyadh"),
+            ownAccountFromHolder = finder,
+        )
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    @Test
+    fun theOwnersNameOnAnUnknownAccountAddsItAndItsOlderTransfersStopBeingIncome() = runBlocking {
+        // Before the app knows the owner's name, the transfer is money from someone else.
+        incoming("old", "700.00", "1111", OWNER, "2026-05-01T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN), ftRepo.listAll().map { it.type })
+        assertTrue(added.isEmpty())
+
+        // One transfer between two of the owner's banks, paired by both messages, teaches the name.
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        reconciliation.reconcileAffectedRawSmsIds(listOf("pair-out", "pair-in"))
+        assertEquals(setOf(OWNER), finder.ownerNames())
+
+        // The next transfer from the unknown account carries that name: the account is the owner's.
+        incoming("new", "1250.00", "1111", OWNER, "2026-05-20T10:00:00")
+        reconciliation.reconcileAffectedRawSmsIds(listOf("new"))
+        val own = AccountReference(OwnAccountFromHolder.OTHER_BANK, "1111")
+        assertEquals(listOf(own), added)
+        assertEquals(OwnershipStatus.OWNED, accounts.resolve(own))
+        assertEquals("*1111", accounts.get(own)?.displayName)
+        for (id in listOf("new", "old")) {
+            val transfer = requireNotNull(ftRepo.findByRawSmsId(id))
+            assertEquals(id, FinancialTransactionType.SELF_TRANSFER, transfer.type)
+            assertEquals(id, "account:BANK_OTHER:1111", transfer.sourceContainerId)
+            assertEquals(id, "account:BANK_SNB:4321", transfer.destinationContainerId)
+        }
+
+        // Known now: a later message needs no name, and the account is not added twice.
+        incoming("later", "90.00", "1111", null, "2026-06-01T10:00:00")
+        reconciliation.reconcileAffectedRawSmsIds(listOf("later"))
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("later")?.type)
+        assertEquals(1, added.size)
+
+        // Taking the decision back makes all of it someone else's money again, and it is never re-added.
+        assertTrue(finder.takeBack(own))
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("new")?.type)
+        assertNull(ftRepo.findByRawSmsId("new")?.sourceContainerId)
+        incoming("after", "60.00", "1111", OWNER, "2026-06-05T10:00:00")
+        reconciliation.reconcileAffectedRawSmsIds(listOf("after"))
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("after")?.type)
+        assertEquals(1, added.size)
+    }
+
+    @Test
+    fun anotherPersonsNameOrAMaskedNameAddsNothing() = runBlocking {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        reconciliation.reconcileStoredEvents()
+        incoming("stranger", "500.00", "2222", "OTHER PERSON NAME", "2026-05-20T10:00:00")
+        incoming("masked", "500.00", "3333", "TEST PERS**", "2026-05-21T10:00:00")
+        incoming("single", "500.00", "4444", "TEST", "2026-05-22T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        for (id in listOf("stranger", "masked", "single")) {
+            assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId(id)?.type)
+        }
+        assertTrue(added.isEmpty())
+    }
+
+    /** A stranger's account can end with the same digits as the owner's wallet: digits alone never make it the owner's. */
+    @Test
+    fun theSameLastDigitsAsAnOwnAccountInAnotherBankProveNothingWithoutTheName() = runBlocking {
+        incoming("same-digits", "500.00", "8765", "OTHER PERSON NAME", "2026-05-20T10:00:00")
+        incoming("no-name", "500.00", "8765", null, "2026-05-21T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("same-digits")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("no-name")?.type)
+        assertTrue(added.isEmpty())
+    }
+
+    @Test
+    fun withoutAPairedOwnTransferNoNameIsKnownSoNothingIsAdded() = runBlocking {
+        incoming("first", "500.00", "1111", OWNER, "2026-05-20T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("first")?.type)
+        assertTrue(finder.ownerNames().isEmpty())
+        assertTrue(added.isEmpty())
+    }
+
+    @Test
+    fun cashTheOwnerDepositsRaisesTheBalanceAndIsNeverIncome() = runBlocking {
+        leg("deposit", SNB, MessageFamily.TRANSFER_IN, "700.00", null, MAIN, null, "2026-05-03T18:00:00", body = "ايداع صراف آلي\nمبلغ 700 SAR\nحساب 4321*")
+        leg("salary", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T18:00:00", body = "ايداع رواتب\nمبلغ SAR 900\nحساب4321*")
+        reconciliation.reconcileStoredEvents()
+        val deposit = requireNotNull(ftRepo.findByRawSmsId("deposit"))
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, deposit.type)
+        assertNull(deposit.sourceContainerId)
+        assertEquals("account:BANK_SNB:4321", deposit.destinationContainerId)
+        // A salary deposit is still money from someone else.
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("salary")?.type)
+        assertTrue(com.baraa.masroof.domain.rules.CashDepositPolicy.isCashDeposit("إيداع نقدي\nمبلغ 10"))
+        assertTrue(!com.baraa.masroof.domain.rules.CashDepositPolicy.isCashDeposit("حوالة واردة\nايداع صراف"))
+    }
+
+    /**
+     * A bank that prints the owner's name without the grandfather's still names the owner. A set-up account in a bank
+     * the message does not name takes the transfer; a brother's name (other first word) or two words add nothing.
+     */
+    @Test
+    fun theOwnersShorterNameStillProvesTheAccountAndASetUpAccountTakesItsTransfer() = runBlocking {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00", name = FULL_NAME)
+        reconciliation.reconcileStoredEvents()
+        assertEquals(setOf(FULL_NAME), finder.ownerNames())
+        val lender = AccountReference(Bank("BANK_LENDER"), "5555")
+        OwnershipConfirmationService(accounts, RoomCardRegistryRepository.from(db), NoOpLoanRegistryRepository).confirmAccountOwned(lender)
+
+        incoming("short", "1300.00", "1111", "TEST FATHER FAMILY", "2026-05-20T10:00:00")
+        incoming("set-up", "900.00", "5555", "TEST FATHER FAMILY", "2026-05-21T10:00:00")
+        incoming("brother", "500.00", "2222", "OTHER FATHER FAMILY", "2026-05-22T10:00:00")
+        incoming("two-words", "500.00", "3333", "TEST FAMILY", "2026-05-23T10:00:00")
+        // The father's name is another: a cousin who shares the first, the grandfather's and the family name.
+        incoming("cousin", "500.00", "6666", "TEST GRAND FAMILY", "2026-05-25T10:00:00")
+        incoming("out-of-order", "500.00", "4444", "TEST GRAND FATHER FAMILY", "2026-05-24T10:00:00")
+        reconciliation.reconcileStoredEvents()
+
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("short")?.type)
+        assertEquals("account:BANK_OTHER:1111", ftRepo.findByRawSmsId("short")?.sourceContainerId)
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("set-up")?.type)
+        assertEquals("account:BANK_LENDER:5555", ftRepo.findByRawSmsId("set-up")?.sourceContainerId)
+        for (id in listOf("brother", "two-words", "out-of-order", "cousin")) {
+            assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId(id)?.type)
+        }
+        assertEquals(listOf(AccountReference(OwnAccountFromHolder.OTHER_BANK, "1111")), added)
+    }
+
+    /** The shorter name is a relative's whole name: the user said the account it was seen on is not his. */
+    @Test
+    fun aShorterNameSeenOnSomeoneElsesAccountProvesNothing() = runBlocking {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00", name = FULL_NAME)
+        val relative = AccountReference(OwnAccountFromHolder.OTHER_BANK, "7777")
+        accounts.observe(relative, "pair-in")
+        accounts.setOwnership(relative, OwnershipStatus.EXTERNAL)
+        leg("his", SNB, MessageFamily.TRANSFER_OUT, "80.00", MAIN, relative, "TEST FATHER FAMILY", "2026-05-12T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        incoming("short", "1300.00", "1111", "TEST FATHER FAMILY", "2026-05-20T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("short")?.type)
+        assertTrue(added.isEmpty())
+    }
+
+    /** «حوالة واردة محلية … من *1111 NAME»: the sender's bank is not named, only the account's last digits. */
+    private suspend fun incoming(id: String, amount: String, fromLast4: String, sender: String?, local: String) =
+        leg(id, SNB, MessageFamily.TRANSFER_IN, amount, AccountReference(Bank.UNKNOWN, fromLast4), MAIN, sender, local)
+
+    /** The wallet's outgoing message and the bank's incoming one, a minute apart, both naming the owner. */
+    private suspend fun ownPair(id: String, amount: String, local: String, name: String = OWNER) {
+        leg("$id-out", BARQ, MessageFamily.TRANSFER_OUT, amount, WALLET, AccountReference(SNB, null), name, local)
+        leg("$id-in", SNB, MessageFamily.TRANSFER_IN, amount, AccountReference(BARQ, null), MAIN, name,
+            LocalDateTime.parse(local).plusMinutes(1).toString())
+    }
+
+    private suspend fun leg(id: String, bank: Bank, family: MessageFamily, amount: String, source: AccountReference?,
+        destination: AccountReference?, counterparty: String?, local: String, body: String = "fictional $id") {
+        val at = LocalDateTime.parse(local)
+        val receivedAt: Instant = at.atZone(ZoneId.of("Asia/Riyadh")).toInstant()
+        rawRepo.insertIfAbsent(RawSms(id, bank.id, body, receivedAt, id, SmsBodyHasher.sha256Hex(body)))
+        parsedRepo.save(
+            ParsedEvent(
+                id = "evt-$id", rawSmsId = id, bank = bank, messageFamily = family,
+                direction = if (family == MessageFamily.TRANSFER_IN) MoneyDirection.INCOMING else MoneyDirection.OUTGOING,
+                amount = Money.of(amount, Currency.SAR), purchaseChannel = null,
+                sourceAccountRef = source, destinationAccountRef = destination, cardRef = null,
+                merchant = null, counterparty = counterparty, occurredAt = null, bankNetworkType = BankNetworkType.INTER_BANK,
+                confidence = Confidence(1.0, emptyList()), parseStatus = ParseStatus.SUCCESS,
+            ),
+            ParsedEventDetails(occurredAtLocal = at),
+        )
+    }
+
+    private companion object {
+        const val OWNER = "TEST PERSON NAME"
+        const val FULL_NAME = "TEST FATHER GRAND FAMILY"
+        val SNB = Bank("BANK_SNB")
+        val BARQ = Bank("BANK_BARQ")
+        val MAIN = AccountReference(SNB, "4321")
+        val WALLET = AccountReference(BARQ, "8765")
+    }
+}

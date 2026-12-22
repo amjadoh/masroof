@@ -1749,6 +1749,64 @@
               ]
             }
           }
+        },
+        {
+          "id": "sab-card-yearly-fee",
+          "sender": "SAB",
+          "label": "FEE",
+          "revision": 1,
+          "enabled": true,
+          "parts": [
+            {
+              "literal": "عزيزي العميل,\nتم خصم مبلغ Annual Fee + VAT من بطاقة "
+            },
+            {
+              "field": "product",
+              "kind": "TEXT",
+              "width": 0,
+              "ignored": true
+            },
+            {
+              "literal": " ("
+            },
+            {
+              "field": "card",
+              "kind": "DIGITS",
+              "width": 4,
+              "ignored": false
+            },
+            {
+              "literal": ").\nالمبلغ: "
+            },
+            {
+              "field": "amount",
+              "kind": "DECIMAL",
+              "width": 0,
+              "ignored": false
+            },
+            {
+              "literal": " ريال سعودي\nالتاريخ: "
+            },
+            {
+              "field": "charged_on",
+              "kind": "DATE_DMY_ONLY",
+              "width": 0,
+              "ignored": true
+            },
+            {
+              "literal": ""
+            }
+          ],
+          "factContract": {
+            "version": 1,
+            "family": "FEE",
+            "direction": "OUTGOING",
+            "currency": "SAR",
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": "BANK_SAB"
+          },
+          "roleProfile": null
         }
       ]
     }

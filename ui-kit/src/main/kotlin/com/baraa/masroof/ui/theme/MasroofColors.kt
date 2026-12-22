@@ -4,81 +4,88 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
+/**
+ * Palette "sand and emerald" (رمل وزمرّد), light and dark, chosen 2026-12-21 to replace the cold
+ * teal on neutral grey. Warm paper and warm charcoal surfaces, a brighter emerald as the one brand colour,
+ * and amber reserved for "waiting for you". Every text/background pair is checked in tests at 4.5:1.
+ */
 object MasroofPalette {
-    val Primary = Color(0xFF0F766E)
-    val Account = Color(0xFF1743A3)
-    val AccountSoft = Color(0xFFE8EFFF)
-    val Card = Color(0xFF7C3AED)
-    val CardSoft = Color(0xFFF5F3FF)
-    val Liability = Color(0xFFB45309)
-    val LiabilitySoft = Color(0xFFFFFBEB)
-    val Inflow = Color(0xFF047857)
-    val InflowSoft = Color(0xFFECFDF5)
-    val Outflow = Color(0xFFB91C1C)
-    val OutflowSoft = Color(0xFFFEF2F2)
-    val Highlight = Color(0xFFFFF7ED)
-    val HighlightBorder = Color(0xFFFED7AA)
-    val Text = Color(0xFF1A1F24)
-    val Muted = Color(0xFF6B7280)
-    val Border = Color(0xFFE5E7EB)
-    val HintBackground = Color(0xFFF9FAFB)
+    val Primary = Color(0xFF1B7556)
+    val Account = Color(0xFF3F5F8F)
+    val AccountSoft = Color(0xFFE8EEFF)
+    val Card = Color(0xFF6638C4)
+    val CardSoft = Color(0xFFF3EEFF)
+    val Liability = Color(0xFF8F4B00)
+    val LiabilitySoft = Color(0xFFFFF0D6)
+    val Inflow = Color(0xFF1B7556)
+    val InflowSoft = Color(0xFFE6F6EC)
+    val Outflow = Color(0xFFB83A24)
+    val OutflowSoft = Color(0xFFFDECE9)
+    /** Amber band for things waiting on the user; [HighlightText] is the text on it. */
+    val Highlight = Color(0xFFFBEBC8)
+    val HighlightBorder = Color(0xFFF2C14E)
+    val HighlightText = Color(0xFF8A5A0B)
+    val Text = Color(0xFF2A241D)
+    val Muted = Color(0xFF6B6156)
+    val Border = Color(0xFFE4DACB)
+    val HintBackground = Color(0xFFF6F1E7)
 }
 
 object MasroofLightColors {
-    val Background = Color(0xFFF4F6F8)
+    val Background = Color(0xFFFAF6EF)
     val Surface = Color(0xFFFFFFFF)
-    val SurfaceDim = Color(0xFFEEF2F5)
+    val SurfaceDim = Color(0xFFEDE6D8)
     val SurfaceBright = Color(0xFFFFFFFF)
     val SurfaceContainerLowest = Color(0xFFFFFFFF)
-    val SurfaceContainerLow = Color(0xFFF7F9FA)
-    val SurfaceContainer = Color(0xFFF4F6F8)
-    val SurfaceContainerHigh = Color(0xFFEEF2F5)
-    val SurfaceContainerHighest = Color(0xFFE8EEF3)
+    val SurfaceContainerLow = Color(0xFFF6F1E7)
+    val SurfaceContainer = Color(0xFFF3ECE0)
+    val SurfaceContainerHigh = Color(0xFFEDE6D8)
+    val SurfaceContainerHighest = Color(0xFFE7DFCF)
     val OnSurface = MasroofPalette.Text
     val OnSurfaceVariant = MasroofPalette.Muted
     val Outline = MasroofPalette.Border
-    val OutlineVariant = Color(0xFFE5E7EB)
+    val OutlineVariant = Color(0xFFE6DDCC)
     val Primary = MasroofPalette.Primary
     val OnPrimary = Color(0xFFFFFFFF)
     val PrimaryContainer = MasroofReference.navLight
-    val OnPrimaryContainer = Color(0xFF042F2E)
+    val OnPrimaryContainer = Color(0xFF04332B)
     val SecondaryContainer = MasroofPalette.CardSoft
     val OnSecondaryContainer = MasroofPalette.Card
     val Tertiary = MasroofPalette.Inflow
     val OnTertiary = Color(0xFFFFFFFF)
     val Error = MasroofPalette.Outflow
     val OnError = Color(0xFFFFFFFF)
-    val ErrorContainer = Color(0xFFFFDAD6)
-    val OnErrorContainer = Color(0xFF410002)
-    val SurfaceVariant = Color(0xFFE8EEF3)
+    val ErrorContainer = Color(0xFFFDECE9)
+    val OnErrorContainer = Color(0xFF5C0F08)
+    val SurfaceVariant = Color(0xFFE7DFCF)
 }
 
 object MasroofDarkColors {
-    val Background = Color(0xFF121212)
-    val Surface = Color(0xFF1E1E1E)
-    val SurfaceDim = Color(0xFF0F0F0F)
-    val SurfaceBright = Color(0xFF1A1A1A)
-    val SurfaceContainerLowest = Color(0xFF0F0F0F)
-    val SurfaceContainerLow = Color(0xFF1A1A1A)
-    val SurfaceContainer = Color(0xFF1E1E1E)
-    val SurfaceContainerHigh = Color(0xFF282828)
-    val SurfaceContainerHighest = Color(0xFF323232)
-    val OnSurface = Color(0xFFE3E3E3)
-    val OnSurfaceVariant = Color(0xFFA8A8A8)
+    val Background = Color(0xFF171411)
+    val Surface = Color(0xFF221E1A)
+    val SurfaceDim = Color(0xFF15120E)
+    val SurfaceBright = Color(0xFF322B23)
+    val SurfaceContainerLowest = Color(0xFF15120E)
+    val SurfaceContainerLow = Color(0xFF201B15)
+    val SurfaceContainer = Color(0xFF2C2722)
+    val SurfaceContainerHigh = Color(0xFF322B23)
+    val SurfaceContainerHighest = Color(0xFF3C342B)
+    val OnSurface = Color(0xFFF3EDE4)
+    val OnSurfaceVariant = Color(0xFFB5AA9C)
     val Outline = MasroofReference.borderDark
-    val OutlineVariant = Color(0xFF323232)
-    val Primary = Color(0xFF5EBDB2)
-    val OnPrimary = Color(0xFF042F2E)
-    val PrimaryContainer = Color(0xFF0F766E)
-    val OnPrimaryContainer = Color(0xFFCCFBF1)
-    val SecondaryContainer = Color(0xFF2E1065)
-    val OnSecondaryContainer = Color(0xFFE9D5FF)
-    val Tertiary = Color(0xFF6EE7B7)
-    val OnTertiary = Color(0xFF064E3B)
-    val Error = Color(0xFFFCA5A5)
-    val OnError = Color(0xFF690005)
-    val ErrorContainer = Color(0xFF93000A)
-    val OnErrorContainer = Color(0xFFFFB4AB)
+    val OutlineVariant = Color(0xFF3C342B)
+    val Primary = Color(0xFF5CC29A)
+    val OnPrimary = Color(0xFF0F2A20)
+    val PrimaryContainer = Color(0xFF0F5C4E)
+    val OnPrimaryContainer = Color(0xFFBFF5E6)
+    val SecondaryContainer = Color(0xFF2C2050)
+    val OnSecondaryContainer = Color(0xFFE6DCFF)
+    val Tertiary = Color(0xFF5CC29A)
+    val OnTertiary = Color(0xFF06382A)
+    val Error = Color(0xFFF08A75)
+    val OnError = Color(0xFF5C0F08)
+    val ErrorContainer = Color(0xFF4A1D19)
+    val OnErrorContainer = Color(0xFFFFD0CB)
     val SurfaceVariant = SurfaceContainer
 }
 
@@ -96,6 +103,11 @@ data class MasroofExtendedColors(
     val outflowSoft: Color,
     val highlight: Color,
     val highlightBorder: Color,
+    /** Text on [highlight]. */
+    val highlightText: Color,
+    /** Count badge on tabs and rows that wait for the user, and the text on it. */
+    val badge: Color,
+    val onBadge: Color,
     val miniBackground: Color,
     val hintBackground: Color,
     val cardSurface: Color,
@@ -118,12 +130,15 @@ val LocalMasroofExtendedColors = staticCompositionLocalOf {
         outflowSoft = MasroofPalette.OutflowSoft,
         highlight = MasroofPalette.Highlight,
         highlightBorder = MasroofPalette.HighlightBorder,
-        miniBackground = Color(0xFFF8FAFC),
+        highlightText = MasroofPalette.HighlightText,
+        badge = MasroofPalette.HighlightBorder,
+        onBadge = Color(0xFF3A2500),
+        miniBackground = MasroofLightColors.SurfaceContainerLow,
         hintBackground = MasroofPalette.HintBackground,
         cardSurface = MasroofLightColors.Surface,
         navCardSurface = MasroofLightColors.Surface,
-        navCardBorder = Color(0xFFE5E7EB),
-        cardBorder = Color(0xFFE5E7EB),
+        navCardBorder = MasroofPalette.Border,
+        cardBorder = MasroofPalette.Border,
     )
 }
 
@@ -135,36 +150,43 @@ fun lightExtendedColors() = MasroofExtendedColors(
     liability = MasroofPalette.Liability,
     liabilitySoft = MasroofPalette.LiabilitySoft,
     inflow = MasroofPalette.Inflow,
-    inflowSoft = Color(0xFFF0FDF4),
+    inflowSoft = MasroofPalette.InflowSoft,
     outflow = MasroofPalette.Outflow,
-    outflowSoft = Color(0xFFFEF2F2),
+    outflowSoft = MasroofPalette.OutflowSoft,
     highlight = MasroofPalette.Highlight,
     highlightBorder = MasroofPalette.HighlightBorder,
-    miniBackground = Color(0xFFF8FAFC),
-    hintBackground = Color(0xFFF8FAFC),
+    highlightText = MasroofPalette.HighlightText,
+    badge = MasroofPalette.HighlightBorder,
+    onBadge = Color(0xFF3A2500),
+    miniBackground = MasroofLightColors.SurfaceContainerLow,
+    hintBackground = MasroofPalette.HintBackground,
     cardSurface = MasroofLightColors.Surface,
     navCardSurface = MasroofLightColors.Surface,
-    navCardBorder = Color(0xFFE5E7EB),
-    cardBorder = Color(0xFFE5E7EB),
+    navCardBorder = MasroofPalette.Border,
+    cardBorder = MasroofPalette.Border,
 )
 
 fun darkExtendedColors() = MasroofExtendedColors(
     account = MasroofReference.accountChartDark,
-    accountSoft = Color(0xFF1A2744),
+    accountSoft = Color(0xFF1C2A47),
     card = MasroofReference.creditChartDark,
-    cardSoft = Color(0xFF2E1065),
-    liability = Color(0xFFFCD34D),
-    liabilitySoft = Color(0xFF422006),
-    inflow = Color(0xFF6EE7B7),
-    inflowSoft = Color(0xFF0F3D2E),
-    outflow = Color(0xFFFCA5A5),
-    outflowSoft = Color(0xFF4A1515),
-    highlight = Color(0xFF7C2D12),
-    highlightBorder = Color(0xFFEA580C),
+    cardSoft = Color(0xFF2C2050),
+    liability = Color(0xFFFFC857),
+    liabilitySoft = Color(0xFF3F2D0A),
+    inflow = Color(0xFF5CC29A),
+    inflowSoft = Color(0xFF12382A),
+    outflow = Color(0xFFF08A75),
+    outflowSoft = Color(0xFF4A1D19),
+    highlight = Color(0xFF3A2E16),
+    highlightBorder = Color(0xFF3A2E16),
+    highlightText = Color(0xFFF6D48F),
+    badge = Color(0xFFFFC857),
+    onBadge = Color(0xFF2A1D00),
     miniBackground = MasroofDarkColors.SurfaceContainerLow,
     hintBackground = MasroofDarkColors.SurfaceContainerLow,
-    cardSurface = MasroofDarkColors.SurfaceContainer,
-    navCardSurface = MasroofDarkColors.SurfaceContainer,
-    navCardBorder = MasroofReference.borderDark,
-    cardBorder = MasroofReference.borderDark,
+    cardSurface = MasroofDarkColors.Surface,
+    navCardSurface = MasroofDarkColors.Surface,
+    // Dark mode has no card borders (decision 2026-12-21): the border is the card colour itself.
+    navCardBorder = MasroofDarkColors.Surface,
+    cardBorder = MasroofDarkColors.Surface,
 )

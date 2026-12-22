@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="commitment_reminder_channel">Commitment due reminders</string>
+    <string name="commitment_reminder_title">Payment due soon</string>
+    <plurals name="commitment_reminder_soon">
+        <item quantity="one">%1$s is due in %3$d day: %2$s.</item>
+        <item quantity="other">%1$s is due in %3$d days: %2$s.</item>
+    </plurals>
+    <string name="commitment_reminder_many">%1$d payments due soon</string>
+    <string name="commitment_reminder_today">%1$s is due today: %2$s.</string>
+
+    <string name="auto_review_log_title">Automatic decisions</string>
+    <string name="auto_review_undo">Undo</string>
+    <string name="auto_review_undone">Undone, the message is back with you</string>
+    <string name="auto_review_pattern_approved">Approved the %1$s format and recorded %2$d from it to account %3$s</string>
+    <string name="auto_review_quiet_no_amount">No amount: a notice or an offer</string>
+    <string name="auto_review_quiet_no_movement">A number but no money movement</string>
+    <string name="auto_review_quiet_not_executed">Declined or not completed</string>
+    <string name="auto_review_quiet_small">Not fully readable, counted as doubtful</string>
+    <string name="auto_review_quiet_small_code">Code for a small operation with no bank message</string>
+    <string name="auto_review_quiet_like_before">Same as a message you set aside before</string>
+    <string name="auto_review_needs_you">%1$d need you</string>
+    <string name="auto_review_pattern_needs_account">%1$s format: which account?</string>
+    <string name="auto_review_quiet_large">Large amount not fully read, counted as doubtful</string>
+    <string name="auto_review_quiet_no_amount_movement">Money movement without a clear amount</string>
+    <string name="auto_review_quiet_like_counted">Like a message you counted before, not fully read</string>
+    <string name="auto_review_quiet_large_code">Code for a large operation whose message never came</string>
+    <string name="auto_review_doubtful_mark">Worth a look</string>
+    <string name="auto_review_doubtful_count">%1$d decisions worth a look</string>
+    <string name="auto_review_quiet_offer">An offer: no money moved</string>
+    <string name="auto_review_doubtful_amount">%1$s was read with doubt</string>
+    <string name="auto_review_added_automatically">Added automatically</string>
+    <string name="account_auto_added_why">An incoming transfer from this account carried your full name, so it was taken as yours and its transfers as moves between your accounts. If it is not yours, take it back and its transfers become money from someone else.</string>
+    <string name="account_auto_added_undo">Not mine, take it back</string>
+    <string name="doubtful_row_title">A movement not fully read</string>
+    <string name="doubtful_section_title">Read with doubt</string>
+    <string name="doubtful_fix_title">Fix it?</string>
+    <string name="doubtful_fix_body">Its message was not fully read, so its amount was counted as doubtful. It and the messages of the same format go back to the needs-fixing list for you to set their type; until then they are not counted.</string>
+    <string name="doubtful_fix_confirm">Send it back to fix</string>
+</resources>

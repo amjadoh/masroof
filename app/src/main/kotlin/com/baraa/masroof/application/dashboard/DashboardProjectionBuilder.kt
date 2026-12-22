@@ -39,6 +39,11 @@ class DashboardProjectionBuilder(
     private val primaryCurrency: Currency = Currency.SAR,
     private val openingBalances: AccountOpeningBalanceSource = AccountOpeningBalanceSource { emptyList() },
     private val cardDueSource: CardDueSource = CardDueSource.NONE,
+    private val doubtfulMovements: DoubtfulMovementSource = DoubtfulMovementSource.NONE,
+    private val paymentSchedules: com.baraa.masroof.application.commitment.PaymentScheduleSource =
+        com.baraa.masroof.application.commitment.PaymentScheduleSource.NONE,
+    private val loanMarks: LoanMarkStore = LoanMarkStore.NONE,
+    private val onLoansRead: (LoansOverview) -> Unit = {},
 ) {
     private val cardsProjection = CardsDashboardProjection(
         financialTransactionRepository = financialTransactionRepository,
@@ -50,6 +55,9 @@ class DashboardProjectionBuilder(
         commitmentRepository = commitmentRepository,
         evidenceSource = evidenceSource,
         sarEquivalentResolver = sarEquivalentResolver,
+        paymentSchedules = paymentSchedules,
+        loanMarks = loanMarks,
+        onLoansRead = onLoansRead,
     )
 
     /** [transactions] are the selected period's stored transactions. */
@@ -60,13 +68,10 @@ class DashboardProjectionBuilder(
         val context = loadContext(period, transactions)
         val analysis = AnalysisDashboardProjection.build(context)
         val accounts = AccountsDashboardProjection.build(context)
-        val builtCards = cardsProjection.build(context)
-        val cards = builtCards.copy(creditFacilities = builtCards.creditFacilities.withCompanionDues(
-            dues = runCatching { cardDueSource.dues(builtCards.creditFacilities.facilities.map { it.primary }) }
-                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
-            now = clock.instant(),
-        ))
-        val balances = accountBalances(context)
+        val cards = cardsWithDues(context)
+        val doubtful = runCatching { doubtfulMovements.standing() }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+        val balances = accountBalances(context, doubtful)
         val commitments = commitmentsProjection.build(context, cards.creditFacilities, balances)
         val bankHierarchy = BankHierarchyBuilder.build(
             ownedAccounts = context.ownedAccounts,
@@ -104,17 +109,41 @@ class DashboardProjectionBuilder(
             ),
             ownedAccountContainerIds = context.ownedAccountContainerIds,
             accountBalances = balances,
+            doubtfulMovements = doubtful,
+            zoneId = zoneId,
         )
+    }
+
+    private suspend fun cardsWithDues(context: DashboardProjectionContext) = cardsProjection.build(context).let { built ->
+        built.copy(creditFacilities = built.creditFacilities.withCompanionDues(
+            dues = runCatching { cardDueSource.dues(built.creditFacilities.facilities.map { it.primary }) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
+            now = clock.instant(),
+        ))
+    }
+
+    /**
+     * Only the commitment rows of [period], with balances already computed for the period on screen: the next 30 days
+     * reach into the following period on almost every day, so this must not rebuild the whole overview.
+     */
+    suspend fun commitmentRows(
+        period: FinancialPeriod,
+        transactions: List<FinancialTransaction>,
+        balances: List<AccountBalance>,
+    ): List<CommitmentDashboardRow> {
+        val context = loadContext(period, transactions)
+        return commitmentsProjection.build(context, cardsWithDues(context).creditFacilities, balances).commitmentsOverview.rows
     }
 
     /**
      * Each confirmed opening plus the account's cash position from its movement start, with the same
      * evidence, rates and self-transfer rules as the period view. Independent of the period shown.
      */
-    private suspend fun accountBalances(context: DashboardProjectionContext): List<AccountBalance> {
+    private suspend fun accountBalances(context: DashboardProjectionContext, doubtful: List<DoubtfulMovement>): List<AccountBalance> {
         val owned = context.ownedAccounts.associateBy { "${it.bank.id}:${it.maskedNumber}" }
         val openings = openingBalances.load().filter { it.key in owned }
-        return openings.groupBy { it.movementStart(zoneId) }.flatMap { (start, group) ->
+        val starts = openings.associate { it.key to it.movementStart(zoneId) }
+        return DoubtfulMovements.applyTo(movements = doubtful, movementStart = starts, balances = openings.groupBy { it.movementStart(zoneId) }.flatMap { (start, group) ->
             val transactions = financialTransactionRepository.listOccurredBetween(
                 startInclusive = start,
                 endExclusive = BALANCE_WINDOW_END,
@@ -133,7 +162,7 @@ class DashboardProjectionBuilder(
                 ),
             )
             AccountBalanceCalculator.balances(group, summaries)
-        }
+        })
     }
 
     private class Prepared(

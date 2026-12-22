@@ -52,7 +52,7 @@
 
 **Reference:** `docs/ARCHITECTURE.md` describes the current production modules; `docs/ANALYTICS.md` describes advisory analysis. Follow this file when historical records disagree.
 
-**Production cutover:** Keep `masroof.db` schema v18, preference names, Keystore alias, worker identities and the original application id. No Lab UI, generated application replica or parallel intake may ship. Pure modules use production namespaces (`engine.bank`, `finance.value`, `ml`, `analytics`); application integration tests live under `integration`. Do not reintroduce `lab` or `beta` source paths. Historical persisted keys and retired-work identifiers stay compatible. Engine/model refreshes must not reparse posted evidence or override human decisions.
+**Production cutover:** Keep `masroof.db` schema v18, preference names, Keystore alias, worker identities and the original application id. No Lab UI, generated application replica or parallel intake may ship. Pure modules use production namespaces (`engine.bank`, `finance.value`, `ml`, `analytics`); application integration tests live under `integration`. Do not reintroduce `lab` or `beta` source paths. Historical persisted keys and retired-work identifiers stay compatible. Engine/model refreshes must not reparse posted evidence or override human decisions. The one exception is `application/maintenance/HistoryCorrection`: when reading or posting rules change in a way that must reach posted history, raise `HISTORY_CORRECTION_VERSION`; it runs once per ledger, replaces automatic movements in one transaction, and never touches a human decision.
 
 ## Dashboard calculations
 

@@ -154,7 +154,7 @@ class HardeningJourneySmokeTest {
     }
 
     private fun openReviewQueue() {
-        clickText(text(R.string.approved_nav_review))
+        clickText(text(R.string.approved_nav_transactions)); clickText(text(R.string.approved_nav_review))
         awaitText(text(R.string.review_title), scroll = false)
     }
 

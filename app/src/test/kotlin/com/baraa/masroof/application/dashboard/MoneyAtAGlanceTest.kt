@@ -1,0 +1,201 @@
+package com.baraa.masroof.application.dashboard
+
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.model.LoanType
+import com.baraa.masroof.domain.period.FinancialPeriod
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Invented banks, accounts and amounts. */
+class MoneyAtAGlanceTest {
+    private val today = LocalDate.parse("2026-11-10")
+    private fun signed(v: String, c: Currency = Currency.SAR) = SignedMoneyAmount(BigDecimal(v).setScale(2), c)
+    private fun balance(bank: String, last4: String, opening: String, moved: String, c: Currency = Currency.SAR) =
+        AccountBalance(Bank(bank), last4, signed(opening, c), today.minusDays(30), signed(moved, c))
+    private fun row(key: String, date: LocalDate?, status: CommitmentPaymentStatus = CommitmentPaymentStatus.UNPAID,
+        source: CommitmentDashboardSource = CommitmentDashboardSource.USER, amount: String = "100") =
+        CommitmentDashboardRow(key, source, key, Money.of(amount, Currency.SAR), date, status)
+
+    private val monthEnd = LocalDate.parse("2026-11-26")
+
+    @Test fun cashAddsOnlyAccountsAboveZeroAndAnOverdrawnAccountIsOwedOnce() {
+        val balances = listOf(balance("BANK_A", "1111", "3000", "0"), balance("BANK_B", "3333", "200", "-1700"),
+            balance("BANK_A", "2222", "500", "-120.50"), balance("BANK_C", "4444", "500", "0", Currency.USD))
+        val overdraft = CommitmentsOverviewBuilder.buildOverdraftRows(balances, Currency.SAR)
+        val glance = MoneyAtAGlance.from(balances, owned = listOf(Bank("BANK_A") to "1111", Bank("BANK_B") to "5555",
+            Bank("BANK_D") to "6666"), month = null, commitments = overdraft, today = today, monthEnd = monthEnd)
+        // 3000 + 379.50; the -1500 account is not subtracted.
+        assertEquals(Money.of("3379.50", Currency.SAR), glance.cashTotal)
+        assertEquals(Money.of("0", Currency.SAR), glance.banks.single { it.bank.id == "BANK_B" }.total)
+        assertTrue(glance.banks.single { it.bank.id == "BANK_B" }.accounts.single().overdrawn)
+        // Below zero is doubtful; a fresh positive reference is not.
+        assertTrue(glance.banks.single { it.bank.id == "BANK_B" }.accounts.single().doubtful)
+        assertTrue(glance.banks.single { it.bank.id == "BANK_A" }.accounts.none { it.doubtful })
+        assertEquals(Money.of("3379.50", Currency.SAR), glance.banks.first().total)
+        assertEquals(listOf("5555"), glance.banks.single { it.bank.id == "BANK_B" }.accountsWithoutBalance)
+        assertNull(glance.banks.single { it.bank.id == "BANK_C" }.total)
+        assertEquals(listOf("6666"), glance.banks.single { it.bank.id == "BANK_D" }.accountsWithoutBalance)
+        // The shortfall shows once, as overdue, and is owed this month.
+        val owed = glance.upcoming.single()
+        assertEquals(DueState.OVERDUE, owed.state)
+        assertEquals(Money.of("1500", Currency.SAR), owed.amount)
+        assertEquals(Money.of("1500", Currency.SAR), glance.owedThisMonth)
+    }
+
+    /** Regression: money whose message was not read completely used to be missing from spending and the balance. */
+    @Test fun doubtfulMovementsEnterTheMonthAndTheBalanceOfTheirAccount() {
+        val zone = ZoneId.of("Asia/Riyadh")
+        fun doubt(id: String, amount: String, incoming: Boolean, day: String, bank: String?, last4: String? = null) =
+            DoubtfulMovement(id, Money.of(amount, Currency.SAR), incoming, LocalDate.parse(day).atTime(12, 0).atZone(zone).toInstant(), bank, last4)
+        val movements = listOf(doubt("a", "180.25", false, "2026-11-03", "BANK_A", "1111"), doubt("b", "50", true, "2026-11-04", "BANK_B"),
+            // Before the reference balance: the balance already holds it. Last month: not this month's spending.
+            doubt("c", "999", false, "2026-10-01", "BANK_B"),
+            // Two accounts in the bank and none named: it moves no balance but still counts in the month.
+            doubt("d", "20", false, "2026-11-05", "BANK_A"),
+            // A deposit from his own card: the balance moves, the month's income does not.
+            doubt("e", "400", true, "2026-11-06", "BANK_B").copy(ownMove = true))
+        val month = DoubtfulMovements.addTo(MonthFlow(Money.of("1000", Currency.SAR), Money.of("400", Currency.SAR)), movements,
+            LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"), zone)
+        assertEquals(Money.of("1050", Currency.SAR), month.inflow)
+        assertEquals(Money.of("600.25", Currency.SAR), month.outflow)
+
+        val balances = listOf(balance("BANK_A", "1111", "3000", "0"), balance("BANK_A", "2222", "500", "0"), balance("BANK_B", "3333", "200", "0"))
+        val starts = balances.associate { "${it.bank.id}:${it.maskedNumber}" to today.minusDays(30).atStartOfDay(zone).toInstant() }
+        val moved = DoubtfulMovements.applyTo(balances, starts, movements)
+        assertEquals(signed("2819.75"), moved.single { it.maskedNumber == "1111" }.balance)
+        assertEquals(signed("500.00"), moved.single { it.maskedNumber == "2222" }.balance)
+        assertEquals(signed("650.00"), moved.single { it.maskedNumber == "3333" }.balance)
+        val glance = MoneyAtAGlance.from(moved, emptyList(), month, emptyList(), today, monthEnd)
+        assertEquals(Money.of("3969.75", Currency.SAR), glance.cashTotal)
+        // The accounts that carry doubtful money are marked; the untouched one is not.
+        assertEquals(mapOf("1111" to true, "2222" to false, "3333" to true),
+            glance.banks.flatMap { it.accounts }.associate { it.maskedNumber to it.doubtful })
+        assertEquals(Money.of("1649.25", Currency.SAR), DoubtfulMovements.total(movements))
+        assertNull(DoubtfulMovements.total(emptyList()))
+    }
+
+    /** Regression: "due in the next 30 days" stopped at the end of the salary period. */
+    @Test fun theUpcomingWindowReachesIntoTheNextPeriod() {
+        val period = FinancialPeriod(LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"))
+        val next = com.baraa.masroof.domain.period.FinancialPeriodPolicy.next(period)
+        assertEquals(period.endDateExclusive, next.startDate)
+        // 10 Nov + 30 days is 10 Dec, inside the next period: it is loaded too. A past period loads nothing extra.
+        assertEquals(next, DashboardService.aheadPeriod(period, today))
+        assertNull(DashboardService.aheadPeriod(FinancialPeriod(LocalDate.parse("2026-09-27"), LocalDate.parse("2026-10-27")), today))
+        // The window still inside this period needs no second load.
+        assertNull(DashboardService.aheadPeriod(period, LocalDate.parse("2026-10-27")))
+        val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, listOf(
+            row("this-period", today.plusDays(5)), row("next-period", LocalDate.parse("2026-12-05")),
+            row("too-far", LocalDate.parse("2026-12-20")),
+            // The same row read from both periods counts once.
+            row("this-period", today.plusDays(5))), today, monthEnd)
+        assertEquals(listOf("this-period", "next-period"), glance.dueWithin().map { it.key })
+        assertEquals(Money.of("100", Currency.SAR), glance.owedThisMonth)
+    }
+
+    @Test fun anOldReferenceBalanceIsDoubtful() {
+        val old = AccountBalance(Bank("BANK_A"), "1111", signed("900"), today.minusDays(120), signed("0"))
+        assertTrue(MoneyAtAGlance.from(listOf(old), emptyList(), null, emptyList(), today, monthEnd).banks.single().accounts.single().doubtful)
+    }
+
+    @Test fun cashIsNeverNegativeEvenWhenEveryAccountIs() {
+        val glance = MoneyAtAGlance.from(listOf(balance("BANK_A", "1111", "-40", "0")), emptyList(), null, emptyList(), today, monthEnd)
+        assertEquals(Money.of("0", Currency.SAR), glance.cashTotal)
+    }
+
+    @Test fun upcomingListsOverdueThenNearestWithDaysLeftAndOwedThisMonthStopsAtMonthEnd() {
+        val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, listOf(
+            row("paid", today.plusDays(1), CommitmentPaymentStatus.PAID), row("undated", null),
+            row("late", today.minusDays(2)), row("next-month", monthEnd.plusDays(3)),
+            row("tomorrow", today.plusDays(1), source = CommitmentDashboardSource.CREDIT_CARD, amount = "300")), today, monthEnd)
+        assertEquals(listOf("late", "tomorrow", "next-month", "undated"), glance.upcoming.map { it.key })
+        assertEquals(1L, glance.nextDue?.daysUntil)
+        assertEquals(DueCertainty.CONFIRMED, glance.nextDue?.certainty)
+        assertEquals(Money.of("400", Currency.SAR), glance.owedThisMonth)
+        assertEquals(listOf("late", "tomorrow", "next-month"), glance.dueWithin(30).map { it.key })
+        assertNull(glance.cashTotal)
+    }
+
+    @Test fun monthInAndOutLeaveOutOwnTransfersCardRepaymentsAndWalletTopUps() {
+        fun m(v: String) = Money.of(v, Currency.SAR)
+        val flow = AccountFlow(Currency.SAR, salary = m("15000"), otherIncome = m("100"), externalTransfersIn = m("400"),
+            accountRefunds = m("50"), internalTransfersIn = m("3000"), externalTransfersOut = m("1200"), creditCardPayments = m("2500"),
+            cashWithdrawals = m("300"), billPayments = m("450"), posPurchases = m("900"), fees = m("10"),
+            internalTransfersOut = m("3000"), loan = m("1800"), prepaidCardTopUps = m("700"))
+        val month = MoneyAtAGlance.monthFlow(flow, CreditFacilitiesOverview(emptyList(), emptyList(), Currency.SAR))!!
+        assertEquals(m("15500"), month.inflow)
+        assertEquals(m("4610"), month.outflow)
+        assertEquals(BigDecimal("10890.00"), month.net.amount)
+    }
+
+    /** Invented amounts. A traveler card's purchases are spending in riyals; a transfer that paid a financing off is not. */
+    @Test fun travelerCardSpendingCountsInRiyalsAndAFinancingPaidOffByTransferDoesNot() {
+        fun m(v: String) = Money.of(v, Currency.SAR)
+        val card = "card:BANK_A:7777"
+        val account = "account:BANK_A:1111"
+        val at = Instant.parse("2026-11-05T09:00:00Z")
+        fun tx(id: String, type: com.baraa.masroof.domain.model.FinancialTransactionType, amount: Money, source: String?,
+            destination: String? = null, category: String? = null, time: Instant = at) =
+            com.baraa.masroof.domain.model.FinancialTransaction(id, type, amount, time, source, destination, null, null, category, emptyList())
+        val expense = com.baraa.masroof.domain.model.FinancialTransactionType.EXPENSE
+        val rows = listOf(
+            tx("sar", expense, m("80"), card),
+            tx("usd", expense, Money.of("20", Currency.USD), card),
+            tx("usd-unknown-rate", expense, Money.of("9", Currency.USD), card),
+            tx("refund", com.baraa.masroof.domain.model.FinancialTransactionType.REFUND, m("5"), null, card),
+            tx("other-card", expense, m("999"), "card:BANK_A:8888"),
+            tx("before", expense, m("999"), card, time = Instant.parse("2026-10-01T09:00:00Z")),
+            tx("paid-off", com.baraa.masroof.domain.model.FinancialTransactionType.LOAN_REPAYMENT, m("4000"), account,
+                category = com.baraa.masroof.domain.rules.FinanceCompanyPolicy.SETTLEMENT),
+            tx("installment", com.baraa.masroof.domain.model.FinancialTransactionType.LOAN_REPAYMENT, m("300"), account),
+        )
+        // The account flow already holds both loan payments (4,300) inside its 5,000.
+        val month = MoneyAtAGlance.outsideTheAccountFlow(MonthFlow(m("9000"), m("5000")), rows, setOf(card), setOf(account),
+            mapOf("usd" to m("75")), Instant.parse("2026-10-27T00:00:00Z"), Instant.parse("2026-11-27T00:00:00Z"))
+        // 5,000 + 80 + 75 − 5 − 4,000.
+        assertEquals(m("1150"), month.outflow)
+        assertEquals(m("9000"), month.inflow)
+        val untouched = MonthFlow(m("1"), m("2"))
+        assertTrue(untouched === MoneyAtAGlance.outsideTheAccountFlow(untouched, emptyList(), setOf(card), setOf(account), emptyMap(),
+            Instant.parse("2026-10-27T00:00:00Z"), Instant.parse("2026-11-27T00:00:00Z")))
+    }
+
+    /** Invented lender. The owner's entry and a typed-in schedule for one debt: paid under one, it is not owed under the other. */
+    @Test fun aDebtPaidUnderTheOwnersEntryIsNotOwedAgainUnderItsSchedule() {
+        val today = LocalDate.parse("2026-11-16")
+        fun row(key: String, source: CommitmentDashboardSource, day: String, status: CommitmentPaymentStatus, amount: String = "1500") =
+            CommitmentDashboardRow(key, source, "TEST FINANCE COMPANY", Money.of(amount, Currency.SAR), LocalDate.parse(day), status)
+        val paidEntry = row("user", CommitmentDashboardSource.USER, "2026-11-25", CommitmentPaymentStatus.PAID)
+        val schedule = row("schedule:a#3", CommitmentDashboardSource.SCHEDULE, "2026-11-27", CommitmentPaymentStatus.UNPAID)
+        assertTrue(CommitmentDues.unique(listOf(paidEntry, schedule), today).isEmpty())
+        // The other way round, and a different amount is a different debt.
+        assertTrue(CommitmentDues.unique(listOf(paidEntry.copy(status = CommitmentPaymentStatus.UNPAID),
+            schedule.copy(status = CommitmentPaymentStatus.PAID)), today).isEmpty())
+        assertEquals(1, CommitmentDues.unique(listOf(paidEntry, row("schedule:b#1", CommitmentDashboardSource.SCHEDULE, "2026-11-27",
+            CommitmentPaymentStatus.UNPAID, "900")), today).size)
+        // Next month's payment of the same schedule is still owed.
+        assertEquals(1, CommitmentDues.unique(listOf(paidEntry, schedule.copy(key = "schedule:a#4", expectedDate = LocalDate.parse("2026-12-27"))), today).size)
+    }
+
+    @Test fun unpaidLoanTakesTheSameDayNextMonthAfterItsLastInstallment() {
+        val zone = ZoneId.of("Asia/Riyadh")
+        val loan = LoanOverview(Bank("BANK_A"), LoanType.PERSONAL, "Loan", Money.of("5000", Currency.SAR), null,
+            Money.of("900", Currency.SAR), Instant.parse("2026-09-27T06:00:00Z"), SignedMoneyAmount.zero(Currency.SAR), null)
+        val period = FinancialPeriod(LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"))
+        assertEquals(LocalDate.parse("2026-10-27"), CommitmentsOverviewBuilder.nextLoanInstallmentDate(loan, period, zone))
+        val later = FinancialPeriod(LocalDate.parse("2027-01-27"), LocalDate.parse("2027-02-27"))
+        assertEquals(LocalDate.parse("2027-01-27"), CommitmentsOverviewBuilder.nextLoanInstallmentDate(loan, later, zone))
+        val endOfMonth = loan.copy(latestInstallmentAsOf = Instant.parse("2027-01-31T06:00:00Z"))
+        assertEquals(LocalDate.parse("2027-02-28"), CommitmentsOverviewBuilder.nextLoanInstallmentDate(endOfMonth,
+            FinancialPeriod(LocalDate.parse("2027-02-01"), LocalDate.parse("2027-03-01")), zone))
+        assertNull(CommitmentsOverviewBuilder.nextLoanInstallmentDate(loan.copy(latestInstallmentAsOf = null), period, zone))
+    }
+}

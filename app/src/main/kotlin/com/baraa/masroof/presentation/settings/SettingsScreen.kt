@@ -1,7 +1,5 @@
 package com.baraa.masroof.presentation.settings
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +10,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofText as Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,13 +21,9 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
-import com.baraa.masroof.application.locale.AppLocale
-import com.baraa.masroof.application.theme.ThemeMode
 import com.baraa.masroof.domain.model.Bank
-import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.common.MasroofSecondaryScaffold
 import com.baraa.masroof.presentation.debug.DesignCatalogScreen
 import com.baraa.masroof.presentation.navigation.SettingsDestination
@@ -135,7 +131,30 @@ fun SettingsRoute(
             onOpenDataBackup = { navigateTo(SettingsDestination.DataBackup) },
             onOpenAbout = { navigateTo(SettingsDestination.About) },
             onOpenLearning = { navigateTo(SettingsDestination.MessageLearning) },
+            onOpenPendingApprovals = { navigateTo(SettingsDestination.PendingApprovals) },
+            onOpenUpdates = { navigateTo(SettingsDestination.Updates) },
+            onOpenStatement = { navigateTo(SettingsDestination.StatementReconciliation) },
+            onOpenPurchaseLimit = { com.baraa.masroof.presentation.navigation.AnalyticsNavigation.open("settings") },
+            onOpenSendExpenses = { navigateTo(SettingsDestination.SendExpenses) },
+            onOpenLogs = { navigateTo(SettingsDestination.Logs) },
+            onShowGuide = onShowGuideAgain,
+            onSelectTheme = viewModel::setThemeMode,
+            onSelectLanguage = { tag -> viewModel.setLanguageTag(tag, onLocaleChanged) },
         )
+
+        SettingsDestination.PendingApprovals -> com.baraa.masroof.presentation.patterns.PendingApprovalsScreen(
+            items = com.baraa.masroof.presentation.patterns.PendingApprovals.items(state.bankCatalog, state.askingPatterns),
+            onBack = { popOrExit() },
+            onOpenBank = { bankId -> navigateTo(SettingsDestination.MessagePatterns(bankId)) },
+        )
+
+        SettingsDestination.SendExpenses -> MasroofSecondaryScaffold(
+            title = stringResource(R.string.settings_send_expenses_title),
+            onBack = { popOrExit() },
+            backContentDescription = stringResource(R.string.settings_back),
+        ) { contentModifier ->
+            Column(contentModifier.fillMaxSize().verticalScroll(rememberScrollState())) { SettingsFinanceSyncCard() }
+        }
 
         SettingsDestination.MyAccounts -> SettingsRegistryCategoryScreen(
             category = SettingsRegistryCategory.Accounts,
@@ -176,6 +195,7 @@ fun SettingsRoute(
             onListTabChange = viewModel::setCommitmentsListTab,
             onToggle = { viewModel.toggleCommitmentActive(it.id) },
             onDelete = { viewModel.deleteCommitment(it.id) },
+            schedules = { SettingsPaymentSchedulesSection(state.followedAccounts) },
         )
 
         is SettingsDestination.CommitmentDetail -> {
@@ -508,69 +528,3 @@ private fun SettingsBankHubLoadingScreen(
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SettingsHubScreen(
-    state: SettingsUiState,
-    onBack: () -> Unit,
-    onOpenBanks: () -> Unit,
-    onOpenCommitments: () -> Unit,
-    onOpenApp: () -> Unit,
-    onOpenDataBackup: () -> Unit,
-    onOpenAbout: () -> Unit,
-    onOpenLearning: () -> Unit = {},
-) {
-    MasroofSecondaryScaffold(
-        title = stringResource(R.string.settings_title),
-        onBack = onBack,
-        backContentDescription = stringResource(R.string.settings_back),
-    ) { contentModifier ->
-        if (state.loading) {
-            Column(contentModifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
-            return@MasroofSecondaryScaffold
-        }
-        Column(contentModifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap)) {
-            com.baraa.masroof.presentation.common.MasroofCard {
-                Text(stringResource(R.string.reference_manage_title), style = MaterialTheme.typography.titleMedium)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_banks_title),
-                    stringResource(R.string.settings_banks_subtitle), MasroofIcons.moneyMovement, onOpenBanks)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_commitments_section),
-                    stringResource(R.string.settings_commitments_hub_subtitle, state.activeCommitments.size, state.disabledCommitments.size), MasroofIcons.calendar, onOpenCommitments, divider = false)
-            }
-            SettingsFinanceSyncCard()
-            com.baraa.masroof.presentation.common.MasroofCard {
-                Text(stringResource(R.string.settings_app_section), style = MaterialTheme.typography.titleMedium)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.reference_preferences_title),
-                    appHubSubtitle(state.languageTag, state.themeMode), MasroofIcons.palette, onOpenApp)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_data_backup_section),
-                    stringResource(R.string.settings_data_backup_hub_subtitle), MasroofIcons.backup, onOpenDataBackup)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.analysis_learning_settings),
-                    stringResource(R.string.analysis_learning_settings_hint), MasroofIcons.analysis, onOpenLearning)
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_about_section),
-                    stringResource(R.string.settings_about_subtitle, state.appVersion), MasroofIcons.periodHint, onOpenAbout, divider = false)
-            }
-            Text(stringResource(R.string.reference_tracking_note), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.error?.let { Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error) }
-        }
-    }
-}
-
-@Composable
-private fun appHubSubtitle(languageTag: String, themeMode: ThemeMode): String =
-    stringResource(
-        R.string.settings_app_hub_subtitle,
-        if (AppLocale.isEnglish(languageTag)) {
-            stringResource(R.string.settings_language_english)
-        } else {
-            stringResource(R.string.settings_language_arabic)
-        },
-        when (themeMode) {
-            ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
-            ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-            ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
-        },
-    )

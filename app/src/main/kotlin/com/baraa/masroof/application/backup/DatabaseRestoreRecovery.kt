@@ -89,6 +89,7 @@ object DatabaseRestoreRecovery {
         val messagePatterns: String? = null,
         val onboardingSetup: String? = null,
         val accountOpeningBalances: String? = null,
+        val loanMarks: String? = null,
     )
 
     fun recover(context: Context) {
@@ -133,6 +134,7 @@ object DatabaseRestoreRecovery {
             historicalImportCompleted = onboarding.getBoolean(KEY_IMPORT_COMPLETED, false),
             onboardingSetup = onboarding.getString(SharedPrefsOnboardingPreferencesRepository.KEY_SETUP_DRAFT, null),
             accountOpeningBalances = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository.KEY_OPENING_BALANCES, null),
+            loanMarks = onboarding.getString(com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository.KEY_LOAN_MARKS, null),
             languageTag = locale.getString(AppLocalePreferences.KEY_LANGUAGE_TAG, AppLocale.DEFAULT_TAG)
                 ?: AppLocale.DEFAULT_TAG,
             themeMode = theme.getString(SharedPrefsThemePreferencesRepository.KEY_THEME_MODE, ThemeMode.DEFAULT.name)
@@ -153,6 +155,7 @@ object DatabaseRestoreRecovery {
             historicalImportCompleted = snapshot.historicalImportCompleted,
             onboardingSetup = snapshot.onboardingSetup,
             accountOpeningBalances = snapshot.accountOpeningBalances,
+            loanMarks = snapshot.loanMarks,
             languageTag = snapshot.languageTag,
             themeMode = snapshot.themeMode,
             reparsedSchemaVersion = null,
@@ -539,6 +542,7 @@ object DatabaseRestoreRecovery {
         onboardingEditor.putBoolean(KEY_IMPORT_COMPLETED, snapshot.historicalImportCompleted)
         onboardingEditor.putString(SharedPrefsOnboardingPreferencesRepository.KEY_SETUP_DRAFT, snapshot.onboardingSetup)
         onboardingEditor.putString(com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository.KEY_OPENING_BALANCES, snapshot.accountOpeningBalances)
+        onboardingEditor.putString(com.baraa.masroof.data.preferences.SharedPrefsLoanMarkRepository.KEY_LOAN_MARKS, snapshot.loanMarks)
         val start = snapshot.historicalImportStartEpochMillis
         if (start == null) {
             onboardingEditor.remove(KEY_IMPORT_START_EPOCH_MILLIS)
@@ -716,6 +720,7 @@ object DatabaseRestoreRecovery {
             historicalImportCompleted = values["historicalImportCompleted"] == "true",
             onboardingSetup = values["onboardingSetup"]?.takeIf { it.isNotEmpty() }?.let { String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8) },
             accountOpeningBalances = values["accountOpeningBalances"]?.takeIf { it.isNotEmpty() }?.let { String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8) },
+            loanMarks = values["loanMarks"]?.takeIf { it.isNotEmpty() }?.let { String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8) },
             languageTag = values["languageTag"].orEmpty().ifBlank { AppLocale.DEFAULT_TAG },
             themeMode = values["themeMode"].orEmpty().ifBlank { ThemeMode.DEFAULT.name },
             reparsedSchemaVersion = values["reparsedSchemaVersion"]?.toIntOrNull(),
@@ -734,6 +739,7 @@ object DatabaseRestoreRecovery {
         appendLine("historicalImportCompleted=${snapshot.historicalImportCompleted}")
         appendLine("onboardingSetup=${snapshot.onboardingSetup?.let { java.util.Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8)) } ?: ""}")
         appendLine("accountOpeningBalances=${snapshot.accountOpeningBalances?.let { java.util.Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8)) } ?: ""}")
+        appendLine("loanMarks=${snapshot.loanMarks?.let { java.util.Base64.getEncoder().encodeToString(it.toByteArray(Charsets.UTF_8)) } ?: ""}")
         appendLine("languageTag=${snapshot.languageTag}")
         appendLine("themeMode=${snapshot.themeMode}")
         appendLine("reparsedSchemaVersion=${snapshot.reparsedSchemaVersion ?: ""}")

@@ -60,6 +60,10 @@ class DashboardViewModel(
         com.baraa.masroof.application.dashboard.ChartDataWorkflow(com.baraa.masroof.application.dashboard.InMemoryChartDataPreferencesRepository()),
     val analytics: com.baraa.masroof.application.analytics.AnalyticsWorkflow? = null,
     private val balanceCheckWorkflow: com.baraa.masroof.application.settings.AccountBalanceCheckWorkflow? = null,
+    /** The automatic decisions log: which accounts were added by the app, and the way to take a decision back. */
+    private val autoReview: com.baraa.masroof.application.review.auto.AutoReviewReader? = null,
+    /** What the three-dots menus of loans, schedules and commitments do; null where nothing can be changed. */
+    val owedActions: com.baraa.masroof.application.commitment.OwedItemActions? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
@@ -90,6 +94,30 @@ class DashboardViewModel(
         refresh()
     }
 
+    /**
+     * Takes one automatic decision back (an account the app added, or a doubtful reading sent back to be fixed), then
+     * reloads so every figure follows. [onDone] runs only when it was taken back.
+     */
+    fun undoAutoDecision(decisionId: String, onDone: () -> Unit = {}) {
+        val reader = autoReview ?: return
+        launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard undoAutoDecision") {
+            val result = reader.undo(decisionId)
+            refresh()
+            if (result == com.baraa.masroof.application.review.auto.AutoUndoResult.UNDONE) onDone()
+        }
+    }
+
+    private suspend fun loadAutoAddedAccounts(): Map<String, String> {
+        val reader = autoReview ?: return emptyMap()
+        return runCatching { reader.decisions() }.getOrElse { if (it is CancellationException) throw it else emptyList() }
+            .filter { it.kind == com.baraa.masroof.application.review.auto.AutoDecisionKind.ACCOUNT_ADDED && !it.undone }
+            .mapNotNull { decision ->
+                val bank = decision.bankId ?: return@mapNotNull null
+                val last4 = decision.accountLast4 ?: return@mapNotNull null
+                "$bank:$last4" to decision.id
+            }.toMap()
+    }
+
     fun dismissBalanceCheck() {
         _balanceCheck.value = null
     }
@@ -100,9 +128,57 @@ class DashboardViewModel(
         _uiState.update { it.copy(transactionListQuery = query).withTransactionListProjection() }
     }
 
+    private var searchPoolJob: Job? = null
+
+    /** Switches the Transactions list between the open period and every month; the months load one by one. */
+    fun setTransactionListAllMonths(allMonths: Boolean) {
+        if (_uiState.value.transactionListAllMonths == allMonths) return
+        _uiState.update { it.copy(transactionListAllMonths = allMonths).withTransactionListProjection() }
+        if (allMonths) {
+            loadSearchPool()
+        } else {
+            searchPoolJob?.cancel()
+            _uiState.update { it.copy(searchPool = emptyList(), searchPoolMonths = 0, searchPoolLoading = false).withTransactionListProjection() }
+        }
+    }
+
+    private fun loadSearchPool() {
+        searchPoolJob?.cancel()
+        searchPoolJob = viewModelScope.launch {
+            _uiState.update { it.copy(searchPoolLoading = true) }
+            val tag = languageTag
+            val formatter = dateFormatter
+            val seen = LinkedHashMap<String, TransactionPreviewUi>()
+            var period = dashboardPeriodWorkflow.currentPeriod()
+            var emptyMonths = 0
+            var months = 0
+            try {
+                while (months < SEARCH_MONTHS_LIMIT && emptyMonths < SEARCH_EMPTY_MONTHS_STOP) {
+                    val overview = overviewLoader.loadOverview(period)
+                    val previews = overview.transactions.map { tx -> toPreview(tx, overview.transactionFacts[tx.id], tag, formatter) }
+                    if (previews.isEmpty()) emptyMonths++ else emptyMonths = 0
+                    previews.forEach { seen.putIfAbsent(it.id, it) }
+                    months++
+                    val pool = seen.values.sortedByDescending { it.localDate }
+                    // A refresh restarts from the newest month; keep the longer list on screen until it has caught up.
+                    if (months >= _uiState.value.searchPoolMonths || pool.size >= _uiState.value.searchPool.size) {
+                        _uiState.update { it.copy(searchPool = pool, searchPoolMonths = months).withTransactionListProjection() }
+                    }
+                    period = dashboardPeriodWorkflow.previous(period)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                appLogService?.failure(AppLogCategories.DASHBOARD, "Dashboard loadSearchPool", e)
+            } finally {
+                _uiState.update { it.copy(searchPoolLoading = false) }
+            }
+        }
+    }
+
     private fun DashboardUiState.withTransactionListProjection(): DashboardUiState = copy(
         transactionListProjection = TransactionListPresentationMapper.project(
-            allTransactions, transactionListQuery, CardOwnershipKey.ownedKeys(ownedCards),
+            if (transactionListAllMonths && searchPool.isNotEmpty()) searchPool else allTransactions, transactionListQuery, CardOwnershipKey.ownedKeys(ownedCards),
             ownedAccountContainerIds, transactionAccountInvolvement, workflow = transactionListWorkflow,
         ),
     )
@@ -122,7 +198,9 @@ class DashboardViewModel(
         AppLocaleContext.wrap(appContext, languageTag)
 
     companion object {
-        const val RECENT_TRANSACTION_LIMIT: Int = 5
+        const val RECENT_TRANSACTION_LIMIT: Int = 3
+        const val SEARCH_MONTHS_LIMIT: Int = 36
+        const val SEARCH_EMPTY_MONTHS_STOP: Int = 3
     }
 
     init {
@@ -208,6 +286,7 @@ class DashboardViewModel(
     }
 
     fun refresh() {
+        if (_uiState.value.transactionListAllMonths) loadSearchPool()
         syncSmsPermissionState()
         if (followCurrentPeriod) {
             val current = dashboardPeriodWorkflow.currentPeriod()
@@ -323,6 +402,9 @@ class DashboardViewModel(
 
     fun reclassifySelectedTransaction(newType: FinancialTransactionType) {
         val transactionId = _uiState.value.selectedTransactionId ?: return
+        val previousType = _uiState.value.let { state ->
+            (state.allTransactions + state.recentTransactions + state.searchPool + listOfNotNull(state.labSelectedTransaction)).firstOrNull { it.id == transactionId }?.type
+        }
         launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard reclassifySelectedTransaction", onError = {
             _uiState.update { it.copy(reclassifying = false, reclassifyError = "update_failed") }
         }) {
@@ -335,6 +417,8 @@ class DashboardViewModel(
                             reclassifying = false,
                             reclassifySuccess = true,
                             reclassifyError = null,
+                            lastReclassify = previousType?.takeIf { old -> old != newType }
+                                ?.let { old -> ReclassifyUndo(transactionId, old, newType, System.nanoTime()) },
                         )
                     }
                 }
@@ -346,6 +430,24 @@ class DashboardViewModel(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    /** Puts the type back to what it was before the last one-touch change. The same reclassify path, so every rule applies again. */
+    fun undoLastReclassify() {
+        val undo = _uiState.value.lastReclassify ?: return
+        _uiState.update { it.copy(lastReclassify = null) }
+        launchLogged(appLogService, AppLogCategories.DASHBOARD, "Dashboard undoLastReclassify", onError = {
+            _uiState.update { it.copy(reclassifying = false, reclassifyError = "update_failed") }
+        }) {
+            _uiState.update { it.copy(reclassifying = true, reclassifySuccess = false, reclassifyError = null) }
+            when (val result = reclassificationService.reclassify(undo.transactionId, undo.previousType)) {
+                is ReclassificationResult.Success -> {
+                    refresh()
+                    _uiState.update { it.copy(reclassifying = false, reclassifyError = null) }
+                }
+                is ReclassificationResult.Rejected -> _uiState.update { it.copy(reclassifying = false, reclassifyError = result.reason) }
             }
         }
     }
@@ -494,6 +596,7 @@ class DashboardViewModel(
                     balances = overview.accountBalances,
                 )
                 val committedIds = dashboardCommitmentsWorkflow.committedSourceTransactionIds()
+                val autoAdded = loadAutoAddedAccounts()
                 ensureActive()
                 if (period != activePeriod) {
                     return@launch
@@ -521,6 +624,12 @@ class DashboardViewModel(
                         spendingTrends = overview.spendingTrends,
                         bankHierarchy = overview.bankHierarchy,
                         accountsFleet = overview.accountsFleet,
+                        glance = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(overview, java.time.LocalDate.now(zoneId)),
+                        doubtfulMovements = overview.doubtfulMovements.sortedByDescending { movement -> movement.occurredAt }.map { movement ->
+                            DoubtfulMovementUi(movement.id, movement.amount, movement.occurredAt.atZone(zoneId).toLocalDate(),
+                                movement.incoming, movement.bankId, movement.accountLast4)
+                        },
+                        autoAddedAccounts = autoAdded,
                         recentTransactions = previews.take(RECENT_TRANSACTION_LIMIT),
                         allTransactions = previews,
                         flowDetailGrouping = overview.flowDetailGrouping,
@@ -558,6 +667,31 @@ class DashboardViewModel(
         }
     }
 
+    private var previousTotalsJob: Job? = null
+
+    /**
+     * Last month's in and out, for the comparison line on Home. Asked for by the Home screen once a period has loaded, so it never
+     * delays or doubles the main load. A stale answer (the user moved on) is dropped; a failure only hides that line.
+     */
+    fun loadPreviousTotals() {
+        val period = _uiState.value.period ?: return
+        if (_uiState.value.previousTotals?.forPeriod == period) return
+        previousTotalsJob?.cancel()
+        previousTotalsJob = viewModelScope.launch {
+            try {
+                val previous = overviewLoader.loadOverview(dashboardPeriodWorkflow.previous(period))
+                val month = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(previous, java.time.LocalDate.now(zoneId)).month
+                if (_uiState.value.period == period) {
+                    _uiState.update { it.copy(previousTotals = month?.let { m -> PeriodTotals(period, m.inflow, m.outflow) }) }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                appLogService?.failure(AppLogCategories.DASHBOARD, "Dashboard previous totals", e)
+            }
+        }
+    }
+
     private fun toPreview(
         tx: FinancialTransaction,
         facts: DashboardTransactionFacts?,
@@ -566,6 +700,8 @@ class DashboardViewModel(
     ): TransactionPreviewUi {
         val title = tx.merchant?.takeIf { it.isNotBlank() }
             ?: tx.counterparty?.takeIf { it.isNotBlank() }
+            ?: appContext.getString(com.baraa.masroof.R.string.unseen_movement_title)
+                .takeIf { tx.categoryId == com.baraa.masroof.domain.rules.CardBalanceGaps.CATEGORY }
         val localDate = tx.occurredAt.atZone(zoneId).toLocalDate()
         val searchText = listOfNotNull(
             tx.merchant?.trim()?.takeIf { it.isNotEmpty() },

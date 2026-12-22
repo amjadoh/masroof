@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ApprovedFidelityMatrixTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments")
+    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanMenu", "loanLateOne", "loanLateTwo", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
 
     @Test fun captureProductionPages_ar_light() = captureProductionPages("ar", false)
     @Test fun captureProductionPages_ar_dark() = captureProductionPages("ar", true)
@@ -54,7 +54,8 @@ class ApprovedFidelityMatrixTest {
         val dark = mutableStateOf(false)
         compose.setContent {
             val localized = AppLocaleContext.wrap(LocalContext.current, language.value)
-            CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides localized.resources.configuration) {
+            CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides localized.resources.configuration,
+                LocalSettingsBankNames provides mapOf("BANK_ALRAJHI" to "مصرف الراجحي", "BANK_SNB" to "البنك الأهلي")) {
                 MasroofTheme(darkTheme = dark.value) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         key(screen.value, language.value, dark.value) {
@@ -65,12 +66,12 @@ class ApprovedFidelityMatrixTest {
                                 Box(Modifier.weight(1f).fillMaxWidth()) { ProductionPage(screen.value, language.value, dark.value) }
                                 if (screen.value != "onboarding") {
                                     val selected = when (screen.value) {
-                                        "home" -> 0; "transactions" -> 1; "review" -> 2
-                                        in settingsPages -> 3
+                                        "home" -> 0; "transactions", "review" -> 1
+                                        in settingsPages -> 2
                                         else -> -1
                                     }
-                                    val labels = listOf(R.string.approved_nav_home, R.string.approved_nav_transactions, R.string.approved_nav_review, R.string.approved_nav_settings)
-                                    val icons = listOf(MasroofIcons.dashboard, MasroofIcons.recentTransactions, MasroofIcons.reviewQueue, MasroofIcons.settings)
+                                    val labels = listOf(R.string.approved_nav_home, R.string.approved_nav_transactions, R.string.approved_nav_settings)
+                                    val icons = listOf(MasroofIcons.dashboard, MasroofIcons.recentTransactions, MasroofIcons.settings)
                                     MasroofBottomNavigation(labels.mapIndexed { i, label -> MasroofNavigationItem(androidx.compose.ui.res.stringResource(label), icons[i], selected == i) }, {})
                                 }
                             }
@@ -95,7 +96,9 @@ class ApprovedFidelityMatrixTest {
             assertTrue("Production page $page must render content", texts.size > 4)
             assertTrue("No Eastern digits on $page/$lang/$night", texts.none { Regex("[\u0660-\u0669\u06F0-\u06F9]").containsMatchIn(it) })
             if (page == "home") {
-                val cells = (0..3).map { compose.onNodeWithTag("dashboard-shortcut-$it").fetchSemanticsNode().boundsInRoot }
+                // The shortcuts sit below the fold now; unclipped bounds keep their real place in the page.
+                val cells = (0..3).map { compose.onNodeWithTag("dashboard-shortcut-$it").fetchSemanticsNode().let { node ->
+                    androidx.compose.ui.geometry.Rect(node.positionInRoot, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())) } }
                 fun sameRow(a: Int, b: Int) = kotlin.math.abs(cells[a].center.y - cells[b].center.y) < 1f
                 // Small phones wrap the strip into two rows of two; wider windows keep one row.
                 assertTrue("Shortcuts form one row or two rows of two",
@@ -109,7 +112,44 @@ class ApprovedFidelityMatrixTest {
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
+            if (page == "loanMenu") {
+                // The open menu is a window of its own: the picture is of the display.
+                compose.onAllNodes(androidx.compose.ui.test.hasTestTag("item-menu"))[0].performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.waitForIdle()
+                compose.onNodeWithTag("menu-write-balance").assertExists()
+                Thread.sleep(600)
+                val menu = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}-open.png")).use { menu.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                menu.recycle()
+                instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("menu-write-balance")).fetchSemanticsNodes().isEmpty() }
+            }
             val vertical = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+            if (page == "home") {
+                // The page behind the vault: the month's in and out, reached by a swipe or by the dots.
+                compose.onNodeWithTag("home-vault-dots").performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.waitForIdle()
+                instrumentation.waitForIdleSync()
+                Thread.sleep(600)
+                compose.waitForIdle()
+                val flow = compose.onRoot().captureToImage().asAndroidBitmap()
+                FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}-flow.png")).use { flow.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                flow.recycle()
+                compose.onNodeWithTag("home-vault-dots").performSemanticsAction(SemanticsActions.OnClick) { it() }
+                compose.waitForIdle()
+            }
+            if (page == "home" && compose.onAllNodes(vertical).fetchSemanticsNodes().isNotEmpty()) {
+                // The home is longer than two screens: keep a picture of each screenful on the way down.
+                for (step in 1..HOME_STEPS) {
+                    compose.onAllNodes(vertical)[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, HOME_STEP_PX) }
+                    compose.waitForIdle()
+                    instrumentation.waitForIdleSync()
+                    Thread.sleep(250)
+                    val part = compose.onRoot().captureToImage().asAndroidBitmap()
+                    FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}-part$step.png")).use { part.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    part.recycle()
+                }
+            }
             if (compose.onAllNodes(vertical).fetchSemanticsNodes().isNotEmpty()) {
                 compose.onAllNodes(vertical)[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100000f) }
                 compose.waitForIdle()
@@ -169,7 +209,15 @@ class ApprovedFidelityMatrixTest {
                 onBack = {},
                 onOpenTransaction = {},
                 ownedCards = financial.ownedCards,
-                ownedAccounts = financial.ownedAccounts
+                ownedAccounts = financial.ownedAccounts,
+                doubtful = financial.doubtfulMovements,
+            )
+            "accountAutoAdded" -> AccountDetailScreen(
+                account = financial.ownedAccounts.last(),
+                state = financial,
+                onBack = {},
+                onOpenTransaction = {},
+                onTakeBackAutoAdded = {},
             )
             "accounts" -> AccountsSummaryScreen(
                 state = financial,
@@ -194,11 +242,22 @@ class ApprovedFidelityMatrixTest {
                 cardNetworksByLast4 = financial.ownedCards.associate { CardOwnershipKey.of(it) to it.cardNetwork }
             )
             "cardDetail" -> CardDetailScreen(
-                row = financial.creditFacilities!!.facilities.first().supplementaries.first(),
+                row = financial.creditFacilities!!.facilities.first().primary,
                 state = financial,
                 onBack = {},
                 onOpenTransaction = {}
             )
+            "transactionDetail" -> TransactionDetailScreen(
+                transaction = financial.allTransactions.first { it.title == "TAMIMI" },
+                smsEvidence = listOf(TransactionSmsEvidenceUi("شراء عبر مدى بمبلغ 200 ر.س من TAMIMI", "BankSample",
+                    com.baraa.masroof.application.interpretation.InterpretationProvenance(
+                        com.baraa.masroof.application.interpretation.InterpretationOrigin.RULES, com.baraa.masroof.domain.model.MessageFamily.PURCHASE, false))),
+                smsLoading = false, reclassifying = false, reclassifySuccess = false, ignoring = false, error = null,
+                onBack = {}, onReclassify = {}, onIgnore = {}, ownedCards = financial.ownedCards,
+            )
+            "loanMenu", "loanLateOne", "loanLateTwo", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen" -> LoansSummaryScreen(
+                state = financial.copy(loansOverview = FidelityFixtures.loansFor(id)), onBack = {}, onOpenLoan = {},
+                actions = FidelityFixtures.owedActions, finishedExpanded = id == "loansFinishedOpen")
             "loans" -> LoansSummaryScreen(
                 state = financial,
                 onBack = {},
@@ -466,10 +525,16 @@ class ApprovedFidelityMatrixTest {
             "myCommitments" -> SettingsCommitmentsScreen(
                 state = settingsState,
                 onBack = {},
-                onOpenCommitment = {}
+                onOpenCommitment = {},
+                schedules = {
+                    val today = java.time.LocalDate.now()
+                    com.baraa.masroof.presentation.settings.PaymentSchedulesCards(FidelityFixtures.schedules(today), today, {}, {}, { _, _ -> }, {}, {})
+                },
             )
         }
     }
+
+    private companion object { const val HOME_STEPS = 3; const val HOME_STEP_PX = 1300f }
 
     private val settingsPages = setOf("settings", "preferences", "about", "updates", "logs", "backup", "exportBackup",
         "restoreBackup", "dataTools", "commitmentEditor", "statement", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments")

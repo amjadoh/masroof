@@ -93,6 +93,7 @@ object CreditCardOverviewBuilder {
             zoneId = zoneId,
             periodEndExclusive = periodEndExclusive,
         )
+        val staleFloor = staleStatementFloor(zoneId, periodEndExclusive)
         val salaryPeriodStart = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
         val salaryPeriodLabel = dayMonth.format(salaryPeriod.startDate)
 
@@ -117,7 +118,8 @@ object CreditCardOverviewBuilder {
                 ?: latestStatementByCard[cardId]?.cardRef
                 ?: latestAvailableByCard[cardId]?.cardRef
                 ?: parseCardId(cardId)
-            val cardStatementStart = latestStatementByCard[cardId]?.updatedAt ?: globalStatementStart
+            val cardStatementStart = latestStatementByCard[cardId]?.updatedAt?.takeIf { !it.isBefore(staleFloor) }
+                ?: globalStatementStart
             val statementLabel = dayMonth.format(cardStatementStart.atZone(zoneId).toLocalDate())
 
             val statementNet = netSpending(
@@ -159,7 +161,7 @@ object CreditCardOverviewBuilder {
         }.sortedBy { it.last4 }
 
         val latestStatement = snapshotCandidates
-            .filter { it.isStatement && it.updatedAt.isBefore(periodEndExclusive) }
+            .filter { it.isStatement && it.updatedAt.isBefore(periodEndExclusive) && !it.updatedAt.isBefore(staleFloor) }
             .maxByOrNull { it.updatedAt }
 
         val aggregateStatementLabel = latestStatement?.updatedAt?.let {
@@ -174,17 +176,26 @@ object CreditCardOverviewBuilder {
         )
     }
 
+    /** Statements this many cycles before the current one are stale (a closed or replaced card). (Upstream 5645f4320.) */
+    private const val STALE_STATEMENT_CYCLES = 3L
+
+    /** A statement issued before this instant no longer starts a card's statement window. */
+    private fun staleStatementFloor(zoneId: ZoneId, periodEndExclusive: Instant): Instant =
+        CreditCardStatementPolicy.statementCycleStartOnOrBefore(periodEndExclusive.atZone(zoneId).toLocalDate().minusDays(1))
+            .minusMonths(STALE_STATEMENT_CYCLES).atStartOfDay(zoneId).toInstant()
+
     private fun resolveGlobalStatementStart(
         parsedRecords: List<ParsedEventRecord>,
         rawSmsById: Map<String, RawSms>,
         zoneId: ZoneId,
         periodEndExclusive: Instant,
     ): Instant {
+        val floor = staleStatementFloor(zoneId, periodEndExclusive)
         val latestStatement = parsedRecords.mapNotNull { record ->
             if (!record.details.isStatementSms()) return@mapNotNull null
             val raw = rawSmsById[record.event.rawSmsId] ?: return@mapNotNull null
             val at = record.event.occurredAt ?: raw.receivedAt
-            if (!at.isBefore(periodEndExclusive)) return@mapNotNull null
+            if (!at.isBefore(periodEndExclusive) || at.isBefore(floor)) return@mapNotNull null
             at
         }.maxOrNull()
         if (latestStatement != null) return latestStatement
@@ -215,6 +226,11 @@ object CreditCardOverviewBuilder {
                 FinancialTransactionType.EXPENSE,
                 FinancialTransactionType.BILL_PAYMENT,
                 FinancialTransactionType.FEE,
+                // A financing installment charged to the card is card spending: the account flow leaves it out
+                // because its source is not an account, so this is the only place it is counted.
+                FinancialTransactionType.LOAN_REPAYMENT,
+                // The owner's wallet filled from the card: his own money to the month, but the card owes it.
+                FinancialTransactionType.SELF_TRANSFER,
                 -> {
                     if (tx.sourceContainerId != cardId) continue
                     gross += amount

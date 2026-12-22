@@ -219,10 +219,12 @@ object TransactionAssembler {
             event = event,
             loanType = loanType,
             occurredAtZone = occurredAtZone,
+            knownCardType = knownCardType,
         ).withOutgoingFee(event, transferFee)
     }
 
     private fun Outcome.Assembled.withOutgoingFee(event: ParsedEvent, fee: Money?): Outcome.Assembled {
+        if (event.messageFamily == MessageFamily.WITHDRAWAL) return copy(companions = feeCompanion(transaction, fee))
         if (event.messageFamily != MessageFamily.TRANSFER_OUT) return this
         if (fee == null && transaction.type == FinancialTransactionType.EXTERNAL_TRANSFER_OUT) {
             // The bank's fee hides inside the amount; the transfer is the rest, the fee what the bank kept.
@@ -319,6 +321,39 @@ object TransactionAssembler {
             event = event,
             occurredAtZone = zone,
         ).withOutgoingFee(event, candidate.transferFee)
+    }
+
+    /**
+     * An incoming transfer of the owner's own money, proven by the caller: from the owner's account in a bank
+     * that reports nothing ([ownSource]), or cash the owner deposited (null). One SELF_TRANSFER, never income.
+     */
+    fun assembleTransferFromOwnAccount(
+        candidate: TransferMatchCandidate,
+        ownSource: AccountReference?,
+        fallbackZone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): Outcome {
+        val event = candidate.event
+        if (event.messageFamily != MessageFamily.TRANSFER_IN || candidate.destinationOwnership != OwnershipStatus.OWNED) {
+            return Outcome.PendingMatch
+        }
+        if (event.amount == null) return Outcome.NeedsReview(listOf("missing_amount"))
+        val destinationId = event.destinationAccountRef?.let(FinancialContainerIdFactory::accountId)
+            ?: return Outcome.NeedsReview(listOf("destination_not_durable"))
+        val sourceId = ownSource?.let {
+            FinancialContainerIdFactory.accountId(it) ?: return Outcome.NeedsReview(listOf("source_not_durable"))
+        }
+        if (sourceId == destinationId) return Outcome.PendingMatch
+        return Outcome.Assembled(
+            transaction = FinancialTransaction.fromSingleEvent(
+                event = event,
+                type = FinancialTransactionType.SELF_TRANSFER,
+                occurredAt = TransactionTiming.effectiveOccurredAt(candidate, fallbackZone),
+                sourceContainerId = sourceId,
+                destinationContainerId = destinationId,
+                occurredAtZone = TransactionTiming.zoneFor(event.bank, fallback = fallbackZone).id,
+            ),
+            rawSmsIds = listOf(event.rawSmsId),
+        )
     }
 
     /**
@@ -471,12 +506,20 @@ object TransactionAssembler {
         )
     }
 
+    /**
+     * Where a refund lands. A credit card's refund lowers what the card owes: it goes back to the card even when
+     * the format is bound to the owner's current account, which never sees that money.
+     */
+    fun refundDestination(accountId: String?, cardId: String?, creditCard: Boolean): String? =
+        if (creditCard && cardId != null) cardId else accountId ?: cardId
+
     private fun buildTransaction(
         type: FinancialTransactionType,
         occurredAt: Instant,
         event: ParsedEvent,
         loanType: LoanType? = null,
         occurredAtZone: java.time.ZoneId? = null,
+        knownCardType: CardType? = null,
     ): Outcome.Assembled {
         val rawSmsIds = listOf(event.rawSmsId)
         val zone = occurredAtZone ?: TransactionTiming.zoneFor(event.bank)
@@ -493,7 +536,8 @@ object TransactionAssembler {
             MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP ->
                 durableSourceAccountId to durableCardId
 
-            MessageFamily.BILL_PAYMENT ->
+            // A yearly card fee names only the card it was charged to.
+            MessageFamily.BILL_PAYMENT, MessageFamily.FEE ->
                 (durableSourceAccountId ?: durableCardId) to null
 
             MessageFamily.FINANCING_INSTALLMENT ->
@@ -503,7 +547,7 @@ object TransactionAssembler {
 
             MessageFamily.REFUND ->
                 // Incoming value to the user's container — never put the receiver in source.
-                null to (durableDestAccountId ?: durableCardId)
+                null to refundDestination(durableDestAccountId, durableCardId, creditCard = knownCardType?.name == "CREDIT")
 
             else ->
                 durableSourceAccountId to durableDestAccountId

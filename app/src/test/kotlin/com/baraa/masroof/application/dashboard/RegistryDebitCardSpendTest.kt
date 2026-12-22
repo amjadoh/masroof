@@ -28,9 +28,9 @@ import java.time.Instant
  */
 class RegistryDebitCardSpendTest {
     private val bank = Bank("BANK_SNB")
-    private val account = AccountRegistryEntry.forTest(bank, "0100")
+    private val account = AccountRegistryEntry.forTest(bank, "1111")
     private val card = CardRegistryEntry.forTest(bank, "6118", cardType = CardType.DEBIT,
-        linkedAccountBankId = "BANK_SNB", linkedAccountMaskedNumber = "0100")
+        linkedAccountBankId = "BANK_SNB", linkedAccountMaskedNumber = "1111")
 
     @Test fun anUnmarkedPurchaseOnARegistryDebitCardLeavesItsLinkedAccount() {
         assertEquals(BigDecimal("-35.00"), movement(record("p1", channel = null)))

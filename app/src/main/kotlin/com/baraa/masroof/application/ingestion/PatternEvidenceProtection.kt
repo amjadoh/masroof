@@ -18,4 +18,13 @@ class PatternEvidenceProtection(private val reviews: ReviewRepository, private v
         // An early correction is an overlay, not an existing ParsedEvent to resume. Initial extraction preserves it.
         else work()
     }
+
+    /**
+     * [run] for the one correction pass after an update ([com.baraa.masroof.application.maintenance.HistoryCorrection]):
+     * what the app posted by itself is read again too. A message the user decided or corrected stays as it was read.
+     */
+    suspend fun runForCorrection(rawSmsId: String, work: suspend () -> SmsIngestionResult, resume: suspend () -> SmsIngestionResult): SmsIngestionResult = inTransaction {
+        val byUser = reviews.findByRawSmsId(rawSmsId)?.resolutionKind?.let { it != com.baraa.masroof.domain.model.ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED } == true
+        if ((byUser || corrections.listForRawSmsId(rawSmsId).isNotEmpty()) && parsed.findByRawSmsId(rawSmsId) != null) resume() else work()
+    }
 }

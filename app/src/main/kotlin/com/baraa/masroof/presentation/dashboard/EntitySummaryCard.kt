@@ -24,6 +24,8 @@ internal fun EntitySummaryCard(title: String, subtitle: String, icon: ImageVecto
     /** The bank's own color: a stripe across the top and the icon tint, to tell banks apart. */
     bankColor: Color? = null,
     actionLabel: String = androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.reference_details),
+    /** A small menu at the end of the title row; a card that has one opens by a tap and shows no button. */
+    menu: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit) {
     MasroofCard(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         if (bankColor != null) {
@@ -49,11 +51,12 @@ internal fun EntitySummaryCard(title: String, subtitle: String, icon: ImageVecto
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = com.baraa.masroof.ui.theme.MasroofFontWeights.semiBold), contentColor = MaterialTheme.colorScheme.onSurface)
                 bankLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            menu?.invoke()
         }
         Spacer(Modifier.height(com.baraa.masroof.ui.theme.MasroofReference.chartHeadGap))
         if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
-        if (onClick != null) {
+        if (onClick != null && menu == null) {
             Spacer(Modifier.height(MasroofSpacing.cardInnerGap))
             androidx.compose.material3.Button(onClick = onClick, modifier = Modifier.fillMaxWidth(),
                 shape = com.baraa.masroof.ui.theme.MasroofShapes.small) {

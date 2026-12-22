@@ -32,7 +32,7 @@ class TransactionSarEquivalentResolverTest {
         })
         val topUp = FinancialTransaction(
             id = "fund", type = FinancialTransactionType.SELF_TRANSFER,
-            amount = Money.of("75", Currency.USD),
+            amount = Money.of("75", Currency.EUR),
             occurredAt = Instant.parse("2026-08-17T15:23:00Z"),
             sourceContainerId = "account:bank_aljazira:3001",
             destinationContainerId = "card:bank_aljazira:7271",
@@ -40,6 +40,13 @@ class TransactionSarEquivalentResolverTest {
             linkedParsedEventIds = emptyList(),
         )
         assertEquals(emptyMap<String, SarEquivalentResolution>(), resolver.resolve(listOf(topUp), emptyList(), emptyMap()))
+        // The dollar is pegged: a traveler card's dollar top-up is its riyal debit, with no market lookup.
+        val dollars = topUp.copy(id = "fund-usd", amount = Money.of("40", Currency.USD))
+        val pegged = resolver.resolve(listOf(dollars), emptyList(), emptyMap()).getValue("fund-usd")
+        assertEquals(Money.of("150.00", Currency.SAR), pegged.sarAmount)
+        // A market rate saved earlier for the same top-up does not hide it again.
+        val saved = dollars.copy(appliedExchangeRate = BigDecimal("3.80"), exchangeRateSource = com.baraa.masroof.domain.model.ExchangeRateSource.MARKET)
+        assertEquals(Money.of("150.00", Currency.SAR), resolver.resolve(listOf(saved), emptyList(), emptyMap()).getValue("fund-usd").sarAmount)
     }
 
     private val noMarketRate = ForeignSarMarketRateProvider { _, _ -> null }
@@ -386,6 +393,33 @@ class TransactionSarEquivalentResolverTest {
         assertNotNull(resolution)
         assertEquals(BigDecimal("9.99"), resolution!!.exchangeRate)
         assertEquals(ExchangeRateSource.HISTORICAL_MERCHANT, resolution.source)
+    }
+
+    @Test
+    fun completePair_addsTheSmsFeeOnlyToAnSmsRateExpense() = runBlocking {
+        val at = riyadh("2026-10-08T10:00")
+        val smsRate = purchase(id = "tx-sms", eventId = "pe-sms", at = at)
+            .copy(appliedExchangeRate = BigDecimal("3.75"), exchangeRateSource = ExchangeRateSource.SMS)
+        val datedRate = purchase(id = "tx-dated", eventId = "pe-dated", at = at)
+            .copy(appliedExchangeRate = BigDecimal("3.75"), exchangeRateSource = ExchangeRateSource.HISTORICAL_MERCHANT)
+        val smsRefund = purchase(id = "tx-refund", eventId = "pe-refund", at = at).copy(
+            type = FinancialTransactionType.REFUND,
+            appliedExchangeRate = BigDecimal("3.75"),
+            exchangeRateSource = ExchangeRateSource.SMS,
+        )
+        fun withFee(transaction: FinancialTransaction) = record(transaction, rate = null).let {
+            it.copy(details = it.details.copy(internationalFee = Money.of("1.99", Currency.SAR)))
+        }
+
+        val resolved = TransactionSarEquivalentResolver(noMarketRate).resolve(
+            transactions = listOf(smsRate, datedRate, smsRefund),
+            parsedRecords = listOf(withFee(smsRate), withFee(datedRate), withFee(smsRefund)),
+            rawSmsById = emptyMap(),
+        )
+
+        assertEquals(Money.of("39.49", Currency.SAR), resolved["tx-sms"]!!.sarAmount)
+        assertEquals(Money.of("37.50", Currency.SAR), resolved["tx-dated"]!!.sarAmount)
+        assertEquals(Money.of("37.50", Currency.SAR), resolved["tx-refund"]!!.sarAmount)
     }
 
     @Test

@@ -1,0 +1,202 @@
+package com.baraa.masroof.ui.glance
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.LayoutDirection
+import com.baraa.masroof.ui.theme.MasroofBadgeShape
+import com.baraa.masroof.ui.theme.MasroofGlance
+import com.baraa.masroof.ui.theme.MasroofSpacing
+import com.baraa.masroof.ui.theme.MasroofThemeExtras
+
+/** How loud a due is: coral when late, saffron when a few days away, quiet otherwise. */
+enum class GlanceTone { Calm, Soon, Late }
+
+/**
+ * One payment still ahead. [position] places it on the 30-day ruler (0 = today, 1 = day 30; null = no date).
+ * [confirmed] is false while the date or amount is the app's own estimate: drawn dashed and hollow.
+ */
+data class GlanceDue(
+    val key: String,
+    val day: String,
+    val month: String,
+    val title: String,
+    val meta: String,
+    val state: String,
+    val confirmed: Boolean,
+    val amount: String,
+    val tone: GlanceTone = GlanceTone.Calm,
+    val note: String? = null,
+    val position: Float? = null,
+    val stateNeedsLook: Boolean = false,
+    /** False when the row has nowhere to lead; it is then plain text, not a button. */
+    val canOpen: Boolean = true,
+)
+
+@Composable
+private fun toneColor(tone: GlanceTone): Color = when (tone) {
+    GlanceTone.Late -> MasroofThemeExtras.extendedColors.outflow
+    GlanceTone.Soon -> MasroofThemeExtras.extendedColors.highlightText
+    GlanceTone.Calm -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/**
+ * The next 30 days as one line read from today: a tick per week and a dot per payment. Filled dots are confirmed,
+ * hollow ones expected. The rows under it carry the names and amounts, so the ruler itself is decoration for
+ * screen readers.
+ */
+@Composable
+fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, modifier: Modifier = Modifier) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val line = MaterialTheme.colorScheme.outline
+    val surface = MasroofThemeExtras.extendedColors.cardSurface
+    val marks = dues.mapNotNull { due -> due.position?.let { Triple(it.coerceIn(0f, 1f), toneColor(due.tone), due.confirmed) } }
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
+        Canvas(Modifier.fillMaxWidth().height(MasroofGlance.rulerHeight)) {
+            val inset = (MasroofGlance.rulerDot + MasroofGlance.rulerDotRing).toPx()
+            val span = size.width - inset * 2
+            val y = size.height / 2
+            fun x(share: Float) = if (rtl) size.width - inset - span * share else inset + span * share
+            drawLine(line, Offset(x(0f), y), Offset(x(1f), y), MasroofGlance.rulerLine.toPx())
+            val tick = MasroofGlance.rulerTick.toPx()
+            repeat(WEEK_TICKS) { week ->
+                val at = x(week * WEEK_SHARE)
+                drawLine(line, Offset(at, y - tick), Offset(at, y + tick), MasroofGlance.rulerLine.toPx())
+            }
+            marks.forEach { (share, color, confirmed) ->
+                val center = Offset(x(share), y)
+                val radius = MasroofGlance.rulerDot.toPx()
+                drawCircle(surface, radius + MasroofGlance.rulerDotRing.toPx(), center)
+                if (confirmed) drawCircle(color, radius, center)
+                else drawCircle(color, radius - MasroofGlance.rulerDotRing.toPx() / 2, center, style = Stroke(MasroofGlance.rulerDotRing.toPx()))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(startLabel, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(endLabel, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private const val WEEK_TICKS = 5
+private const val WEEK_SHARE = 7f / 30f
+
+/** The dues as a timeline: a date badge on a rail, the name and when, and the amount at the end of the row. */
+@Composable
+fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOpen: ((GlanceDue) -> Unit)? = null) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rail = MaterialTheme.colorScheme.outline
+    Column(modifier.fillMaxWidth()) {
+        dues.forEachIndexed { index, due ->
+            val first = index == 0
+            val last = index == dues.lastIndex
+            Row(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget)
+                .then(if (onOpen != null && due.canOpen) Modifier.clickable { onOpen(due) } else Modifier)
+                .drawBehind {
+                    val x = if (rtl) size.width - MasroofGlance.dateBadge.toPx() / 2 else MasroofGlance.dateBadge.toPx() / 2
+                    val middle = MasroofGlance.timelineRowGap.toPx() + MasroofGlance.dateBadge.toPx() / 2
+                    val from = if (first) middle else 0f
+                    val to = if (last) middle else size.height
+                    if (to > from) drawLine(rail, Offset(x, from), Offset(x, to), MasroofGlance.railWidth.toPx())
+                }
+                .padding(vertical = MasroofGlance.timelineRowGap)
+                .testTag("due-row-${due.key}"),
+                verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
+                DateBadge(due)
+                Column(Modifier.weight(1f).padding(top = MasroofGlance.hairGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                    Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                        Text(due.meta, Modifier.weight(1f, fill = false), style = MasroofGlance.caption, color = toneColor(due.tone))
+                        StatePill(due.state, due.stateNeedsLook)
+                    }
+                    due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
+                    Modifier.padding(top = MasroofGlance.hairGap), style = MasroofGlance.figure,
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateBadge(due: GlanceDue) {
+    val colors = MasroofThemeExtras.extendedColors
+    val tone = toneColor(due.tone)
+    val fill = when {
+        !due.confirmed -> colors.cardSurface
+        due.tone == GlanceTone.Late -> colors.outflowSoft
+        due.tone == GlanceTone.Soon -> colors.highlight
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val ink = when (due.tone) {
+        GlanceTone.Late -> colors.outflow
+        GlanceTone.Soon -> colors.highlightText
+        GlanceTone.Calm -> MaterialTheme.colorScheme.onSurface
+    }
+    val shape = RoundedCornerShape(MasroofGlance.dateBadgeRadius)
+    Box(Modifier.size(MasroofGlance.dateBadge).background(fill, shape).drawBehind {
+        if (!due.confirmed) {
+            val stroke = MasroofGlance.railWidth.toPx()
+            val dash = MasroofGlance.railDash.toPx()
+            drawRoundRect(tone, Offset(stroke / 2, stroke / 2),
+                androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                CornerRadius(MasroofGlance.dateBadgeRadius.toPx()),
+                style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))))
+        }
+    }, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(due.day, style = MasroofGlance.dateDay, color = ink, maxLines = 1)
+            if (due.month.isNotEmpty()) Text(due.month, style = MasroofGlance.dateMonth, color = ink, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun StatePill(text: String, needsLook: Boolean) {
+    val colors = MasroofThemeExtras.extendedColors
+    Surface(shape = MasroofBadgeShape, color = if (needsLook) colors.highlight else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (needsLook) colors.highlightText else MaterialTheme.colorScheme.onSurfaceVariant) {
+        Text(text, Modifier.padding(horizontal = MasroofGlance.statePillHorizontal, vertical = MasroofGlance.statePillVertical),
+            style = MasroofGlance.caption, maxLines = 1)
+    }
+}
+
+/** Two figures side by side under a small label each (this week, the next 30 days). */
+@Composable
+fun GlanceStatPair(firstLabel: String, firstValue: String, secondLabel: String, secondValue: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+        listOf(firstLabel to firstValue, secondLabel to secondValue).forEach { (label, value) ->
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(glanceMoney(value, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
+                    style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
+    }
+}

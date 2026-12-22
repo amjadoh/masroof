@@ -18,6 +18,8 @@ internal class PrimaryFieldExtractor(
     private val suffixLabels: Boolean = false,
     /** Amount roles also read inside a line (`تم شراء بقيمة100ريال`); a currency is always required. */
     private val inlineAmountRoles: List<String> = emptyList(),
+    /** The day the message arrived, used only to tell 12-05 day-first from month-first ([DateGrammar.time]). */
+    private val receivedOn: java.time.LocalDate? = null,
 ) {
     var usedAccountCurrencyForAmount: Boolean = false
         private set
@@ -70,7 +72,8 @@ internal class PrimaryFieldExtractor(
                 if (!longerRole && (field != ExtractionField.AMOUNT || !overlaps(mention.range)) && matches.none { it.range.first == mention.range.first } && separate.none { it.range.first == mention.range.first } &&
                     !(field == ExtractionField.AVAILABLE_BALANCE && negativeBalances.any { it.range.first == mention.range.first })) {
                     val rest = source.text.substring(mention.range.last + 1).substringBefore('\n')
-                    if (field == ExtractionField.AMOUNT && rest.isNotBlank() && rest.none(Char::isDigit)) wordOnlyAmountMentions += mention.range
+                    if (field == ExtractionField.AMOUNT && rest.isNotBlank() && (rest.none(Char::isDigit) || isPlace(label, rest)))
+                        wordOnlyAmountMentions += mention.range
                     else problem("MALFORMED_${field.name}", Blocker.VALIDATION_ERROR)
                 }
             }
@@ -100,6 +103,10 @@ internal class PrimaryFieldExtractor(
         return allHits.firstOrNull()?.value
     }
 
+    /** `بـ BANKX1234 CITY`: the short role opens a place whose code carries digits. A currency word there is still a broken amount. */
+    private fun isPlace(label: String, rest: String): Boolean = SourceText(label).text == PLACE_ROLE &&
+        PLACE.containsMatchIn(rest) && !Regex("^[ \\t]*:?[ \\t]*${MoneyGrammar.CURRENCY}(?![\\p{L}])").containsMatchIn(rest)
+
     fun identifier(field: ExtractionField): String? {
         val hits = labels(field).flatMap { label ->
             referencePattern(label).findAll(source.text).mapNotNull {
@@ -126,7 +133,10 @@ internal class PrimaryFieldExtractor(
                 .findAll(source.text).toList()
         } else emptyList()
 
-    fun hasCardReferenceRole(): Boolean = madaCardMatches().isNotEmpty() || labels(ExtractionField.CARD).any { label ->
+    /** A purchase titled only by its masked card (`شراء ***1234`). A labelled card line always wins. */
+    private fun titleCardMatch(): MatchResult? = TITLE_CARD.find(source.text)?.takeIf { labels(ExtractionField.CARD).isNotEmpty() }
+
+    fun hasCardReferenceRole(): Boolean = madaCardMatches().isNotEmpty() || titleCardMatch() != null || labels(ExtractionField.CARD).any { label ->
         referencePattern(label).findAll(source.text).any { match ->
             val span = source.evidence("extract.identifier", "CARD", match.groups[1]!!.range)
             evidence.none { it.field == "AMOUNT" && span.start < it.end && it.start < span.end }
@@ -139,12 +149,15 @@ internal class PrimaryFieldExtractor(
         val references = labels(field).flatMap { label -> referencePattern(label).findAll(source.text)
             .map { it.groupValues[1] }.toList() }
         // An explicit partial reference is exact; preserve every visible prefix digit.
-        val observed = references.map { if (observedValue?.all(Char::isDigit) == true) it.trim('*', 'x') else it }.distinct()
+        val observed = references.map { reference -> observedValue?.let { ownEnding(reference, it) }
+            ?: if (observedValue?.all(Char::isDigit) == true) reference.trim('*', 'x') else reference }.distinct()
+        // A message paid by the card it names, with no account line at all, is not about the linked account.
+        if (observedValue != null && references.isEmpty() && hasCardReferenceRole()) return null
         if (observedValue != null && observed != listOf(observedValue)) {
             problem("CONFIRMED_ACCOUNT_REFERENCE_MISMATCH", Blocker.CONFLICTING_FACTS)
             return null
         }
-        val suffixes = references.map { it.trimEnd('*', 'x').takeLastWhile(Char::isDigit) }.filter { it.isNotEmpty() }
+        val suffixes = references.map { ownEnding(it, fallback) ?: it.trimEnd('*', 'x').takeLastWhile(Char::isDigit) }.filter { it.isNotEmpty() }
         if (observedValue == null && suffixes.any { !fallback.endsWith(it) }) {
             problem("CONFIRMED_ACCOUNT_SUFFIX_CONFLICT", Blocker.CONFLICTING_FACTS)
             return null
@@ -152,8 +165,19 @@ internal class PrimaryFieldExtractor(
         return fallback
     }
 
+    /**
+     * An account masked in the middle and written right to left (`345*067` for 067…345): the bank's Arabic line shows the
+     * ending first. It names the known account only when the first group is that account's ending and the last is not.
+     */
+    private fun ownEnding(reference: String, known: String): String? = MIDDLE_MASK.matchEntire(reference)?.let { match ->
+        match.groupValues[1].takeIf { known.endsWith(it) && !known.endsWith(match.groupValues[2]) }
+    }
+
     fun card(): String? {
-        val labeledCard = identifier(ExtractionField.CARD)
+        val titled = titleCardMatch()
+        val labeledCard = identifier(ExtractionField.CARD) ?: titled?.groupValues?.get(1)?.also {
+            evidence += source.evidence("extract.card.title", "CARD", titled.groups[1]!!.range)
+        }
         // Explicit Mada roles may be part of the purchase title or name a wallet token.
         // Retain the observed reference; this never aliases it to a physical card.
         val mada = madaCardMatches()
@@ -190,13 +214,17 @@ internal class PrimaryFieldExtractor(
                 return@mapNotNull null
             }
             evidence += source.evidence("extract.time", "occurredAtLocal", match.range)
-            DateGrammar.time(match.value).also { if (it == null) problem("INVALID_TIME", Blocker.VALIDATION_ERROR) }
+            DateGrammar.time(match.value, receivedOn).also { if (it == null) problem("INVALID_TIME", Blocker.VALIDATION_ERROR) }
         }.distinct().toList()
         if (times.size > 1) problem("CONFLICTING_TIME", Blocker.CONFLICTING_FACTS)
         return times
     }
 
     private companion object {
-        private val TIME_LABELS = setOf("", "في", "on", "date", "time", "transaction time", "تاريخ العملية", "تاريخ", "التاريخ")
+        private val PLACE_ROLE = SourceText("ب").text
+        private val PLACE = Regex("^[ \\t]*:?[ \\t]*\\p{L}")
+        private val MIDDLE_MASK = Regex("([0-9]{3,4})[*x]+([0-9]{3})")
+        private val TITLE_CARD = Regex("\\A[ \\n]*شراء +[*x]+([0-9]{4})[*x]* *(?=\\n|$)")
+        private val TIME_LABELS = setOf("", "في", "on", "date", "time", "transaction time", "تاريخ العملية", "تاريخ", "التاريخ", "بتاريخ")
     }
 }

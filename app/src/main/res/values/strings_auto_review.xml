@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Commitment reminders (CommitmentDueReminders) -->
+    <string name="commitment_reminder_channel">تذكير مواعيد الالتزامات</string>
+    <string name="commitment_reminder_title">موعد سداد قريب</string>
+    <plurals name="commitment_reminder_soon">
+        <item quantity="zero">%1$s: موعده اليوم، المبلغ %2$s.</item>
+        <item quantity="one">%1$s: باقي على موعده يوم، المبلغ %2$s.</item>
+        <item quantity="two">%1$s: باقي على موعده يومين، المبلغ %2$s.</item>
+        <item quantity="few">%1$s: باقي على موعده %3$d أيام، المبلغ %2$s.</item>
+        <item quantity="many">%1$s: باقي على موعده %3$d يوم، المبلغ %2$s.</item>
+        <item quantity="other">%1$s: باقي على موعده %3$d يوم، المبلغ %2$s.</item>
+    </plurals>
+    <string name="commitment_reminder_many">%1$d مواعيد سداد قريبة</string>
+    <string name="commitment_reminder_today">%1$s: موعده اليوم، المبلغ %2$s.</string>
+
+    <!-- Automatic decisions log, for screens (AutoReviewReader) -->
+    <string name="auto_review_log_title">قرارات مصروف التلقائية</string>
+    <string name="auto_review_undo">تراجع</string>
+    <string name="auto_review_undone">انلغى القرار، الرسالة رجعت لك</string>
+    <string name="auto_review_pattern_approved">اعتمد صيغة %1$s وسجّل منها %2$d عملية على الحساب %3$s</string>
+    <string name="auto_review_quiet_no_amount">ما فيها مبلغ: إشعار أو عرض</string>
+    <string name="auto_review_quiet_no_movement">فيها رقم بس ما فيها حركة فلوس</string>
+    <string name="auto_review_quiet_not_executed">عملية مرفوضة أو ما تمت</string>
+    <string name="auto_review_quiet_small">مبلغ ما انقرى كامل، حسبته «مشكوك»</string>
+    <string name="auto_review_quiet_small_code">رمز لعملية صغيرة ما جت رسالتها</string>
+    <string name="auto_review_quiet_like_before">نفس رسالة تجاهلتها قبل</string>
+    <string name="auto_review_needs_you">%1$d تحتاجك</string>
+    <string name="auto_review_pattern_needs_account">صيغة %1$s: وش الحساب؟</string>
+    <string name="auto_review_quiet_large">مبلغ كبير ما انقرى كامل، حسبته «مشكوك»</string>
+    <string name="auto_review_quiet_no_amount_movement">حركة فلوس ما فيها مبلغ واضح</string>
+    <string name="auto_review_quiet_like_counted">تشبه رسالة حسبتها قبل، وما انقرت كامل</string>
+    <string name="auto_review_quiet_large_code">رمز لعملية كبيرة ما جت رسالتها</string>
+    <string name="auto_review_doubtful_mark">تحتاج نظرة</string>
+    <string name="auto_review_doubtful_count">%1$d قرار يحتاج نظرة</string>
+    <string name="auto_review_quiet_offer">عرض أو دعاية، ما تحركت فلوس</string>
+    <string name="auto_review_doubtful_amount">فيه %1$s قراءتها مشكوكة</string>
+    <string name="auto_review_added_automatically">انضاف تلقائياً</string>
+    <string name="account_auto_added_why">شفنا حوالة واردة من هالحساب باسمك الكامل، فاعتبرناه حسابك وحسبنا حوالاته تحويل بين حساباتك. لو مو حسابك، تراجع وترجع حوالاته دخل من غيرك.</string>
+    <string name="account_auto_added_undo">مو حسابي، تراجع</string>
+    <string name="doubtful_row_title">حركة ما انقرت كاملة</string>
+    <string name="doubtful_section_title">قراءتها مشكوكة</string>
+    <string name="doubtful_fix_title">تصحّحها؟</string>
+    <string name="doubtful_fix_body">رسالتها ما انقرت كاملة، فحسبنا مبلغها «مشكوك». نرجّعها هي والرسايل اللي بنفس صيغتها لقائمة «تحتاج تصحيح» عشان تحدد نوعها، ولين تصححها ما تنحسب.</string>
+    <string name="doubtful_fix_confirm">رجّعها للتصحيح</string>
+</resources>

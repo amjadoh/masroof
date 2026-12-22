@@ -11,6 +11,7 @@ class TestStorageContext(base: Context, prefix: String = "test-storage") : Conte
     override fun deleteDatabase(name: String): Boolean = android.database.sqlite.SQLiteDatabase.deleteDatabase(getDatabasePath(name))
     override fun databaseList(): Array<String> = root.listFiles().orEmpty().filter { it.extension == "db" }.map { it.name }.toTypedArray()
     override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
+    override fun getNoBackupFilesDir(): File = File(root, "no-backup").apply { mkdirs() }
     override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
     override fun getSharedPreferences(name: String, mode: Int) = baseContext.getSharedPreferences(root.name + ":" + name, mode)
 }

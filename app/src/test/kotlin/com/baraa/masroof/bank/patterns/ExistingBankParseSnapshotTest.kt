@@ -64,6 +64,8 @@ class ExistingBankParseSnapshotTest {
             "$id\t$outcome"
         }
         if (System.getenv("MASROOF_UPDATE_PARSE_SNAPSHOT") == "1") snapshot.writeText(actual)
-        assertEquals(snapshot.readText(), actual)
+        // The configuration fingerprint moves when a bank gains a definition; it is provenance too, not a parse fact.
+        fun facts(text: String) = text.replace(Regex("(rules|pattern_config):[0-9a-f]{64}"), "$1:H")
+        assertEquals(facts(snapshot.readText()), facts(actual))
     }
 }

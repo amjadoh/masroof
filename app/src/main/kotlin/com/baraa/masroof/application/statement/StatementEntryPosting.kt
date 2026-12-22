@@ -57,6 +57,8 @@ class StatementEntryPosting(
     }
 
     companion object {
+        /** Every line the owner added from a statement has an id that starts with this. */
+        const val ID_PREFIX = "statement:"
         private val NOON: LocalTime = LocalTime.NOON
         private const val MERCHANT_LENGTH = 80
 
@@ -70,7 +72,7 @@ class StatementEntryPosting(
             val own = key(entry)
             val occurrence = statement.entries.filter { key(it) == own }.indexOfFirst { it.lineNumber == entry.lineNumber }
             val digest = MessageDigest.getInstance("SHA-256").digest("$own|$occurrence".toByteArray())
-            return "statement:" + digest.joinToString("") { "%02x".format(it) }
+            return ID_PREFIX + digest.joinToString("") { "%02x".format(it) }
         }
 
         /** PDF text keeps Arabic presentation forms; folding them gives plain, searchable letters. */

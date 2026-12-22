@@ -66,6 +66,7 @@ fun LoansSummaryRoute(
                 state = state,
                 onBack = { clearLoanSelection() },
                 onOpenTransaction = onOpenTransaction,
+                actions = viewModel.owedActions,
             )
         }
 
@@ -74,6 +75,7 @@ fun LoansSummaryRoute(
                 state = state,
                 onBack = onBack,
                 onOpenLoan = { loan -> selectedLoanKey = LoanOwnershipKey.of(loan) },
+                actions = viewModel.owedActions,
             )
         }
     }
@@ -84,6 +86,8 @@ fun LoansSummaryScreen(
     state: DashboardUiState,
     onBack: () -> Unit,
     onOpenLoan: (LoanOverview) -> Unit,
+    actions: com.baraa.masroof.application.commitment.OwedItemActions? = null,
+    finishedExpanded: Boolean = false,
 ) {
     val followedLoans = state.followedLoansOverview()
 
@@ -100,18 +104,24 @@ fun LoansSummaryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            DashboardSummaryHeroCard(spec = loansSummaryHeroSpec(overview = followedLoans))
+            if (followedLoans.loans.isEmpty()) Text(
+                stringResource(R.string.loans_none_running),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) else DashboardSummaryHeroCard(spec = loansSummaryHeroSpec(overview = followedLoans))
             followedLoans.loans.forEach { loan ->
                 LoanCompactListRow(
                     loan = loan,
                     onClick = { onOpenLoan(loan) },
+                    menu = { LoanMenu(loan, actions) },
                 )
             }
+            FinishedLoansSection(followedLoans.finished, actions, finishedExpanded)
         }
     }
 }
 
 @Composable
-fun LoanCompactListRow(loan: LoanOverview, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    LoanSummaryTile(loan, modifier, onClick)
+fun LoanCompactListRow(loan: LoanOverview, onClick: () -> Unit, modifier: Modifier = Modifier, menu: (@Composable () -> Unit)? = null) {
+    LoanSummaryTile(loan, modifier, onClick, menu)
 }

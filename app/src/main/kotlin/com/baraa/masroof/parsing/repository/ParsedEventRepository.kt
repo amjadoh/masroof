@@ -185,11 +185,11 @@ interface ParsedEventRepository {
                 record.event.cardRef?.last4 != null
         }
 
-    /** [MessageFamily.FINANCING_INSTALLMENT] rows with a loan type. */
+    /** [MessageFamily.FINANCING_INSTALLMENT] rows with a loan type, and the notices that granted one with its sum. */
     suspend fun listFinancingInstallmentFacts(): List<ParsedEventRecord> =
         listAll().filter { record ->
-            record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT &&
-                record.details.loanType != null
+            record.details.loanType != null && (record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT ||
+                record.event.messageFamily == MessageFamily.NON_FINANCIAL && record.details.outstandingBalance != null)
         }
 
     /** Rows carrying both a merchant and an SMS-quoted exchange rate. */
