@@ -181,8 +181,7 @@ class ProofsFromOtherMessagesTest {
 
     @Test
     fun aPurchaseThatNamesNoCardNeverAsksWhoseCardItIsAndADeclinedOneCountsNowhere() = fixture { c ->
-        val wallet = c.messagePatternsWorkflow.confirmPatternAccount(STC, "7123")
-        c.messagePatternsWorkflow.configureBankAccount(c.messagePatternsWorkflow.load().generation, STC, wallet.id, "SAR", personalLoan = false)
+        // No account is set up for the bank, so nothing says where a purchase without a card was paid from.
         c.send("no-card", STC_SENDER, "شراء\nبـ:92 SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:06", at("2026-10-12T15:06:00Z"))
         c.send("declined", STC_SENDER, "شراء مرفوض رصيد غير كافي\nبـ:16 SAR\nمن: متجر الاختبار\nفي: 12/10/26 18:07", at("2026-10-12T15:07:00Z"))
         settle(c)
