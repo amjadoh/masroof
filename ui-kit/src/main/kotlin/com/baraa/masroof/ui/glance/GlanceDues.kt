@@ -25,6 +25,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,7 +82,8 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val line = MaterialTheme.colorScheme.outline
     val surface = MasroofThemeExtras.extendedColors.cardSurface
-    val marks = dues.mapNotNull { due -> due.position?.let { Triple(it.coerceIn(0f, 1f), toneColor(due.tone), due.confirmed) } }
+    val marks = rulerMarks(dues)
+    val colors = GlanceTone.entries.map { toneColor(it) }
     Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
         Canvas(Modifier.fillMaxWidth().height(MasroofGlance.rulerHeight)) {
             val inset = (MasroofGlance.rulerDot + MasroofGlance.rulerDotRing).toPx()
@@ -88,9 +96,11 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
                 val at = x(week * WEEK_SHARE)
                 drawLine(line, Offset(at, y - tick), Offset(at, y + tick), MasroofGlance.rulerLine.toPx())
             }
-            marks.forEach { (share, color, confirmed) ->
+            val radius = MasroofGlance.rulerDot.toPx()
+            val apart = (radius + MasroofGlance.rulerDotRing.toPx()) * 2 + MasroofGlance.rulerDotGap.toPx()
+            spreadMarks(marks, if (span > 0f) apart / span else 1f).forEach { (share, tone, confirmed) ->
                 val center = Offset(x(share), y)
-                val radius = MasroofGlance.rulerDot.toPx()
+                val color = colors[tone.ordinal]
                 drawCircle(surface, radius + MasroofGlance.rulerDotRing.toPx(), center)
                 if (confirmed) drawCircle(color, radius, center)
                 else drawCircle(color, radius - MasroofGlance.rulerDotRing.toPx() / 2, center, style = Stroke(MasroofGlance.rulerDotRing.toPx()))
@@ -103,6 +113,32 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
     }
 }
 
+/** One dot: where it is on the ruler, how loud, and whether everything it stands for is confirmed. */
+internal data class RulerMark(val share: Float, val tone: GlanceTone, val confirmed: Boolean) {
+    operator fun plus(other: RulerMark) = RulerMark((share + other.share) / 2, maxOf(tone, other.tone), confirmed && other.confirmed)
+}
+
+/** Payments of the same day are one dot, as loud as the loudest of them. */
+internal fun rulerMarks(dues: List<GlanceDue>): List<RulerMark> = dues.mapNotNull { due -> due.position?.let { RulerMark(it.coerceIn(0f, 1f), due.tone, due.confirmed) } }
+    .groupBy { it.share }.map { (_, same) -> same.reduce(RulerMark::plus) }.sortedBy { it.share }
+
+/**
+ * Moves dots of neighbouring days apart until no two are nearer than [apart] (a share of the ruler), each as little as
+ * possible and never past the ends. When there are more than fit, the nearest ones are drawn as one.
+ */
+internal fun spreadMarks(marks: List<RulerMark>, apart: Float): List<RulerMark> {
+    val kept = marks.sortedBy { it.share }.toMutableList()
+    while (kept.size > 1 && apart * (kept.size - 1) > 1f) {
+        val nearest = (1 until kept.size).minBy { kept[it].share - kept[it - 1].share }
+        kept[nearest - 1] = kept[nearest - 1] + kept.removeAt(nearest)
+    }
+    val at = FloatArray(kept.size) { kept[it].share }
+    for (index in 1 until at.size) at[index] = maxOf(at[index], at[index - 1] + apart)
+    if (at.isNotEmpty()) at[at.size - 1] = minOf(at.last(), 1f)
+    for (index in at.size - 2 downTo 0) at[index] = minOf(at[index], at[index + 1] - apart)
+    return kept.mapIndexed { index, mark -> mark.copy(share = at[index].coerceIn(0f, 1f)) }
+}
+
 private const val WEEK_TICKS = 5
 private const val WEEK_SHARE = 7f / 30f
 
@@ -111,6 +147,11 @@ private const val WEEK_SHARE = 7f / 30f
 fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOpen: ((GlanceDue) -> Unit)? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val rail = MaterialTheme.colorScheme.outline
+    // One choice for the whole list: when the widest amount leaves too little for a name, every amount goes under its name.
+    val measurer = rememberTextMeasurer()
+    val widest = remember(dues, measurer) {
+        dues.maxOfOrNull { measurer.measure(glanceMoney(it.amount, MasroofGlance.caption), MasroofGlance.figure, softWrap = false, maxLines = 1).size.width } ?: 0
+    }
     Column(modifier.fillMaxWidth()) {
         dues.forEachIndexed { index, due ->
             val first = index == 0
@@ -118,8 +159,9 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
             Row(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget)
                 .then(if (onOpen != null && due.canOpen) Modifier.clickable { onOpen(due) } else Modifier)
                 .drawBehind {
-                    val x = if (rtl) size.width - MasroofGlance.dateBadge.toPx() / 2 else MasroofGlance.dateBadge.toPx() / 2
-                    val middle = MasroofGlance.timelineRowGap.toPx() + MasroofGlance.dateBadge.toPx() / 2
+                    val half = MasroofGlance.dateBadge.toPx() * fontScale.coerceAtLeast(1f) / 2
+                    val x = if (rtl) size.width - half else half
+                    val middle = MasroofGlance.timelineRowGap.toPx() + half
                     val from = if (first) middle else 0f
                     val to = if (last) middle else size.height
                     if (to > from) drawLine(rail, Offset(x, from), Offset(x, to), MasroofGlance.railWidth.toPx())
@@ -128,17 +170,49 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
                 .testTag("due-row-${due.key}"),
                 verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
                 DateBadge(due)
-                Column(Modifier.weight(1f).padding(top = MasroofGlance.hairGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
-                    Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        Text(due.meta, Modifier.weight(1f, fill = false), style = MasroofGlance.caption, color = toneColor(due.tone))
-                        StatePill(due.state, due.stateNeedsLook)
+                BesideOrUnder(widest, MasroofGlance.dueTextMin, Modifier.weight(1f).padding(top = MasroofGlance.hairGap), first = {
+                    Column(verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                        Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
+                            verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                            Text(due.meta, style = MasroofGlance.caption, color = toneColor(due.tone))
+                            StatePill(due.state, due.stateNeedsLook)
+                        }
+                        due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
-                    Modifier.padding(top = MasroofGlance.hairGap), style = MasroofGlance.figure,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                }, second = {
+                    Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
+                        style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                })
+            }
+        }
+    }
+}
+
+/**
+ * [second] at the end of the line and [first] in what is left. When [secondWidest] would leave less than [firstMin]
+ * (a narrow phone, a large font), [second] goes under [first], so neither is squeezed or cut.
+ */
+@Composable
+internal fun BesideOrUnder(secondWidest: Int, firstMin: Dp, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    Layout(content = { Box { first() }; Box { second() } }, modifier = modifier) { (text, figure), constraints ->
+        val width = constraints.maxWidth
+        val gap = MasroofGlance.innerGap.roundToPx()
+        val end = figure.measure(Constraints(maxWidth = width))
+        val left = width - maxOf(end.width, secondWidest) - gap
+        if (left >= firstMin.toPx() * fontScale.coerceAtLeast(1f)) {
+            val start = text.measure(Constraints(maxWidth = left))
+            // One line beside one line shares its middle; a name of several lines keeps the amount beside its first.
+            val height = maxOf(start.height, end.height)
+            layout(width, height) {
+                start.placeRelative(0, if (start.height < end.height) (height - start.height) / 2 else 0)
+                end.placeRelative(width - end.width, 0)
+            }
+        } else {
+            val start = text.measure(Constraints(maxWidth = width))
+            layout(width, start.height + end.height) {
+                start.placeRelative(0, 0)
+                end.placeRelative(0, start.height)
             }
         }
     }
@@ -160,7 +234,8 @@ private fun DateBadge(due: GlanceDue) {
         GlanceTone.Calm -> MaterialTheme.colorScheme.onSurface
     }
     val shape = RoundedCornerShape(MasroofGlance.dateBadgeRadius)
-    Box(Modifier.size(MasroofGlance.dateBadge).background(fill, shape).drawBehind {
+    // Grows with the font, so the month is never cut.
+    Box(Modifier.size(MasroofGlance.dateBadge * LocalDensity.current.fontScale.coerceAtLeast(1f)).background(fill, shape).drawBehind {
         if (!due.confirmed) {
             val stroke = MasroofGlance.railWidth.toPx()
             val dash = MasroofGlance.railDash.toPx()
@@ -187,16 +262,25 @@ private fun StatePill(text: String, needsLook: Boolean) {
     }
 }
 
-/** Two figures side by side under a small label each (this week, the next 30 days). */
+/** Two figures side by side under a small label each (the next 7 days, the next 30); under each other when one needs more than its half. */
 @Composable
 fun GlanceStatPair(firstLabel: String, firstValue: String, secondLabel: String, secondValue: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+    Layout(modifier = modifier.fillMaxWidth(), content = {
         listOf(firstLabel to firstValue, secondLabel to secondValue).forEach { (label, value) ->
-            Column(Modifier.weight(1f)) {
+            Column {
                 Text(label, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(glanceMoney(value, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
                     style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             }
+        }
+    }) { sides, constraints ->
+        val gap = MasroofSpacing.sectionGap.roundToPx()
+        val half = (constraints.maxWidth - gap) / 2
+        val beside = sides.all { it.maxIntrinsicWidth(Constraints.Infinity) <= half }
+        val placed = sides.map { it.measure(Constraints(maxWidth = if (beside) half else constraints.maxWidth)) }
+        layout(constraints.maxWidth, if (beside) placed.maxOf { it.height } else placed.sumOf { it.height } + MasroofGlance.tightGap.roundToPx()) {
+            placed[0].placeRelative(0, 0)
+            if (beside) placed[1].placeRelative(half + gap, 0) else placed[1].placeRelative(0, placed[0].height + MasroofGlance.tightGap.roundToPx())
         }
     }
 }

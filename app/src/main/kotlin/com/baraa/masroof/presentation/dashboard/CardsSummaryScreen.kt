@@ -145,6 +145,7 @@ fun CardsSummaryScreen(
         state = state,
         onBack = onBack,
         showPeriod = true,
+        columns = true,
     ) {
         if (followedFacilities == null || !followedFacilities.hasContent) {
             Text(
@@ -153,6 +154,8 @@ fun CardsSummaryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
+        com.baraa.masroof.ui.components.MasroofColumns {
+        com.baraa.masroof.presentation.common.MasroofColumnPart {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap), verticalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap)) {
                 com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.reference_credit_tab), selectedTab == "credit", { selectedTab = "credit" })
                 com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.reference_mada_tab), selectedTab == "debit", { selectedTab = "debit" })
@@ -184,6 +187,8 @@ fun CardsSummaryScreen(
                     }
                 }
             }
+        }
+        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
             MasroofSectionHeader(title = stringResource(R.string.reference_followed_cards))
             if (selectedTab == "credit") followedFacilities.facilities.forEach { facility ->
                 CreditFacilityCard(
@@ -207,6 +212,8 @@ fun CardsSummaryScreen(
                 )
             }
             if (selectedTab == "prepaid") followedFacilities.prepaidCards.forEach { PrepaidCardSection(it) }
+        }
+        }
         }
     }
 }

@@ -3,10 +3,12 @@ package com.baraa.masroof.application.maintenance
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.baraa.masroof.application.AppContainer
+import com.baraa.masroof.data.preferences.SharedPrefsOnboardingPreferencesRepository
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.ReviewResolutionKind
 import com.baraa.masroof.sms.model.ProviderSmsRecord
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -126,18 +128,133 @@ class HistoryCorrectionTest {
         }
     }
 
+    /** Regression: 0.4.0 counted every start, so closing the app three times made it give up for good. */
     @Test
-    fun afterThreeStartsThatDidNotFinishTheOldMovementsStay() {
+    fun aLedgerThatGaveUpAfterThreeStartsIsCorrectedAndOnceOnly() {
         older { c ->
-            val before = all(c)
             val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
-            preferences.edit().putString("history_correction_attempts", "1:3").commit()
-            assertFalse(c.correctHistoryAfterUpdateBestEffort())
-            assertEquals(before, all(c))
-            assertTrue(c.appLogService.readAll().any { "did not finish in 3 starts" in it.message })
-            preferences.edit().putString("history_correction_attempts", "1:2").commit()
+            val copy = File(c.ledgerCopies, "v1-1000").apply { mkdirs() }
+            File(copy, "masroof.db").writeText("the first copy")
+            preferences.edit().putString("history_correction_attempts", "1:3").putString("history_correction_copy", "v1-1000").commit()
+            assertEquals(LedgerWork.UPDATING, c.ledgerWork.value)
+            val before = all(c)
             assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            assertTrue(all(c) != before)
+            assertEquals(LedgerWork.NONE, c.ledgerWork.value)
+            assertEquals("the first way back stays as it was", "the first copy", File(copy, "masroof.db").readText())
+            assertEquals(listOf("v1-1000"), c.ledgerCopies.list()!!.toList())
             assertNull(preferences.getString("history_correction_attempts", null))
+            assertFalse("done once", c.correctHistoryAfterUpdateBestEffort())
+        }
+    }
+
+    @Test
+    fun aStartThatWasEndedIsNoFailureAndThreeErrorsAre() {
+        older { c ->
+            val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
+            fun failures() = preferences.getString("history_correction_failures", null)
+            // Ended in the middle, as when the app is closed or the system takes its memory.
+            repeat(4) {
+                assertNull(kotlinx.coroutines.withTimeoutOrNull(50) { c.correctHistoryAfterUpdateBestEffort() })
+            }
+            assertNull(failures())
+            assertEquals(LedgerWork.UPDATING, c.ledgerWork.value)
+
+            val formats = File(c.applicationContext.filesDir, "message-patterns/definitions.json")
+            val kept = formats.readText()
+            formats.writeText("broken")
+            for (n in 1..2) {
+                assertFalse(c.correctHistoryAfterUpdateBestEffort())
+                assertEquals("1:$n", failures())
+                assertEquals(LedgerWork.RETRY, c.ledgerWork.value)
+            }
+            assertFalse(c.correctHistoryAfterUpdateBestEffort())
+            assertEquals(LedgerWork.GAVE_UP, c.ledgerWork.value)
+            assertFalse(c.correctHistoryAfterUpdateBestEffort())
+            assertEquals("1:3", failures())
+            formats.writeText(kept)
+        }
+    }
+
+    /** A crash in the middle ends the process before anything can be caught: the crash handler counts it, and only then. */
+    @Test
+    fun aCrashDuringTheCorrectionCountsAndAnyOtherCrashDoesNot() {
+        older { c ->
+            val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
+            fun failures() = preferences.getString("history_correction_failures", null)
+            c.onCrash()
+            assertNull("nothing was being corrected", failures())
+            val correcting = c.javaClass.getDeclaredField("correctingHistory").apply { isAccessible = true }
+            correcting.setBoolean(c, true)
+            c.onCrash()
+            assertEquals("1:1", failures())
+            c.onCrash()
+            assertEquals("once for one crash", "1:1", failures())
+            // A start that was ended leaves the mark down, so a crash after it says nothing about the correction.
+            assertNull(kotlinx.coroutines.withTimeoutOrNull(50) { c.correctHistoryAfterUpdateBestEffort() })
+            c.onCrash()
+            assertEquals("1:1", failures())
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            c.onCrash()
+            assertNull(failures())
+        }
+    }
+
+    /** An Error that is thrown on, and may end the process, is counted first, and once. */
+    @Test
+    fun anErrorThatIsThrownOnIsCountedBeforeIt() {
+        older { c ->
+            val failing = HistoryCorrectionParts(c).correction(readAgain = { _, _ -> throw StackOverflowError("invented") })
+            c.javaClass.getDeclaredField("historyCorrection\$delegate").apply { isAccessible = true }.set(c, lazyOf(failing))
+            assertTrue(runCatching { c.correctHistoryAfterUpdateBestEffort() }.exceptionOrNull() is StackOverflowError)
+            c.onCrash()
+            assertEquals("1:1", c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE).getString("history_correction_failures", null))
+        }
+    }
+
+    /** The system is asked to keep the correction going as the start ends, without waiting for the correction or the rates. */
+    @Test
+    fun aStartWithACorrectionToDoAsksTheSystemToKeepItGoing() {
+        UpgradeLedger.open(prepare = ::storedLedger) { c ->
+            val works = androidx.work.WorkManager.getInstance(androidx.test.core.app.ApplicationProvider.getApplicationContext<Context>())
+            kotlinx.coroutines.withTimeout(60_000) {
+                while (works.getWorkInfosForUniqueWork(HistoryCorrectionWorker.UNIQUE_WORK_NAME).get().isEmpty()) kotlinx.coroutines.delay(20)
+            }
+            assertEquals(LedgerWork.NONE, kotlinx.coroutines.withTimeout(120_000) { c.ledgerWork.first { it != LedgerWork.UPDATING } })
+        }
+    }
+
+    /** After an error the owner sees his numbers, and opening the app again tries once more without a new process. */
+    @Test
+    fun openingTheAppAgainRetriesACorrectionThatAnErrorStopped() {
+        older { c ->
+            val formats = File(c.applicationContext.filesDir, "message-patterns/definitions.json")
+            val kept = formats.readText()
+            formats.writeText("broken")
+            assertFalse(c.correctHistoryAfterUpdateBestEffort())
+            assertEquals(LedgerWork.RETRY, c.ledgerWork.value)
+            assertTrue("counted again while nothing runs", c.notificationCenterMetricsWorkflow.requiredReviewCount() > 0)
+            formats.writeText(kept)
+            c.retryHistoryCorrection()
+            c.retryHistoryCorrection()
+            assertEquals(LedgerWork.NONE, kotlinx.coroutines.withTimeout(120_000) { c.ledgerWork.first { it != LedgerWork.UPDATING } })
+            assertEquals(1, c.appLogService.readAll().count { "History corrected after update" in it.message })
+            c.retryHistoryCorrection()
+            assertEquals("nothing left to retry", LedgerWork.NONE, c.ledgerWork.value)
+        }
+    }
+
+    /** What the older version left waiting is not a number for the owner to chase before the correction is over. */
+    @Test
+    fun nothingIsCountedAsWaitingUntilTheCorrectionIsOver() {
+        older { c ->
+            val waiting = c.reviewRepository.countRequired()
+            assertTrue(waiting > 0)
+            assertEquals(0, c.notificationCenterMetricsWorkflow.requiredReviewCount())
+            assertEquals(0, c.dashboardService.loadCurrentOverview().summary.reviewRequiredCount)
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            c.autoReviewWorkflow.runPass()
+            assertEquals(c.autoReviewWorkflow.needsYou().messages, c.notificationCenterMetricsWorkflow.requiredReviewCount())
         }
     }
 
@@ -214,6 +331,9 @@ class HistoryCorrectionTest {
         UpgradeLedger.open(prepare = ::storedLedger, inbox = inbox, configure = { it.autoReviewEnabled = false }, block = block)
 
     private fun storedLedger(context: Context) {
+        // The owner had set the older version up, so the update starts with a correction to do.
+        SharedPrefsOnboardingPreferencesRepository(context.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
+            .setOnboardingCompleted(true)
         fun resource(name: String) = requireNotNull(javaClass.getResourceAsStream("/upgrade/0.3.33/$name")) { name }.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val file = context.getDatabasePath("masroof.db").apply { parentFile?.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db -> resource("ledger.sql").split(";\n").filter { it.isNotBlank() }.forEach { db.execSQL(it) } }

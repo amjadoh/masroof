@@ -101,9 +101,64 @@ class MoneyAtAGlanceTest {
         assertEquals(Money.of("100", Currency.SAR), glance.owedThisMonth)
     }
 
-    @Test fun anOldReferenceBalanceIsDoubtful() {
-        val old = AccountBalance(Bank("BANK_A"), "1111", signed("900"), today.minusDays(120), signed("0"))
-        assertTrue(MoneyAtAGlance.from(listOf(old), emptyList(), null, emptyList(), today, monthEnd).banks.single().accounts.single().doubtful)
+    /** Regression: the day a balance was entered was shown as if it were the last update, with a warning after 90 days. */
+    @Test fun anOldReferenceIsNoDoubtAndTheLastMovementIsTheDayShown() {
+        val old = AccountBalance(Bank("BANK_A"), "1111", signed("900"), today.minusDays(120), signed("-50"), lastMovement = today.minusDays(2))
+        val still = AccountBalance(Bank("BANK_B"), "2222", signed("10"), today.minusDays(120), signed("0"))
+        val banks = MoneyAtAGlance.from(listOf(old, still), emptyList(), null, emptyList(), today, monthEnd).banks.associateBy { it.bank.id }
+        assertTrue(banks.values.all { it.doubts.isEmpty() })
+        assertEquals(today.minusDays(2), banks.getValue("BANK_A").lastMovement)
+        assertEquals(today.minusDays(2), banks.getValue("BANK_A").accounts.single().updated)
+        assertNull(banks.getValue("BANK_B").lastMovement)
+        assertEquals(today.minusDays(120), banks.getValue("BANK_B").referenceAsOf)
+    }
+
+    /** A bank may date a movement ahead: it is not the last thing that happened, and what happened before it is. */
+    @Test fun aMovementDatedAfterTodayIsNotTheLastOne() {
+        val zone = ZoneId.of("Asia/Riyadh")
+        fun movement(id: String, day: LocalDate) = com.baraa.masroof.domain.model.FinancialTransaction(id = id,
+            type = com.baraa.masroof.domain.model.FinancialTransactionType.EXPENSE, amount = Money.of("10", Currency.SAR),
+            occurredAt = day.atTime(23, 30).atZone(zone).toInstant(), sourceContainerId = "a", destinationContainerId = null, merchant = null,
+            counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id)
+        val movements = listOf(movement("old", today.minusDays(9)), movement("now", today), movement("ahead", today.plusDays(3)), movement("other", today))
+        val touched = mapOf("old" to setOf("a"), "now" to setOf("b"), "ahead" to setOf("a", "c"), "other" to setOf("b"))
+        assertEquals(today.minusDays(9), AccountBalanceCalculator.lastMovement("a", movements, touched, today, zone))
+        assertEquals(today, AccountBalanceCalculator.lastMovement("b", movements, touched, today, zone))
+        assertNull(AccountBalanceCalculator.lastMovement("c", movements, touched, today, zone))
+        val ahead = balance("BANK_A", "1111", "5", "0").copy(lastMovement = today.plusDays(3))
+        assertNull(MoneyAtAGlance.from(listOf(ahead), emptyList(), null, emptyList(), today, monthEnd).banks.single().lastMovement)
+    }
+
+    @Test fun aDoubtfulFigureKnowsWhy() {
+        val balances = listOf(balance("BANK_A", "1111", "100", "-300"), balance("BANK_B", "2222", "100", "5").copy(includesDoubtful = true), balance("BANK_C", "3333", "7", "0"))
+        val banks = MoneyAtAGlance.from(balances, listOf(Bank("BANK_B") to "9999", Bank("BANK_C") to "3333"), null, emptyList(), today, monthEnd)
+            .banks.associate { it.bank.id to it.doubts.toList() }
+        assertEquals(listOf(BalanceDoubt.BELOW_ZERO), banks["BANK_A"])
+        assertEquals(listOf(BalanceDoubt.NO_BALANCE, BalanceDoubt.UNREAD_MOVEMENT), banks["BANK_B"])
+        assertEquals(emptyList<BalanceDoubt>(), banks["BANK_C"])
+    }
+
+    /**
+     * Regression: "this week" was larger than "this month" on one screen, because only one of them counted a shortfall
+     * worked out from an old balance. Both add up the same commitments now; only the days differ, and the end is named.
+     */
+    @Test fun theMonthAndTheWeekAddUpTheSameCommitmentsOverDifferentDays() {
+        fun shortfall(bank: String, amount: String, daysOld: Long) = CommitmentDashboardRow("overdraft:$bank", CommitmentDashboardSource.ACCOUNT_OVERDRAFT, bank,
+            Money.of(amount, Currency.SAR), null, CommitmentPaymentStatus.UNPAID, accountKey = "$bank:1", referenceAsOf = today.minusDays(daysOld))
+        val rows = listOf(shortfall("BANK_A", "5200", 130), shortfall("BANK_B", "30", 5), row("late", today.minusDays(3), amount = "200"),
+            row("soon", today.plusDays(3), amount = "50"), row("next-week", today.plusDays(6), amount = "7"),
+            // The owner's own entry of a debt the bank also states: once in every total.
+            row("card", today.plusDays(2), source = CommitmentDashboardSource.CREDIT_CARD, amount = "1000"), row("typed", today.plusDays(2), amount = "1000"))
+        fun glance(until: LocalDate) = MoneyAtAGlance.from(emptyList(), emptyList(), null, rows, today, until)
+        // The period ends in four days: the week goes past it, so it holds one commitment more and nothing else.
+        val short = glance(today.plusDays(4))
+        assertEquals(Money.of("1280", Currency.SAR), short.owedThisMonth)
+        assertEquals(Money.of("1287", Currency.SAR), short.owedWithin(7, today))
+        assertEquals(today.plusDays(4), short.owedUntil)
+        // Over the same days they are the same number.
+        assertEquals(glance(today.plusDays(7)).owedThisMonth, short.owedWithin(7, today))
+        // The old shortfall is still listed.
+        assertTrue(short.upcoming.any { it.key == "overdraft:BANK_A" })
     }
 
     @Test fun cashIsNeverNegativeEvenWhenEveryAccountIs() {

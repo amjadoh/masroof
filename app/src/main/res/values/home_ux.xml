@@ -70,7 +70,6 @@
         <item quantity="other">%d شيء ينتظرك</item>
     </plurals>
     <string name="home_balance_unknown">الرصيد غير محدد</string>
-    <string name="home_balance_age_today">رصيد اليوم</string>
     <plurals name="home_balance_age">
         <item quantity="zero">اليوم</item>
         <item quantity="one">قبل يوم</item>
@@ -84,7 +83,7 @@
     <string name="home_vs_last_less">أقل من الشهر الماضي بـ%1$s</string>
     <string name="home_vs_last_more">أكثر من الشهر الماضي بـ%1$s</string>
     <string name="home_upcoming_title">مواعيد السداد</string>
-    <string name="home_upcoming_week">هالأسبوع</string>
+    <string name="home_upcoming_week">خلال 7 أيام</string>
     <string name="home_upcoming_month">خلال 30 يوم</string>
     <string name="data_state_confirmed">مؤكد</string>
     <string name="data_state_expected">متوقع</string>
@@ -118,4 +117,19 @@
     </plurals>
     <string name="home_due_schedule_remaining">المتبقي %1$s</string>
     <string name="home_cash_detail">%1$s · آخر تحديث %2$s</string>
+    <string name="home_owed_until">المستحق لين %1$s</string>
+    <string name="home_bank_moved">آخر حركة %1$s</string>
+    <string name="balance_doubt_no_balance">ما نعرف رصيد الحساب %1$s، فهو مو داخل في المبلغ. حدّد رصيده مرة وحدة.</string>
+    <string name="balance_doubt_below_zero">الرصيد المحسوب طلع بالسالب، والأغلب فيه رسالة ما وصلت. قارنه برصيدك في تطبيق البنك.</string>
+    <string name="balance_doubt_unread">فيه حركة داخلة في المبلغ ورسالتها ما انقرت كاملة.</string>
+    <string name="balance_doubt_open_accounts">افتح الحسابات</string>
+    <string name="balance_doubt_open_movements">شوف الحركات</string>
+    <string name="home_bank_balance_today">رصيد اليوم</string>
+    <plurals name="home_bank_still">
+        <item quantity="one">بدون حركة من يوم</item>
+        <item quantity="two">بدون حركة من يومين</item>
+        <item quantity="few">بدون حركة من %d أيام</item>
+        <item quantity="many">بدون حركة من %d يوم</item>
+        <item quantity="other">بدون حركة من %d يوم</item>
+    </plurals>
 </resources>

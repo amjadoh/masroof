@@ -335,6 +335,24 @@
    - القاعدة: المعروض يبقى لين يجهز الجديد. وتحديث ما طلبه أحد ما يقول «يتحدث».
    - الاختبارات: `AnalysisPresentationBuilderTest.aRefreshKeepsWhatIsShownUntilTheNewFiguresAreReady` و`AnalyticsJourneyTest.personalSpendingExplainsPriorEvidenceAndForecastMethodWithoutChangingFinancialData`.
 
+### المقاسات والتصحيح القديم (0.4.1)
+
+- **بطاقات البنوك بثلاث أطوال، والبطاقة تنقص بحد مستقيم.**
+  - السبب: صورنا كانت ببيانات مثالية (ثلاث بنوك، كلها حديثة)، ومساحة لمس علامة التنبيه كانت تكبّر السطر.
+  - القاعدة: كل شاشة تتصور ببيانات غير متساوية (أسماء طويلة، رصيد ناقص، مواعيد متلاصقة) وبمقاسات الجوال المطوي مقفول ومفتوح، وخط أكبر. ومساحة اللمس ما تدخل في الطول.
+  - الاختبارات: `AdaptiveLayoutTest` و`GlanceSpacingTest`.
+- **التصحيح بعد التحديث وقف نهائياً لأن التطبيق تقفل ثلاث مرات.**
+  - السبب: كل بداية كانت تنعد محاولة، حتى لو أقفلها المالك أو النظام.
+  - القاعدة: الخطأ بس ينعد. والنظام يكمّل الشغل بعد ما يطلع المالك (`HistoryCorrectionWorker`)، والرئيسية تقول إنه شغال، وما يطلع رقم «ينتظر» قبل ما يخلص.
+  - الاختبارات: `HistoryCorrectionTest.aLedgerThatGaveUpAfterThreeStartsIsCorrectedAndOnceOnly` و`aStartThatWasEndedIsNoFailureAndThreeErrorsAre` و`nothingIsCountedAsWaitingUntilTheCorrectionIsOver`.
+- **«قبل كذا يوم» كان تاريخ الرصيد اللي تعيّن، مو آخر تحديث.**
+  - القاعدة: التاريخ المعروض تاريخ آخر حركة، والرصيد المرجعي يتسمى باسمه. قِدم المرجع لحاله مو شك، والعلامة تقول سببها.
+  - الاختبارات: `MoneyAtAGlanceTest.anOldReferenceIsNoDoubtAndTheLastMovementIsTheDayShown` و`aDoubtfulFigureKnowsWhy`.
+- **«المستحق هالشهر» أقل من «هالأسبوع».**
+  - السبب: واحد منهم بس كان يحسب عجز حساب مرجعه قديم، والشهر ينتهي بيوم الراتب.
+  - القاعدة: قاعدة وحدة للي يدخل المجموع (`MoneyAtAGlance.countsAsOwed`)، والعنوان يقول آخر يوم.
+  - الاختبار: `MoneyAtAGlanceTest.theMonthAndTheWeekAddUpTheSameCommitmentsOverDifferentDays`.
+
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 
 كل واحد منها يحتاج إصلاح واختبار رجوع قبل ما يتشال من هنا.

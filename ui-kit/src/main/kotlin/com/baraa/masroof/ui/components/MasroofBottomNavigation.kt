@@ -2,14 +2,19 @@ package com.baraa.masroof.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +25,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import com.baraa.masroof.ui.theme.MasroofAdaptiveTokens
+import com.baraa.masroof.ui.theme.MasroofFontWeights
 import com.baraa.masroof.ui.theme.MasroofReference
 import com.baraa.masroof.ui.theme.MasroofShapes
 import com.baraa.masroof.ui.theme.MasroofSpacing
@@ -34,41 +45,69 @@ data class MasroofNavigationItem(val label: String, val icon: ImageVector,
     /** Count of things waiting on the user; 0 shows nothing. */
     val badge: Int = 0)
 
+/** The tabs along the bottom, for a window as narrow as a phone. The surface runs under the system bars; its items do not. */
 @Composable
-fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit, enabled: Boolean = true, displayText: (String) -> String = { it }) {
+fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit, enabled: Boolean = true,
+    insets: WindowInsets = WindowInsets(0, 0, 0, 0), displayText: (String) -> String = { it }) {
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.navigationBarsPadding()) {
+        Column(Modifier.navigationBarsPadding().windowInsetsPadding(insets)) {
             HorizontalDivider(color = MasroofThemeExtras.extendedColors.cardBorder)
             Row(Modifier.fillMaxWidth().padding(start = MasroofReference.navigationHorizontal,
                 end = MasroofReference.navigationHorizontal, top = MasroofReference.navigationTop,
                 bottom = MasroofReference.navigationBottom),
                 horizontalArrangement = Arrangement.spacedBy(MasroofReference.navigationGap)) {
-                items.forEachIndexed { index, item ->
-                    val color = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    Surface(modifier = Modifier.weight(1f).then(item.tourId?.let { Modifier.coachMarkTarget(it) } ?: Modifier).semantics {
-                        contentDescription = item.description; if (item.badge > 0) stateDescription = displayText(item.badge.toString()); selected = item.selected
-                    }, color = if (item.selected) MasroofReference.selectedNavigationColor() else Color.Transparent,
-                        shape = MasroofShapes.small) {
-                        Column(Modifier.clickable(enabled = enabled) { onSelect(index) }.padding(vertical = MasroofReference.navigationItemPadding),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(MasroofReference.navigationGap)) {
-                            Box {
-                                Icon(item.icon, null, Modifier.size(MasroofReference.icon), tint = color)
-                                if (item.badge > 0) {
-                                    val extended = MasroofThemeExtras.extendedColors
-                                    Surface(Modifier.align(Alignment.TopEnd).offset(x = MasroofReference.notificationOffsetX * 3, y = MasroofReference.notificationOffsetY),
-                                        color = extended.badge, shape = androidx.compose.foundation.shape.CircleShape) {
-                                        Text(displayText(if (item.badge > 99) "99+" else item.badge.toString()),
-                                            Modifier.padding(horizontal = MasroofReference.notificationOffsetX + MasroofSpacing.hairlineGap),
-                                            style = MasroofReference.notificationCount, color = extended.onBadge)
-                                    }
-                                }
-                            }
-                            Text(displayText(item.label), style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (item.selected) com.baraa.masroof.ui.theme.MasroofFontWeights.semiBold else com.baraa.masroof.ui.theme.MasroofFontWeights.normal), color = color)
-                        }
-                    }
-                }
+                items.forEachIndexed { index, item -> NavigationTab(item, enabled, displayText, Modifier.weight(1f)) { onSelect(index) } }
             }
+        }
+    }
+}
+
+/** The same tabs down the side, for a wide window: an unfolded phone or a tablet. It starts where the text starts. */
+@Composable
+fun MasroofNavigationRail(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    insets: WindowInsets = WindowInsets(0, 0, 0, 0), displayText: (String) -> String = { it }) {
+    Surface(modifier.fillMaxHeight().testTag("navigation-rail"), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.windowInsetsPadding(insets).width(MasroofAdaptiveTokens.railWidth).verticalScroll(rememberScrollState())
+            .padding(horizontal = MasroofReference.navigationHorizontal, vertical = MasroofSpacing.screenVertical),
+            verticalArrangement = Arrangement.spacedBy(MasroofAdaptiveTokens.railItemGap)) {
+            items.forEachIndexed { index, item -> NavigationTab(item, enabled, displayText, Modifier.fillMaxWidth()) { onSelect(index) } }
+        }
+    }
+}
+
+@Composable
+private fun NavigationTab(item: MasroofNavigationItem, enabled: Boolean, displayText: (String) -> String, modifier: Modifier, onSelect: () -> Unit) {
+    val color = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(modifier = modifier.then(item.tourId?.let { Modifier.coachMarkTarget(it) } ?: Modifier).semantics {
+        contentDescription = item.description; if (item.badge > 0) stateDescription = displayText(item.badge.toString()); selected = item.selected
+    }, color = if (item.selected) MasroofReference.selectedNavigationColor() else Color.Transparent,
+        shape = MasroofShapes.small) {
+        Column(Modifier.clickable(enabled = enabled, onClick = onSelect).padding(vertical = MasroofReference.navigationItemPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MasroofReference.navigationGap)) {
+            IconWithCount(item, color, displayText)
+            Text(displayText(item.label), style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (item.selected) MasroofFontWeights.semiBold else MasroofFontWeights.normal),
+                color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The count stands beside the icon, never over it, and does not move the icon from the middle of its tab. */
+@Composable
+private fun IconWithCount(item: MasroofNavigationItem, color: Color, displayText: (String) -> String) {
+    Layout(content = {
+        Icon(item.icon, null, Modifier.size(MasroofReference.icon).testTag("tab-icon"), tint = color)
+        if (item.badge > 0) Surface(Modifier.testTag("tab-count"), color = MasroofThemeExtras.extendedColors.badge, shape = CircleShape) {
+            Text(displayText(if (item.badge > 99) "99+" else item.badge.toString()),
+                Modifier.padding(horizontal = MasroofReference.notificationOffsetX + MasroofSpacing.hairlineGap),
+                style = MasroofReference.notificationCount, color = MasroofThemeExtras.extendedColors.onBadge)
+        }
+    }) { measurables, _ ->
+        val icon = measurables[0].measure(Constraints())
+        val count = measurables.getOrNull(1)?.measure(Constraints())
+        layout(icon.width, icon.height) {
+            icon.placeRelative(0, 0)
+            count?.placeRelative(icon.width + MasroofReference.navigationBadgeGap.roundToPx(), MasroofReference.notificationOffsetY.roundToPx())
         }
     }
 }

@@ -50,16 +50,18 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
     val overview = state.commitmentsOverview
     val date = DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0])
     val colors = MasroofThemeExtras.extendedColors
-    DashboardSummaryScaffold(stringResource(R.string.approved_commitments), state, onBack) {
-        MasroofHeroCard(stringResource(R.string.dashboard_commitments_remaining), formatLocalizedMoney(overview.remaining),
-            stringResource(R.string.dashboard_commitments_total) + " " + formatLocalizedMoney(overview.total) + " · " +
-                stringResource(R.string.dashboard_commitments_paid) + " " + formatLocalizedMoney(overview.paid), role = MasroofHeroRole.Liability)
+    DashboardSummaryScaffold(stringResource(R.string.approved_commitments), state, onBack, columns = true) {
         fun loanOf(row: CommitmentDashboardRow) = row.loanKey?.let { key -> state.loansOverview?.loans?.firstOrNull { LoanOwnershipKey.of(it) == key } }
         // Late ones come first and by themselves; an overdrawn account has no date to be late by.
         val rowsByKey = overview.rows.associateBy { it.key }
         val late = state.glance?.upcoming.orEmpty().filter { it.state == com.baraa.masroof.application.dashboard.DueState.OVERDUE &&
             it.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT && it.key in rowsByKey }
         val lateKeys = late.mapTo(hashSetOf()) { it.key }
+        com.baraa.masroof.ui.components.MasroofColumns {
+        com.baraa.masroof.presentation.common.MasroofColumnPart {
+        MasroofHeroCard(stringResource(R.string.dashboard_commitments_remaining), formatLocalizedMoney(overview.remaining),
+            stringResource(R.string.dashboard_commitments_total) + " " + formatLocalizedMoney(overview.total) + " · " +
+                stringResource(R.string.dashboard_commitments_paid) + " " + formatLocalizedMoney(overview.paid), role = MasroofHeroRole.Liability)
         if (late.isNotEmpty()) MasroofCard(Modifier.testTag("commitments-late")) {
             MasroofText(stringResource(R.string.commitments_late_title), style = MaterialTheme.typography.titleSmall, color = colors.outflow)
             late.forEach { due ->
@@ -93,6 +95,8 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                 }
             }
         }
+        }
+        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
         MasroofCard {
             overview.rows.filter { it.key !in lateKeys }.forEach { row ->
                 val paid = row.status == CommitmentPaymentStatus.PAID
@@ -149,6 +153,8 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                 HorizontalDivider(color = colors.cardBorder)
             }
             if (overview.rows.isEmpty()) MasroofText(stringResource(R.string.reference_no_commitments))
+        }
+        }
         }
     }
 }

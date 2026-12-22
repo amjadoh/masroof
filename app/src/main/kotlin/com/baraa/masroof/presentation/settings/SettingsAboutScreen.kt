@@ -92,7 +92,7 @@ fun SettingsAboutScreen(
             ) {
             MasroofCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = MasroofSpacing.periodDisplayHorizontalPadding + MasroofSpacing.borderWidth,
-                vertical = com.baraa.masroof.ui.theme.MasroofReference.headerTop + MasroofSpacing.borderWidth)) {
+                vertical = com.baraa.masroof.ui.theme.MasroofReference.aboutVertical + MasroofSpacing.borderWidth)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
                     MasroofLogo(size = com.baraa.masroof.ui.theme.MasroofReference.aboutLogo, contentDescription = null)
@@ -170,7 +170,7 @@ internal fun UpdateSectionCard(
     }
     MasroofCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(
         horizontal = MasroofSpacing.periodDisplayHorizontalPadding + MasroofSpacing.borderWidth,
-        vertical = com.baraa.masroof.ui.theme.MasroofReference.headerTop + MasroofSpacing.borderWidth)) {
+        vertical = com.baraa.masroof.ui.theme.MasroofReference.aboutVertical + MasroofSpacing.borderWidth)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             androidx.compose.material3.Icon(if (failed) MasroofIcons.error else when (updateState) {

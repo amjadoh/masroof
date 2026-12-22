@@ -108,7 +108,7 @@ android {
                 .withPathSensitivity(PathSensitivity.RELATIVE)
             // The owner's private measurement reruns whenever its inputs are named (FiveBankPrivateMeasureTest).
             listOf("MASROOF_CORPUS_SPLITS", "MASROOF_REVIEWED_CORPUS", "MASROOF_FEATURE_EXPORT",
-                "MASROOF_PRIVATE_SMS", "MASROOF_PRIVATE_REPORT", "MASROOF_PRIVATE_ACCOUNTS").forEach { name ->
+                "MASROOF_PRIVATE_SMS", "MASROOF_PRIVATE_REPORT", "MASROOF_PRIVATE_ACCOUNTS", "MASROOF_PRIVATE_GAVE_UP").forEach { name ->
                 it.inputs.property(name, providers.environmentVariable(name).orElse(""))
             }
             System.getenv("MASROOF_REVIEWED_CORPUS")?.let { path -> it.inputs.file(path) }
@@ -157,6 +157,7 @@ dependencies {
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
+    testImplementation(composeBom)
 
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
@@ -183,6 +184,8 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
+    // Layout at the sizes of a folding phone, without a device (AdaptiveLayoutTest).
+    testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.androidx.work.testing)
     androidTestImplementation(libs.androidx.work.testing)
 

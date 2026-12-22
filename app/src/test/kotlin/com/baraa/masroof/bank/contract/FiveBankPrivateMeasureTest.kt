@@ -82,7 +82,8 @@ import java.util.TreeMap
  * With `MASROOF_PRIVATE_LEDGER` naming a folder that holds a ledger an older version built from the same messages
  * (`masroof.db` and `definitions.json`), nothing is imported: that ledger is opened as after an update, the correction
  * pass runs, then the automatic passes, and the same report is written of what it became. Nothing is ticked or answered
- * for the owner there: what still asks him, on any screen, is counted under `asks`.
+ * for the owner there: what still asks him, on any screen, is counted under `asks`. `MASROOF_PRIVATE_GAVE_UP=1` first
+ * puts that ledger where 0.4.0 left one it had given up correcting.
  *
  * The report says, for each bank and month, what came in, what went out, what moved between the owner's own
  * containers, what paid a commitment, what is doubtful, and what was read but reached no movement; then what still
@@ -198,6 +199,11 @@ class FiveBankPrivateMeasureTest {
         val before = posted()
         steps["1_older_statement_lines"] = container.financialTransactionRepository.listAll().count { it.id.startsWith("statement:") }.toString()
         steps["1_older_movements"] = container.financialTransactionRepository.listAll().size.toString()
+        if (System.getenv("MASROOF_PRIVATE_GAVE_UP") == "1") {
+            // 0.4.0 counted three starts that were only closed, gave up, and went on to its automatic passes.
+            container.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE).edit().putString("history_correction_attempts", "1:3").commit()
+            steps["1_passes_after_giving_up"] = autoReview(container)
+        }
         val started = System.nanoTime()
         steps["2_correction"] = container.correctHistoryAfterUpdateBestEffort().toString() + " seconds=" + (System.nanoTime() - started) / 1_000_000_000
         steps["3_refresh"] = refresh(container)

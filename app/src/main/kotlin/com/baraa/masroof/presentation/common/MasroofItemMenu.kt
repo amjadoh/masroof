@@ -2,6 +2,7 @@ package com.baraa.masroof.presentation.common
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -79,7 +80,7 @@ fun UndoBarHost(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalUndoBar provides bar) {
         Box(Modifier.fillMaxSize()) {
             content()
-            SnackbarHost(bar.host, Modifier.align(Alignment.BottomCenter).testTag("undo-bar"))
+            SnackbarHost(bar.host, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().testTag("undo-bar"))
         }
     }
 }

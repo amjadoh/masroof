@@ -22,10 +22,12 @@ fun MasroofLogo(modifier: Modifier = Modifier, size: Dp = MasroofIconSizes.logo,
 /** Production header; optional chrome is owned by each isolated host. */
 @Composable
 fun MasroofAppBar(title: String, modifier: Modifier = Modifier, showLogo: Boolean = true,
-    navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    navigation: (@Composable () -> Unit)? = null,
+    /** Room for the status bar and the camera: the header's colour runs under them, its content does not. */
+    insets: WindowInsets = WindowInsets(0, 0, 0, 0), actions: @Composable RowScope.() -> Unit = {}) {
     val reference = MasroofReference
     Surface(modifier.fillMaxWidth(), color = if (showLogo) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background) {
-        Row(Modifier.fillMaxWidth().padding(start = if (showLogo) reference.headerHorizontal else MasroofSpacing.screenHorizontal,
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(insets).padding(start = if (showLogo) reference.headerHorizontal else MasroofSpacing.screenHorizontal,
             end = if (showLogo) reference.headerHorizontal else MasroofSpacing.screenHorizontal,
             top = if (showLogo) reference.headerTop else MasroofSpacing.screenVertical, bottom = reference.headerBottom),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -111,6 +112,7 @@ fun AppLockScreen(controller: AppLockController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(MasroofSpacing.screenPaddingLarge),
         verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -9,9 +9,10 @@ import androidx.compose.ui.unit.sp
 
 /** Final computed geometry of the approved 411-wide reference, not Material defaults. */
 object MasroofReference {
-    val headerTop = 22.dp
+    val headerTop = 6.dp
+    val aboutVertical = 22.dp
     val headerHorizontal = 20.dp
-    val headerBottom = 14.dp
+    val headerBottom = 6.dp
     val sectionGap = 12.dp
     val sectionHeadingTop = 20.dp
     val sectionHeadingBottom = 10.dp
@@ -39,13 +40,14 @@ object MasroofReference {
         lineHeight = 28.8.sp, fontWeight = MasroofFontWeights.semiBold, fontFeatureSettings = "tnum")
     val navigationHorizontal = 8.dp
     val navigationItemVertical = 9.dp
-    val navigationTop = 12.dp
-    val navigationBottom = 16.dp
+    val navigationTop = 6.dp
+    val navigationBottom = 4.dp
     val navigationGap = 5.dp
-    val navigationItemPadding = 7.dp
+    val navigationItemPadding = 6.dp
     val notificationBadge = 16.dp
     val notificationOffsetX = 3.dp
     val notificationOffsetY = (-4).dp
+    val navigationBadgeGap = 2.dp
     val lastRowBottom = 3.dp
     val chartHeight = 226.dp
     val chartLeft = 64.dp
