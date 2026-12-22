@@ -376,6 +376,28 @@
         "occurred_at": "31/12/25 06:40"
       },
       "teach": false
+    },
+    {
+      "id": "stc-qattah-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "استلام قطة\nمبلغ:26.40 ر.س\nمن:TEST PERSON C\nفي:15/11/26 20:10",
+      "fields": {
+        "amount": "26.40",
+        "counterparty": "TEST PERSON C",
+        "occurred_at": "15/11/26 20:10"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-qattah-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "استلام قطة\nمبلغ:71.00 ر.س\nمن:TEST PERSON D\nفي:02/12/26 08:45",
+      "fields": {
+        "amount": "71.00",
+        "counterparty": "TEST PERSON D",
+        "occurred_at": "02/12/26 08:45"
+      },
+      "teach": false
     }
   ]
 }

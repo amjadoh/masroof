@@ -66,7 +66,7 @@ class AutoReviewPolicyTest {
 
     @Test fun parsedAmountWinsOverTextAndKnownMovementSkipsTheWordCheck() {
         val decision = decide("نص بدون كلمات حركة", family = MessageFamily.PURCHASE, amount = Money.of("15.00", Currency.SAR))
-        assertEquals(AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, Money.of("15.00", Currency.SAR)), decision)
+        assertEquals(AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, Money.of("15.00", Currency.SAR), incoming = false), decision)
     }
 
     @Test fun humanPrecedentAndUndoWin() {
@@ -77,6 +77,44 @@ class AutoReviewPolicyTest {
         // An ignored sibling never hides a message the bank rules already read as a movement.
         assertEquals(QuietReason.LARGE_UNREADABLE,
             reason(decide(large, family = MessageFamily.TRANSFER_OUT, amount = Money.of("7500", Currency.SAR), ignored = true)))
+    }
+
+    /** Regression: a message with an amount and a movement word used to be set aside and counted nowhere. */
+    @Test fun anAmountWithAMovementWordIsCountedAsADoubtfulMovementWhateverItsSize() {
+        val small = decide("عملية انترنت\nب: 180.25 SAR\nمن: متجر تجريبي") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.SMALL_UNREADABLE, small.reason)
+        assertEquals(false, small.incoming)
+        assertEquals(Money.of("180.25", Currency.SAR), small.amount)
+        org.junit.Assert.assertTrue(small.reason.doubtful)
+        val large = decide("تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي") as AutoReviewDecision.Quiet
+        assertEquals(false, large.incoming)
+        // Money in is told by the title line, or by the family the bank rules read.
+        assertEquals(true, (decide("حوالة داخلية واردة\nالمبلغ: 300 SAR\nمن: شخص تجريبي") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("استرجاع شراء اون لاين\nمبلغ العملية 45.00 SAR") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("نص", family = MessageFamily.REFUND, amount = Money.of("20", Currency.SAR)) as AutoReviewDecision.Quiet).incoming)
+        // A purchase that mentions a refund policy lower down is still money out.
+        assertEquals(false, (decide("شراء عبر الانترنت\nالمبلغ: 60 SAR\nالاسترداد خلال 7 ايام") as AutoReviewDecision.Quiet).incoming)
+        // A structure the user counted before is counted too when it names an amount.
+        assertEquals(false, (decide("تحويل مبلغ\nالمبلغ: 90 SAR", counted = true) as AutoReviewDecision.Quiet).incoming)
+    }
+
+    @Test fun aLargeOperationDeclinedInItsTitleIsNotCounted() {
+        val declined = decide("رصيد غير كافي-شراء عبر الانترنت\nب: 4200 SAR\nفي: متجر تجريبي") as AutoReviewDecision.Quiet
+        assertEquals(QuietReason.NOT_EXECUTED, declined.reason)
+        assertEquals(null, declined.incoming)
+    }
+
+    @Test fun whatMovedNoMoneyIsNeverCounted() {
+        listOf(
+            decide("تحديث بيانات\nتم تحديث رقم جوالك بنجاح"),
+            decide("عرض خاص\nاحصل على تمويل حتى 50000 SAR"),
+            decide("عملية شراء مرفوضة\nالمبلغ: 90 SAR\nلدى متجر تجريبي"),
+            decide("حوالة صادرة\nالى: شخص تجريبي", family = MessageFamily.TRANSFER_OUT),
+            decide("تحويل مبلغ\nالمبلغ: 7500 SAR", ignored = true),
+            // An offer that names a movement word and an amount is marketing, not a movement.
+            decide("استمتع بخصم عند الشراء بمبلغ 200 SAR من متجر تجريبي"),
+        ).forEach { assertEquals(it.toString(), null, (it as AutoReviewDecision.Quiet).incoming) }
+        assertEquals(QuietReason.OFFER, reason(decide("استمتع بخصم عند الشراء بمبلغ 200 SAR من متجر تجريبي")))
     }
 
     @Test fun ownershipPairingBankChoiceAndRetriesAreNotThisPolicys() {

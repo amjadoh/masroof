@@ -39,6 +39,7 @@ class DashboardProjectionBuilder(
     private val primaryCurrency: Currency = Currency.SAR,
     private val openingBalances: AccountOpeningBalanceSource = AccountOpeningBalanceSource { emptyList() },
     private val cardDueSource: CardDueSource = CardDueSource.NONE,
+    private val doubtfulMovements: DoubtfulMovementSource = DoubtfulMovementSource.NONE,
 ) {
     private val cardsProjection = CardsDashboardProjection(
         financialTransactionRepository = financialTransactionRepository,
@@ -66,7 +67,9 @@ class DashboardProjectionBuilder(
                 .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
             now = clock.instant(),
         ))
-        val balances = accountBalances(context)
+        val doubtful = runCatching { doubtfulMovements.standing() }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+        val balances = accountBalances(context, doubtful)
         val commitments = commitmentsProjection.build(context, cards.creditFacilities, balances)
         val bankHierarchy = BankHierarchyBuilder.build(
             ownedAccounts = context.ownedAccounts,
@@ -104,6 +107,8 @@ class DashboardProjectionBuilder(
             ),
             ownedAccountContainerIds = context.ownedAccountContainerIds,
             accountBalances = balances,
+            doubtfulMovements = doubtful,
+            zoneId = zoneId,
         )
     }
 
@@ -111,10 +116,11 @@ class DashboardProjectionBuilder(
      * Each confirmed opening plus the account's cash position from its movement start, with the same
      * evidence, rates and self-transfer rules as the period view. Independent of the period shown.
      */
-    private suspend fun accountBalances(context: DashboardProjectionContext): List<AccountBalance> {
+    private suspend fun accountBalances(context: DashboardProjectionContext, doubtful: List<DoubtfulMovement>): List<AccountBalance> {
         val owned = context.ownedAccounts.associateBy { "${it.bank.id}:${it.maskedNumber}" }
         val openings = openingBalances.load().filter { it.key in owned }
-        return openings.groupBy { it.movementStart(zoneId) }.flatMap { (start, group) ->
+        val starts = openings.associate { it.key to it.movementStart(zoneId) }
+        return DoubtfulMovements.applyTo(movements = doubtful, movementStart = starts, balances = openings.groupBy { it.movementStart(zoneId) }.flatMap { (start, group) ->
             val transactions = financialTransactionRepository.listOccurredBetween(
                 startInclusive = start,
                 endExclusive = BALANCE_WINDOW_END,
@@ -133,7 +139,7 @@ class DashboardProjectionBuilder(
                 ),
             )
             AccountBalanceCalculator.balances(group, summaries)
-        }
+        })
     }
 
     private class Prepared(

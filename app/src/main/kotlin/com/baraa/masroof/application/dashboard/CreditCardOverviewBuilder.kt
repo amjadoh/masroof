@@ -226,6 +226,9 @@ object CreditCardOverviewBuilder {
                 FinancialTransactionType.EXPENSE,
                 FinancialTransactionType.BILL_PAYMENT,
                 FinancialTransactionType.FEE,
+                // A financing installment charged to the card is card spending: the account flow leaves it out
+                // because its source is not an account, so this is the only place it is counted.
+                FinancialTransactionType.LOAN_REPAYMENT,
                 -> {
                     if (tx.sourceContainerId != cardId) continue
                     gross += amount

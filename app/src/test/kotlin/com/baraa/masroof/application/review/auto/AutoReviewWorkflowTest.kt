@@ -44,13 +44,24 @@ class AutoReviewWorkflowTest {
             assertTrue(c.financialTransactionRepository.listAll().isEmpty())
             // What the user sees: no queue at all; the large movement is a doubtful mark in the log.
             assertEquals(0, c.autoReviewWorkflow.needsYou().total)
-            assertEquals(1, c.autoReviewWorkflow.needsYou().doubtful)
+            assertEquals(2, c.autoReviewWorkflow.needsYou().doubtful)
+            // Both movements are counted with their amounts (120 + 7500), on the day their message arrived.
+            assertEquals(com.baraa.masroof.core.money.Money.of("7620", com.baraa.masroof.core.money.Currency.SAR),
+                c.autoReviewWorkflow.needsYou().doubtfulAmount)
+            val standing = c.autoReviewWorkflow.standing()
+            assertEquals(setOf("120.00", "7500.00"), standing.map { it.amount.amount.setScale(2).toPlainString() }.toSet())
+            assertTrue(standing.all { !it.incoming && it.occurredAt == Instant.parse("2026-10-15T10:00:00Z") })
+            val overview = c.dashboardService.loadOverview(com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(java.time.LocalDate.parse("2026-10-15")))
+            assertEquals(2, overview.doubtfulMovements.size)
+            val glance = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(overview, java.time.LocalDate.parse("2026-10-16"))
+            assertEquals(com.baraa.masroof.core.money.Money.of("7620", com.baraa.masroof.core.money.Currency.SAR), glance.month!!.outflow)
+            assertEquals(com.baraa.masroof.core.money.Money.of("7620", com.baraa.masroof.core.money.Currency.SAR), glance.doubtfulReading)
             assertEquals(0, c.notificationCenterMetricsWorkflow.requiredReviewCount())
             assertTrue(c.reviewWorkflowService.listRequiredReviews().isEmpty())
             val log = c.autoReviewWorkflow.decisions()
             assertEquals(setOf(QuietReason.NO_AMOUNT, QuietReason.SMALL_UNREADABLE, QuietReason.LARGE_UNREADABLE),
                 log.mapNotNull { it.quietReason }.toSet())
-            assertEquals(listOf(QuietReason.LARGE_UNREADABLE), log.filter { it.doubtful }.map { it.quietReason })
+            assertEquals(setOf(QuietReason.SMALL_UNREADABLE, QuietReason.LARGE_UNREADABLE), log.filter { it.doubtful }.mapNotNull { it.quietReason }.toSet())
 
             // A second pass decides nothing new.
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
@@ -62,6 +73,9 @@ class AutoReviewWorkflowTest {
             // The large movement has the same structure, so the undo brings it back as well.
             assertEquals(2, c.autoReviewWorkflow.needsYou().total)
             assertEquals(0, c.autoReviewWorkflow.needsYou().doubtful)
+            // Back with the user: no longer counted.
+            assertTrue(c.autoReviewWorkflow.standing().isEmpty())
+            assertEquals(null, c.autoReviewWorkflow.needsYou().doubtfulAmount)
             assertEquals(0, c.autoReviewWorkflow.runPass().quietedMessages)
             assertEquals(2, c.autoReviewWorkflow.needsYou().total)
             // A sibling with the same structure also keeps asking after that undo.

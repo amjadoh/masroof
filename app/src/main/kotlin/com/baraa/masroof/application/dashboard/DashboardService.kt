@@ -52,6 +52,14 @@ data class DashboardOverview(
     val labSarEquivalents: Map<String, com.baraa.masroof.core.money.Money> = emptyMap(),
     /** Owned accounts with a confirmed opening balance: opening + cash position since its day. */
     val accountBalances: List<AccountBalance> = emptyList(),
+    /** Money named by messages that could not be read completely; already inside [accountBalances]. */
+    val doubtfulMovements: List<DoubtfulMovement> = emptyList(),
+    val zoneId: ZoneId = ZoneId.systemDefault(),
+    /**
+     * Commitment rows of the following period, loaded only for the current period when the next
+     * [MoneyAtAGlance.UPCOMING_DAYS] days reach into it. Empty otherwise.
+     */
+    val nextPeriodCommitmentRows: List<CommitmentDashboardRow> = emptyList(),
 )
 
 /**
@@ -82,6 +90,7 @@ class DashboardService(
     ),
     private val openingBalances: AccountOpeningBalanceSource = AccountOpeningBalanceSource { emptyList() },
     private val cardDueSource: CardDueSource = CardDueSource.NONE,
+    private val doubtfulMovements: DoubtfulMovementSource = DoubtfulMovementSource.NONE,
     private val computeDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
 ) : DashboardOverviewLoader {
     private val projectionBuilder by lazy {
@@ -100,6 +109,7 @@ class DashboardService(
             primaryCurrency = primaryCurrency,
             openingBalances = openingBalances,
             cardDueSource = cardDueSource,
+            doubtfulMovements = doubtfulMovements,
         )
     }
 
@@ -111,7 +121,24 @@ class DashboardService(
             startInclusive = startInclusive,
             endExclusive = endExclusive,
         )
-        projectionBuilder.build(period = period, transactions = transactions)
+        val overview = projectionBuilder.build(period = period, transactions = transactions)
+        val ahead = aheadPeriod(period, LocalDate.now(clock)) ?: return@withContext overview
+        // "الجاي عليك خلال 30 يوم" reaches past this period's end: its dues are read from the next period, the same
+        // way the reminder worker reads them.
+        val next = projectionBuilder.build(period = ahead, transactions = financialTransactionRepository.listOccurredBetween(
+            startInclusive = FinancialPeriodPolicy.toInclusiveStartInstant(ahead.startDate, zoneId),
+            endExclusive = FinancialPeriodPolicy.toExclusiveEndInstant(ahead.endDateExclusive, zoneId),
+        ))
+        overview.copy(nextPeriodCommitmentRows = next.commitmentsOverview.rows)
+    }
+
+    companion object {
+        /** The period after [period] when [period] holds [today] and the upcoming window ends beyond it; else null. */
+        fun aheadPeriod(period: FinancialPeriod, today: LocalDate): FinancialPeriod? {
+            if (today.isBefore(period.startDate) || !today.isBefore(period.endDateExclusive)) return null
+            if (today.plusDays(MoneyAtAGlance.UPCOMING_DAYS).isBefore(period.endDateExclusive)) return null
+            return FinancialPeriodPolicy.next(period)
+        }
     }
 
     suspend fun loadCurrentOverview(): DashboardOverview =

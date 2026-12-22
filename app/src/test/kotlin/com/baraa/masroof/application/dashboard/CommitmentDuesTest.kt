@@ -15,8 +15,25 @@ class CommitmentDuesTest {
         status: CommitmentPaymentStatus = CommitmentPaymentStatus.UNPAID, loanKey: String? = null, accountKey: String? = null) =
         CommitmentDashboardRow(key, source, "name-$key", Money.of(amount, Currency.SAR), date, status, loanKey = loanKey, accountKey = accountKey)
 
-    private fun overdraft(bank: String, amount: String) =
+    private fun overdraft(bank: String, amount: String, referenceAgeDays: Long = 5) =
         row("overdraft:$bank:1234", CommitmentDashboardSource.ACCOUNT_OVERDRAFT, amount, null, accountKey = "$bank:1234")
+            .copy(referenceAsOf = today.minusDays(referenceAgeDays))
+
+    /** Regression: a shortfall worked out from an old balance showed as a confirmed debt and was added to "owed this month". */
+    @Test fun aShortfallIsDoubtfulAndIsOwedThisMonthOnlyWhileItsReferenceBalanceIsRecent() {
+        val fresh = listOf(overdraft("BANK_A", "800", referenceAgeDays = 30))
+        assertEquals(DueCertainty.DOUBTFUL, CommitmentDues.unique(fresh, today).single().certainty)
+        assertEquals(Money.of("800", Currency.SAR), owed(fresh))
+        val stale = listOf(overdraft("BANK_A", "800", referenceAgeDays = 31))
+        // Still listed, still marked doubtful, but not part of what is owed.
+        assertEquals(DueCertainty.DOUBTFUL, CommitmentDues.unique(stale, today).single().certainty)
+        assertEquals(Money.of("0", Currency.SAR), owed(stale))
+        // A stale shortfall never hides the real installment behind it.
+        val withLoan = stale + loan("BANK_A", "1291", today.minusDays(1))
+        assertEquals(setOf(CommitmentDashboardSource.ACCOUNT_OVERDRAFT, CommitmentDashboardSource.LOAN),
+            CommitmentDues.unique(withLoan, today).map { it.source }.toSet())
+        assertEquals(Money.of("1291", Currency.SAR), owed(withLoan))
+    }
 
     private fun loan(bank: String, amount: String, date: LocalDate?, status: CommitmentPaymentStatus = CommitmentPaymentStatus.UNPAID) =
         row("loan:$bank:PERSONAL", CommitmentDashboardSource.LOAN, amount, date, status, loanKey = "$bank:PERSONAL")

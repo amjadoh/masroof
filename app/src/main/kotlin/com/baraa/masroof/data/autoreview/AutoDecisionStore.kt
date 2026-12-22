@@ -31,6 +31,13 @@ data class AutoDecisionRecord(
     val undoneAtEpochMillis: Long? = null,
     /** Set when a set-aside message stopped needing the decision: it left the queue, or the rules now ask about it. */
     val settledAtEpochMillis: Long? = null,
+    /**
+     * Set when the set-aside message counts as a doubtful movement of [amount]: true for money in, false for money
+     * out. Null counts nowhere.
+     */
+    val incoming: Boolean? = null,
+    /** When the message arrived (not when it was decided): the day a counted movement belongs to. */
+    val messageAtEpochMillis: Long? = null,
 ) {
     /** A set-aside that still hides a waiting message. */
     val activeQuiet: Boolean get() = kind == KIND_MESSAGE_QUIETED && undoneAtEpochMillis == null && settledAtEpochMillis == null

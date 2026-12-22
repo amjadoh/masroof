@@ -45,6 +45,8 @@ data class CommitmentDashboardRow(
     val accountKey: String? = null,
     /** A subscription whose last charge moved by at least [PRICE_CHANGE_SHARE] from the one before: that earlier amount. */
     val previousAmount: Money? = null,
+    /** For [CommitmentDashboardSource.ACCOUNT_OVERDRAFT]: the day of the reference balance the shortfall was worked out from. */
+    val referenceAsOf: LocalDate? = null,
 ) {
     /** Calendar days from [today] to the expected date: 0 today, 1 tomorrow, negative when late; null without a date. */
     fun daysUntil(today: LocalDate): Long? = expectedDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
@@ -165,6 +167,7 @@ object CommitmentsOverviewBuilder {
                 expectedDate = null,
                 status = CommitmentPaymentStatus.UNPAID,
                 accountKey = "${balance.bank.id}:${balance.maskedNumber}",
+                referenceAsOf = balance.asOfDate,
             )
         }
 

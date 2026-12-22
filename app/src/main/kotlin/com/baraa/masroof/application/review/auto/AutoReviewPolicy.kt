@@ -14,6 +14,8 @@ import java.math.BigDecimal
  * Why a waiting message no longer asks the user. Stored by name in the decision log.
  * [doubtful] reasons are money the app could not settle: kept out of the queue (the owner's decision of
  * 21 Dec: no messages under review), shown with a small mark in the log and undoable from there.
+ * A doubtful message that names an amount and a movement is counted as a doubtful movement
+ * ([AutoReviewDecision.Quiet.incoming]); it is never dropped from the totals.
  */
 enum class QuietReason(val doubtful: Boolean = false) {
     /** Unreadable message with no amount at all: a notice, an offer, a security message. */
@@ -23,7 +25,9 @@ enum class QuietReason(val doubtful: Boolean = false) {
     /** Declined, failed or cancelled: no money moved. */
     NOT_EXECUTED,
     /** A movement below [AutoReviewPolicy.LARGE_SAR] that could not be read completely. */
-    SMALL_UNREADABLE,
+    SMALL_UNREADABLE(doubtful = true),
+    /** Marketing that names an amount and a movement word (an offer, a discount, cashback): no money moved. */
+    OFFER,
     /** A one-time code for a small operation whose bank message never came. */
     SMALL_CODE_WITHOUT_MESSAGE,
     /** The user set aside a message with the same structure from the same sender before. */
@@ -45,7 +49,12 @@ enum class AskReason {
 }
 
 sealed interface AutoReviewDecision {
-    data class Quiet(val reason: QuietReason, val amount: Money?, val bankId: String? = null) : AutoReviewDecision
+    /**
+     * [incoming] is set only when the message is counted as a doubtful movement of [amount]: true for money in,
+     * false for money out. Null means it counts nowhere.
+     */
+    data class Quiet(val reason: QuietReason, val amount: Money?, val bankId: String? = null,
+        val incoming: Boolean? = null) : AutoReviewDecision
     data class Ask(val reason: AskReason) : AutoReviewDecision
     /** Not a reading question (ownership, pairing, bank choice, retries): left exactly as it is. */
     data object NotMine : AutoReviewDecision
@@ -111,20 +120,41 @@ object AutoReviewPolicy {
         val amount = message.amount?.takeIf { it.amount.signum() > 0 } ?: amountIn(folded)
         val knownMovement = message.family != null && message.family in MOVEMENT_FAMILIES
         // A structure the user counted before is money: never set aside as plain noise.
-        if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, amount)
+        if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, amount,
+            incoming = amount?.let { isIncoming(message.family, folded) })
         if (message.ignoredSimilar && !knownMovement) return AutoReviewDecision.Quiet(QuietReason.YOU_IGNORED_SIMILAR, amount)
         if (amount == null) {
             return if (knownMovement) AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null)
             else AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null)
         }
-        // Many banks end real transfers with "if this was not done by you"; a large amount stays doubtful.
-        if (!isLarge(amount) && NOT_EXECUTED.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
+        // Many banks end real transfers with "if this was not done by you"; a large amount stays doubtful unless the
+        // title line itself says the operation was declined.
+        val title = titleOf(folded)
+        if (NOT_EXECUTED.any { if (isLarge(amount)) title.contains(it) else folded.contains(it) }) {
+            return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
+        }
         if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) }) {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
-        return if (isLarge(amount)) AutoReviewDecision.Quiet(QuietReason.LARGE_UNREADABLE, amount)
-        else AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, amount)
+        if (!knownMovement && OFFER_WORDS.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
+        // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
+        val incoming = isIncoming(message.family, folded)
+        return if (isLarge(amount)) AutoReviewDecision.Quiet(QuietReason.LARGE_UNREADABLE, amount, incoming = incoming)
+        else AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, amount, incoming = incoming)
     }
+
+    /** Money in when the family says so, or the title line does; a message that only mentions such a word lower down is money out. */
+    private fun isIncoming(family: MessageFamily?, folded: String): Boolean = when {
+        family == MessageFamily.TRANSFER_IN || family == MessageFamily.REFUND -> true
+        family != null && family in MOVEMENT_FAMILIES -> false
+        else -> {
+            val title = titleOf(folded)
+            // "Refund of a purchase" names both; the refund wins.
+            REFUND_WORDS.any { title.contains(it) } || INCOMING_WORDS.any { title.contains(it) } && OUTGOING_WORDS.none { title.contains(it) }
+        }
+    }
+
+    private fun titleOf(folded: String): String = folded.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
 
     fun isLarge(amount: Money): Boolean =
         amount.amount >= if (amount.currency == Currency.SAR) LARGE_SAR else LARGE_FOREIGN
@@ -173,7 +203,18 @@ object AutoReviewPolicy {
     private val NOT_EXECUTED = words("مرفوض", "مرفوضة", "رفض", "غير ناجحة", "غير ناجح", "لم تتم", "تعذر", "رصيد غير كاف",
         "declined", "rejected", "unsuccessful", "failed")
 
+    private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
+
+    private val INCOMING_WORDS = words("واردة", "وارده", "ايداع", "استلام", "راتب", "اضافة اموال",
+        "incoming", "inward", "credit", "deposit", "received", "salary")
+
+    private val OUTGOING_WORDS = words("صادرة", "صادره", "شراء", "سحب", "خصم", "سداد", "دفع", "purchase", "outward", "debit", "withdraw", "payment")
+
+    /** Narrow on purpose: a wrongly counted offer shows as doubtful and can be undone, a dropped real movement is silent. */
+    private val OFFER_WORDS = words("عروض", "العرض", "احصل", "استمتع", "قسيمة", "لفترة محدودة", "اطلب تمويلك",
+        "offer", "voucher", "limited time")
+
     private val MOVEMENT_WORDS = words("تحويل", "حوالة", "حواله", "شراء", "خصم", "سحب", "ايداع", "سداد", "دفع", "مدفوعات",
-        "استرداد", "قسط", "راتب", "واردة", "صادرة", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",
+        "استرداد", "استرجاع", "استلام", "قسط", "راتب", "واردة", "صادرة", "عملية", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",
         "payment", "paid", "refund")
 }

@@ -13,15 +13,18 @@
     <string name="auto_review_quiet_no_amount">No amount: a notice or an offer</string>
     <string name="auto_review_quiet_no_movement">A number but no money movement</string>
     <string name="auto_review_quiet_not_executed">Declined or not completed</string>
-    <string name="auto_review_quiet_small">Small amount, not fully readable</string>
+    <string name="auto_review_quiet_small">Not fully readable, counted as doubtful</string>
     <string name="auto_review_quiet_small_code">Code for a small operation with no bank message</string>
     <string name="auto_review_quiet_like_before">Same as a message you set aside before</string>
     <string name="auto_review_needs_you">%1$d need you</string>
     <string name="auto_review_pattern_needs_account">%1$s format: which account?</string>
-    <string name="auto_review_quiet_large">Large amount not fully read, marked expected</string>
+    <string name="auto_review_quiet_large">Large amount not fully read, counted as doubtful</string>
     <string name="auto_review_quiet_no_amount_movement">Money movement without a clear amount</string>
     <string name="auto_review_quiet_like_counted">Like a message you counted before, not fully read</string>
     <string name="auto_review_quiet_large_code">Code for a large operation whose message never came</string>
     <string name="auto_review_doubtful_mark">Worth a look</string>
     <string name="auto_review_doubtful_count">%1$d decisions worth a look</string>
+    <string name="auto_review_quiet_offer">An offer: no money moved</string>
+    <string name="auto_review_doubtful_amount">%1$s was read with doubt</string>
+    <string name="auto_review_added_automatically">Added automatically</string>
 </resources>
