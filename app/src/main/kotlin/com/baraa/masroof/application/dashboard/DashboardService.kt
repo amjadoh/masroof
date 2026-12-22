@@ -125,11 +125,11 @@ class DashboardService(
         val ahead = aheadPeriod(period, LocalDate.now(clock)) ?: return@withContext overview
         // "الجاي عليك خلال 30 يوم" reaches past this period's end: its dues are read from the next period, the same
         // way the reminder worker reads them.
-        val next = projectionBuilder.build(period = ahead, transactions = financialTransactionRepository.listOccurredBetween(
+        val next = projectionBuilder.commitmentRows(ahead, financialTransactionRepository.listOccurredBetween(
             startInclusive = FinancialPeriodPolicy.toInclusiveStartInstant(ahead.startDate, zoneId),
             endExclusive = FinancialPeriodPolicy.toExclusiveEndInstant(ahead.endDateExclusive, zoneId),
-        ))
-        overview.copy(nextPeriodCommitmentRows = next.commitmentsOverview.rows)
+        ), overview.accountBalances)
+        overview.copy(nextPeriodCommitmentRows = next)
     }
 
     companion object {

@@ -106,7 +106,7 @@ class AutoReviewWorkflow(
     suspend fun runPass(): AutoReviewPassReport = mutex.withLock {
         val approved = patterns?.run()?.also { lastStillAsks = it.stillAsks }?.approved.orEmpty()
         val changes = reconcile()
-        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed).also { if (it.changed) onChanged() }
+        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed).also { if (it.changed || changes.replaced > 0) onChanged() }
     }
 
     override suspend fun needsYou(): NeedsYouSummary {
@@ -125,6 +125,8 @@ class AutoReviewWorkflow(
      */
     override suspend fun standing(): List<DoubtfulMovement> = decisions.load().records.mapNotNull { record ->
         val incoming = record.incoming?.takeIf { record.activeQuiet } ?: return@mapNotNull null
+        // Posted since the last pass: the real transaction counts now, so this one must not count beside it.
+        if (record.rawSmsId?.let { transactions.isRawSmsLinked(it) } == true) return@mapNotNull null
         val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
             ?: return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis),
@@ -167,7 +169,7 @@ class AutoReviewWorkflow(
         AutoUndoResult.UNDONE
     }
 
-    private data class Changes(val quieted: Int, val revealed: Int)
+    private data class Changes(val quieted: Int, val revealed: Int, val replaced: Int = 0)
 
     /**
      * Decides every waiting message again, so a set-aside follows the latest facts: a new one is logged, one the rules
@@ -234,7 +236,7 @@ class AutoReviewWorkflow(
             current.copy(records = current.records.map { if (it.id in reveal || it.id in replaced) it.copy(settledAtEpochMillis = at) else it } + added)
         }
         val shownAgain = reveal.count { id -> active.values.any { it.id == id && it.reviewId in requiredIds } }
-        return Changes(added.size - replaced.size, shownAgain)
+        return Changes(added.size - replaced.size, shownAgain, replaced.size)
     }
 
     private fun quietRecord(review: ReviewItem, decision: AutoReviewDecision.Quiet, receivedAt: Instant?, account: String?) = AutoDecisionRecord(
