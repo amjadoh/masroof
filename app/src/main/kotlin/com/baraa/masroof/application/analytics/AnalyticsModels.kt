@@ -43,7 +43,14 @@ data class AnalysisUiState(val snapshot: AnalysisSnapshot? = null, val updating:
     val forecastComparisons: List<com.baraa.masroof.data.analytics.ForecastComparisonRow> = emptyList(),
     val learning: com.baraa.masroof.application.interpretation.LearningInsights? = null,
     val recurringCorrections: List<AnalysisRecurringCorrection> = emptyList(),
-    val observations: List<SpendingObservation> = emptyList())
+    val observations: List<SpendingObservation> = emptyList()) {
+    /**
+     * This state as read back from the store, with what only a finished pass works out still as [shown]: it stays on
+     * screen until that pass replaces it. A pass nobody asked for (nothing changed) does not say it is updating.
+     */
+    internal fun keepingWorkedOut(shown: AnalysisUiState) = copy(updating = shown.updating, historyActuals = shown.historyActuals,
+        purchasePeriods = shown.purchasePeriods, observations = shown.observations)
+}
 
 data class AnalysisChartPoint(val day: Long, val amount: java.math.BigDecimal, val expected: Boolean)
 fun analysisAmount(cents: Long) = com.baraa.masroof.application.dashboard.SignedMoneyAmount(

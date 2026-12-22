@@ -72,11 +72,12 @@ import java.time.ZoneId
     var expanded by rememberSaveable(reason) { mutableStateOf(!collapsible) }
     var visible by rememberSaveable(reason) { mutableIntStateOf(20) }
     var retry by remember { mutableIntStateOf(0) }
-    var rows by remember { mutableStateOf<List<AnalysisEvidence>?>(null) }
+    // Of this group only; a refresh keeps the rows until the new ones are read.
+    var rows by remember(reason) { mutableStateOf<List<AnalysisEvidence>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(expanded, ids, source, visible, retry) {
         if (!expanded) return@LaunchedEffect
-        rows = null; failed = false
+        failed = false
         try {
             val sorted = workflow.sortEvidenceIds(ids)
             rows = sorted.take(visible).chunked(20).flatMap { workflow.evidence(it) }

@@ -330,6 +330,11 @@
    - القاعدة: لو الحفظ طول، المستقبِل يجدول قراءة ثانية من صندوق الرسايل ويقفل، والرسالة تنحفظ مرة وحدة من أي طريق. وتاريخ تابي وتمارا له علامة لحاله، ما تنحط لو الصلاحية مقفولة.
    - الاختبارات: `LiveCaptureFailureTest.aStoreHeldLongerThanTheReceiverMayWait_isReReadFromTheInboxAndStillStoredOnce` و`HistoryCorrectionTest.payLaterOrdersAreReadOnceTheInboxOpens`.
 
+74. **صفحة التحليل كانت ترمش مع كل تحديث: السطور تختفي والنافذة المفتوحة تنقفل.**
+   - السبب: كل تحديث، حتى لو ما تغيّر شي، كان يستبدل حالة الصفحة بحالة ملاحظاتها فاضية لين يخلص الحساب، والبطاقة وتفاصيلها تختفي وقت التحديث.
+   - القاعدة: المعروض يبقى لين يجهز الجديد. وتحديث ما طلبه أحد ما يقول «يتحدث».
+   - الاختبارات: `AnalysisPresentationBuilderTest.aRefreshKeepsWhatIsShownUntilTheNewFiguresAreReady` و`AnalyticsJourneyTest.personalSpendingExplainsPriorEvidenceAndForecastMethodWithoutChangingFinancialData`.
+
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 
 كل واحد منها يحتاج إصلاح واختبار رجوع قبل ما يتشال من هنا.

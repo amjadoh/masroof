@@ -74,4 +74,17 @@ class AnalysisPresentationBuilderTest {
         val withAdditionalToday = snapshot.copy(days = snapshot.days + AnalysisDay(start + 1, null, 200))
         assertTrue(AnalysisPresentationBuilder.dailyBars(withAdditionalToday)[1].expected)
     }
+    @Test fun aRefreshKeepsWhatIsShownUntilTheNewFiguresAreReady() {
+        val observation = com.baraa.masroof.analytics.SpendingObservation("bought", "Test merchant", start, 9_000, 4_000, listOf("before"), start - 30, start - 1)
+        val shown = state(start).copy(updating = false, historyActuals = mapOf(start - 30 to 100L), observations = listOf(observation))
+        val stored = state(start + 1).copy(updating = true)
+        val quiet = stored.keepingWorkedOut(shown)
+        assertEquals(listOf(observation), quiet.observations)
+        assertEquals(shown.historyActuals, quiet.historyActuals)
+        assertEquals(stored.preferences, quiet.preferences)
+        assertFalse("nobody asked for it", quiet.updating)
+        assertTrue(stored.keepingWorkedOut(shown.copy(updating = true)).updating)
+        // Nothing worked out yet: the first pass is still running.
+        assertTrue(stored.keepingWorkedOut(AnalysisUiState()).updating)
+    }
 }
