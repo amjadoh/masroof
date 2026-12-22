@@ -23,7 +23,7 @@ import com.baraa.masroof.ui.components.masroofWideWindow
 typealias MasroofNavigationItem = com.baraa.masroof.ui.components.MasroofNavigationItem
 
 @Composable
-fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, insets: WindowInsets = WindowInsets(0, 0, 0, 0), onSelect: (Int) -> Unit) =
+fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit, insets: WindowInsets = WindowInsets(0, 0, 0, 0)) =
     com.baraa.masroof.ui.components.MasroofBottomNavigation(items, onSelect, insets = insets, displayText = AppDigits::display)
 
 /**
@@ -47,7 +47,7 @@ fun MasroofFrame(tabs: List<MasroofNavigationItem>, onSelectTab: (Int) -> Unit, 
             Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(safe.only(WindowInsetsSides.Top +
                 if (rail) WindowInsetsSides.Start else WindowInsetsSides.Bottom))
                 .windowInsetsPadding(safe.only(if (rail || tabs.isEmpty()) besideRail + WindowInsetsSides.Bottom else besideRail))) { page() }
-            if (!rail && tabs.isNotEmpty()) MasroofBottomNavigation(tabs, safe.only(WindowInsetsSides.Horizontal), onSelectTab)
+            if (!rail && tabs.isNotEmpty()) MasroofBottomNavigation(tabs, onSelectTab, safe.only(WindowInsetsSides.Horizontal))
         }
     }
 }

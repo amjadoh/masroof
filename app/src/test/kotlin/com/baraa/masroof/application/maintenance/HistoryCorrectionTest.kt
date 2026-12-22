@@ -153,10 +153,7 @@ class HistoryCorrectionTest {
             fun failures() = preferences.getString("history_correction_failures", null)
             // Ended in the middle, as when the app is closed or the system takes its memory.
             repeat(4) {
-                val pass = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) { c.correctHistoryAfterUpdateBestEffort() }
-                kotlinx.coroutines.delay(50)
-                pass.cancel()
-                pass.join()
+                assertNull(kotlinx.coroutines.withTimeoutOrNull(50) { c.correctHistoryAfterUpdateBestEffort() })
             }
             assertNull(failures())
             assertEquals(LedgerWork.UPDATING, c.ledgerWork.value)

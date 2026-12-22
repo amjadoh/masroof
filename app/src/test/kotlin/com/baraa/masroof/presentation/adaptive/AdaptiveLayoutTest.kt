@@ -57,6 +57,7 @@ class AdaptiveLayoutTest {
         val wide get() = width >= 600
     }
 
+    private var dark = true
     private val folded = Window(353, 792)
     private val open = Window(784, 724, cutoutLeft = 35)
     private val windows = listOf(folded, folded.copy(font = 1.3f), folded.copy(font = 1.6f), Window(411, 891), open, open.copy(font = 1.3f), Window(724, 784))
@@ -77,7 +78,7 @@ class AdaptiveLayoutTest {
                 val arabic = AppLocaleContext.wrap(LocalContext.current, "ar")
                 CompositionLocalProvider(LocalContext provides arabic, LocalConfiguration provides arabic.resources.configuration,
                     LocalSettingsBankNames provides InventedHome.names) {
-                    MasroofTheme(darkTheme = true) { Home(work) }
+                    MasroofTheme(darkTheme = dark) { Home(work) }
                 }
             }
         }
@@ -212,6 +213,31 @@ class AdaptiveLayoutTest {
         fill(scenario, folded)
         assertEquals(before, position())
         assertTrue("the second page is still the one in view", bounds("home-cash-card").left >= (folded.width - 17) * DENSITY || bounds("home-cash-card").left < 0f)
+    }
+
+    /** Pictures of every size for a person to look at, in the test reports. Invented data only. */
+    @Test fun picturesForReview() {
+        val folder = java.io.File("build/reports/adaptive").apply { mkdirs() }
+        for (window in windows) for (dark in listOf(true, false)) {
+            this.dark = dark
+            show(window) { scenario ->
+                fun picture(part: Int) = scenario.onActivity { activity ->
+                    val view = activity.window.decorView
+                    val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(bitmap))
+                    java.io.File(folder, "home-${window.width}x${window.height}-${window.font}-${if (dark) "dark" else "light"}-$part.png").outputStream()
+                        .use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    bitmap.recycle()
+                }
+                picture(1)
+                val scroll = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+                val nodes = compose.onAllNodes(scroll)
+                nodes[nodes.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, (window.height - 220f) * DENSITY) }
+                compose.waitForIdle()
+                picture(2)
+            }
+        }
+        dark = true
     }
 
     @Test fun theDoubtMarkSaysWhy() = show(folded) {
