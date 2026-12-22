@@ -272,7 +272,9 @@ fun MasroofInteractiveLineChart(values: List<BigDecimal>, referenceValue: BigDec
         }
         val tickIndices = if (values.size <= 4) values.indices.toList() else
             listOf(0, (values.lastIndex * 4.0 / 13.0).roundToInt(), (values.lastIndex * 9.0 / 13.0).roundToInt(), values.lastIndex).distinct()
-        tickIndices.forEach { i ->
+        // The first and the last day are always written; one between them only where it does not run into another.
+        val written = mutableListOf<ClosedFloatingPointRange<Float>>()
+        tickIndices.sortedBy { if (it == 0 || it == values.lastIndex) 0 else 1 }.forEach { i ->
             val text = axisLabel(i)
             val layout = textMeasurer.measure(displayText(text), style = labelStyle)
             val x = when {
@@ -280,6 +282,8 @@ fun MasroofInteractiveLineChart(values: List<BigDecimal>, referenceValue: BigDec
                 i == values.lastIndex -> if (mirror) point(i).x else point(i).x - layout.size.width
                 else -> point(i).x - layout.size.width / 2f
             }
+            if (written.any { x <= it.endInclusive && x + layout.size.width >= it.start }) return@forEach
+            written += x..(x + layout.size.width)
             drawText(layout, topLeft = Offset(x, top + plotHeight + dateBaseline - layout.firstBaseline))
         }
         label(dayAxis, left + width, size.height - dayBottom, true)
