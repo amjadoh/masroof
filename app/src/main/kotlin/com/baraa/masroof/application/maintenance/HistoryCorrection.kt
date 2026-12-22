@@ -78,17 +78,20 @@ class HistoryCorrection(
             }
             val rebuilt = checkNotNull(made)
             val heldMillis = (System.nanoTime() - started) / 1_000_000
-            // A write that failed inside the transaction undoes all of it without a word: then nothing was corrected.
-            val stored = transactions.listAll().associateBy { it.id }
-            check(rebuilt.ledger.all { stored[it.id] == it }) { "The corrected movements were not stored" }
+            // A write that failed inside the transaction undoes all of it without a word: then every movement it changed is
+            // back as it was and none it made is there. One that a message or the owner touched right after is no such sign.
+            val nothingToStore = rebuilt.changed.isEmpty() && rebuilt.made.isEmpty()
+            check(nothingToStore || rebuilt.changed.any { transactions.getById(it.id) != it } || rebuilt.made.any { transactions.getById(it) != null }) {
+                "The corrected movements were not stored"
+            }
             val open = retries.listRetryableRawSmsIds(ProcessingRetryMode.HISTORICAL_BATCH).toSet()
             retries.clear(reread.filter { it in open && it !in rebuilt.failed })
             return HistoryCorrectionResult(reread.size, rebuilt.count, decided.size, heldMillis)
         }
     }
 
-    /** [failed] messages were not posted and wait for their retry; [ledger] is every movement as the transaction left it. */
-    private class Rebuilt(val count: Int, val failed: Set<String>, val ledger: List<FinancialTransaction>)
+    /** [failed] messages were not posted and wait for their retry; [changed] is every movement it changed, as it was before, and [made] the ids of those it made. */
+    private class Rebuilt(val count: Int, val failed: Set<String>, val changed: List<FinancialTransaction>, val made: Set<String>)
 
     private class PostedMessagesFailed(val rawSmsIds: Set<String>) : Exception("Posted messages could not be made again")
 
@@ -105,7 +108,8 @@ class HistoryCorrection(
         // Read here again: a decision made while messages were being read counts.
         val decided = decidedMessages()
         val before = linkedMapOf<String, FinancialTransaction>()
-        for (transaction in transactions.listAll()) {
+        val stood = transactions.listAll()
+        for (transaction in stood) {
             // A repayment proven from its code alone has its own proof, taken off by its own rule.
             if (transaction.categoryId == CardLimitProof.CATEGORY) continue
             val ids = transactions.listRawSmsIds(transaction.id)
@@ -139,7 +143,8 @@ class HistoryCorrection(
             if (report.failedRawSmsIds.isEmpty() || stopped.stage != ReconciliationCompletionPolicy.STAGE_RECONCILIATION) throw stopped
         }
         return Rebuilt(before.values.distinctBy { it.id }.size, report.failedRawSmsIds,
-            transactions.listAll())
+            before.values.distinctBy { it.id }.filter { transactions.getById(it.id) != it },
+            transactions.listAll().mapTo(hashSetOf()) { it.id } - stood.mapTo(hashSetOf()) { it.id })
     }
 
     /** The rate already applied to a foreign amount and the zone its time was read in are facts of that day, not of this one. */

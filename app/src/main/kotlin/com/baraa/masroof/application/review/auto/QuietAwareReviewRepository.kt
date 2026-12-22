@@ -11,13 +11,17 @@ import com.baraa.masroof.domain.repository.ReviewRepository
 class QuietAwareReviewRepository(
     private val delegate: ReviewRepository,
     private val quietReviewIds: () -> Set<String>,
+    /** False while the correction after an update runs: what is left from the older version is not a question yet. */
+    private val settled: () -> Boolean = { true },
 ) : ReviewRepository by delegate {
     override suspend fun listRequired(): List<ReviewItem> {
+        if (!settled()) return emptyList()
         val quiet = quietReviewIds()
         return delegate.listRequired().filter { it.id !in quiet }
     }
 
     override suspend fun countRequired(): Int {
+        if (!settled()) return 0
         val quiet = quietReviewIds()
         if (quiet.isEmpty()) return delegate.countRequired()
         return listRequired().size

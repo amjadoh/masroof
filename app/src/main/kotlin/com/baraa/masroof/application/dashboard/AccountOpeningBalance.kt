@@ -101,6 +101,8 @@ data class AccountBalance(
     val movementSinceOpening: SignedMoneyAmount,
     /** Part of the movement is money whose message could not be read completely ([DoubtfulMovement]). */
     val includesDoubtful: Boolean = false,
+    /** The day of the newest movement counted since the opening; null when there is none. */
+    val lastMovement: LocalDate? = null,
 ) {
     init { require(opening.currency == movementSinceOpening.currency) }
 

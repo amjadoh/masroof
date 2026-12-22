@@ -1,8 +1,6 @@
 package com.baraa.masroof.presentation.navigation
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.presentation.common.MasroofAppBar
@@ -93,8 +91,9 @@ fun MasroofRoot(
     val reviewCount by remember(dashboardViewModel, reviewViewModel) {
         kotlinx.coroutines.flow.combine(
             dashboardViewModel.uiState.map { it.summary?.reviewRequiredCount ?: 0 },
+            dashboardViewModel.ledgerWork,
             reviewViewModel.uiState.map { if (!it.loading && it.listMode == com.baraa.masroof.presentation.review.ReviewListMode.PENDING) it.items.size else null },
-        ) { fromSummary, fromReview -> fromReview ?: fromSummary }.distinctUntilChanged()
+        ) { fromSummary, work, fromReview -> if (work.countsWait) 0 else fromReview ?: fromSummary }.distinctUntilChanged()
     }.collectAsState(initial = 0)
     val pendingApprovals by remember(settingsViewModel) {
         settingsViewModel.uiState.map { com.baraa.masroof.presentation.patterns.PendingApprovals.count(it.bankCatalog, it.askingPatterns) }.distinctUntilChanged()
@@ -106,10 +105,28 @@ fun MasroofRoot(
     androidx.compose.runtime.CompositionLocalProvider(com.baraa.masroof.presentation.dashboard.LocalChartDataWorkflow provides dashboardViewModel.chartDataWorkflow,
         com.baraa.masroof.presentation.analytics.LocalAnalyticsWorkflow provides dashboardViewModel.analytics,
         com.baraa.masroof.ui.components.LocalMasroofCoachMarkTargets provides tourTargets) {
+    // Three tabs: what needs fixing lives inside Transactions, so its count rides on that tab.
+    val entries = listOf(
+        Triple(HomeDestination.Dashboard, R.string.approved_nav_home, MasroofIcons.dashboard),
+        Triple(HomeDestination.AllTransactions, R.string.approved_nav_transactions, MasroofIcons.recentTransactions),
+        Triple(HomeDestination.Settings, R.string.approved_nav_settings, MasroofIcons.settings),
+    )
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize()) {
-        run {
-            MasroofAppBar(title = stringResource(R.string.app_name)) {
+    com.baraa.masroof.presentation.common.MasroofFrame(
+        tabs = if (onboarding.step != OnboardingStep.HOME) emptyList() else entries.map { (destination, label, icon) ->
+            com.baraa.masroof.presentation.common.MasroofNavigationItem(stringResource(label), icon,
+                top.tab() == destination,
+                stringResource(if (destination == HomeDestination.Settings) R.string.dashboard_open_settings else label),
+                tourId = HomeTour.tabId(destination),
+                badge = when (destination) {
+                    HomeDestination.AllTransactions -> reviewCount
+                    HomeDestination.Settings -> pendingApprovals
+                    else -> 0
+                })
+        },
+        onSelectTab = { index -> if (!settingsViewModel.uiState.value.importingSms) navigate(switchHomeTab(homeStack, entries[index].first)) },
+        header = { insets ->
+            MasroofAppBar(title = stringResource(R.string.app_name), insets = insets) {
                 if (onboarding.step == OnboardingStep.HOME) {
                     com.baraa.masroof.presentation.common.AmountPrivacyIconButton()
                     androidx.compose.foundation.layout.Spacer(Modifier.width(com.baraa.masroof.ui.theme.MasroofSpacing.sectionHeaderGap))
@@ -117,8 +134,8 @@ fun MasroofRoot(
                 if (onboarding.step == OnboardingStep.HOME) ReviewNotificationIconButton(reviewCount = notifications.unreadCount + com.baraa.masroof.presentation.analytics.unreadAnalysisAlerts(dashboardViewModel.analytics),
                     onClick = { navigate(pushHome(homeStack, HomeDestination.NotificationCenter)) })
             }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        },
+    ) {
             MasroofContent(
                 onboardingViewModel = onboardingViewModel,
                 dashboardViewModel = dashboardViewModel,
@@ -136,30 +153,6 @@ fun MasroofRoot(
                 stack = homeStack,
                 onStackChange = ::navigate,
             )
-        }
-        if (onboarding.step == OnboardingStep.HOME) {
-            // Three tabs: what needs fixing lives inside Transactions, so its count rides on that tab.
-            val entries = listOf(
-                Triple(HomeDestination.Dashboard, R.string.approved_nav_home, MasroofIcons.dashboard),
-                Triple(HomeDestination.AllTransactions, R.string.approved_nav_transactions, MasroofIcons.recentTransactions),
-                Triple(HomeDestination.Settings, R.string.approved_nav_settings, MasroofIcons.settings),
-            )
-            com.baraa.masroof.presentation.common.MasroofBottomNavigation(entries.map { (destination, label, icon) ->
-                com.baraa.masroof.presentation.common.MasroofNavigationItem(stringResource(label), icon,
-                    top.tab() == destination,
-                    stringResource(if (destination == HomeDestination.Settings) R.string.dashboard_open_settings else label),
-                    tourId = HomeTour.tabId(destination),
-                    badge = when (destination) {
-                        HomeDestination.AllTransactions -> reviewCount
-                        HomeDestination.Settings -> pendingApprovals
-                        else -> 0
-                    })
-            }) { index ->
-                if (settingsViewModel.uiState.value.importingSms) return@MasroofBottomNavigation
-                navigate(switchHomeTab(homeStack, entries[index].first))
-            }
-
-        }
     }
     if (HomeTour.autoStart && onboarding.step == OnboardingStep.HOME && !onboarding.homeGuideSeen &&
         top == HomeDestination.Dashboard && !dashboardLoading) {
@@ -194,7 +187,8 @@ private fun MasroofContent(
     val reviewState by reviewViewModel.uiState.collectAsState()
     val dashboardState by dashboardViewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
-    val reviewCount = if (!reviewState.loading && reviewState.listMode == com.baraa.masroof.presentation.review.ReviewListMode.PENDING)
+    val ledgerWork by dashboardViewModel.ledgerWork.collectAsState()
+    val reviewCount = if (ledgerWork.countsWait) 0 else if (!reviewState.loading && reviewState.listMode == com.baraa.masroof.presentation.review.ReviewListMode.PENDING)
         reviewState.items.size else dashboardState.summary?.reviewRequiredCount ?: 0
     val top = stack.top()
     // Each visit keeps its own saved state (settings stack, selected card, scroll) while covered by another screen.

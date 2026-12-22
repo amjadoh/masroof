@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -29,8 +27,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -171,8 +174,9 @@ data class GlanceBank(
 )
 
 /**
- * Where the cash sits: a bar split by bank, then one tile per bank in the same order and colour. A bank whose figure
- * is not certain carries a small saffron mark that opens only the doubtful items.
+ * Where the cash sits: a bar split by bank, then one tile per bank in the same order and colour, all of one height.
+ * A bank whose figure cannot be relied on carries a small saffron mark; a tap on it says why ([onWhyDoubtful]).
+ * [allInView] lays the tiles out in rows for a wide page instead of a strip.
  */
 @Composable
 fun GlanceBankStrip(
@@ -180,11 +184,13 @@ fun GlanceBankStrip(
     unknownAmount: String,
     doubtfulDescription: String,
     onOpen: () -> Unit,
-    onOpenDoubtful: () -> Unit,
+    onWhyDoubtful: (GlanceBank) -> Unit,
     modifier: Modifier = Modifier,
+    allInView: Boolean = false,
 ) {
     if (banks.isEmpty()) return
     val dark = MasroofGlance.isDark()
+    val starts = remember { GlanceStripStarts() }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         val holding = banks.filter { it.share > 0f }
         if (holding.size > 1) {
@@ -196,39 +202,42 @@ fun GlanceBankStrip(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("home-bank-strip"),
-            horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.carouselGap)) {
-            banks.forEach { bank ->
-                Surface(onClick = onOpen, shape = MasroofShapes.large, color = MasroofGlance.bankFace(bank.bankId),
-                    contentColor = MasroofGlance.onFace,
-                    modifier = Modifier.widthIn(min = MasroofGlance.bankTileWidth).heightIn(min = MasroofGlance.touchTarget)
-                        .semantics { contentDescription = bank.name }) {
-                    Column(Modifier.padding(MasroofGlance.innerGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-                            GlanceBankMark(bank.bankId, bank.initial)
-                            if (!glanceMarkSaysName(bank.bankId)) {
-                                Text(bank.name, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, MasroofGlance.onFaceMuted) }
-                                ?: AnnotatedString(unknownAmount),
-                                style = if (bank.amount != null) MasroofGlance.figure else MasroofGlance.caption,
-                                color = MasroofGlance.onFace, maxLines = 1)
-                            if (bank.doubtful) {
-                                IconButton(onClick = onOpenDoubtful, modifier = Modifier.size(MasroofGlance.touchTarget)
-                                    .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
-                                    Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon),
-                                        tint = MasroofGlance.vaultAccent)
-                                }
-                            }
-                        }
-                        bank.note?.let {
-                            Text(it, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 1)
-                        }
+        val tiles: @Composable () -> Unit = {
+            banks.forEach { bank -> BankTile(bank, unknownAmount, doubtfulDescription, onOpen) { onWhyDoubtful(bank) } }
+        }
+        if (allInView) GlanceEvenTiles(MasroofSpacing.carouselGap, starts, Modifier.testTag("home-bank-strip"), MasroofGlance.bankTileMin, tiles)
+        else GlanceStrip(starts, MasroofSpacing.screenHorizontal, Modifier.testTag("home-bank-strip")) {
+            GlanceEvenTiles(MasroofSpacing.carouselGap, starts, content = tiles)
+        }
+    }
+}
+
+/**
+ * Name, figure, day: always three lines on the same baselines, also when a bank has no figure or no day. The mark is
+ * drawn over the last line's end, so its touch area never makes a tile taller than its neighbours.
+ */
+@Composable
+private fun BankTile(bank: GlanceBank, unknownAmount: String, doubtfulDescription: String, onOpen: () -> Unit, onWhy: () -> Unit) {
+    Surface(onClick = onOpen, shape = MasroofShapes.large, color = MasroofGlance.bankFace(bank.bankId), contentColor = MasroofGlance.onFace,
+        modifier = Modifier.widthIn(min = MasroofGlance.bankTileWidth).testTag("home-bank-tile").semantics { contentDescription = bank.name }) {
+        Box {
+            Column(Modifier.padding(MasroofGlance.innerGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
+                    GlanceBankMark(bank.bankId, bank.initial)
+                    if (!glanceMarkSaysName(bank.bankId)) {
+                        Text(bank.name, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, MasroofGlance.onFaceMuted) } ?: AnnotatedString(unknownAmount),
+                    style = if (bank.amount != null) MasroofGlance.figure else MasroofGlance.caption.copy(lineHeight = MasroofGlance.figure.lineHeight),
+                    color = MasroofGlance.onFace, maxLines = 1)
+                Text(bank.note.orEmpty(), Modifier.padding(end = if (bank.doubtful) MasroofGlance.doubtMarkRoom else MasroofSpacing.none),
+                    style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (bank.doubtful) {
+                IconButton(onClick = onWhy, modifier = Modifier.align(Alignment.BottomEnd).size(MasroofGlance.touchTarget)
+                    .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
+                    Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.vaultAccent)
                 }
             }
         }
@@ -263,26 +272,27 @@ fun GlanceSwipePages(
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    // 0 is the first page, 1 the second: a share of the width, so a fold or a turn keeps the page whatever the new width.
+    val offset = remember { Animatable(page.toFloat()) }
     val measured = remember { IntArray(1) }
-    fun settle(page: Int) { scope.launch { offset.animateTo(page * measured[0].toFloat(), tween(MasroofGlance.motionMillis / 2)) } }
-    // Read the offset first: it is the state that redraws the dots when the page moves.
-    val moved = offset.value
-    val onSecond = moved > 0f && moved > measured[0] / 2f
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
+    fun settle(to: Int) { page = to; scope.launch { offset.animateTo(to.toFloat(), tween(MasroofGlance.motionMillis / 2)) } }
+    // Composes again only when the nearer page changes, not on every frame of the drag.
+    val onSecond by remember { derivedStateOf { offset.value > 0.5f } }
+    Column(modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Layout(content = { Box(propagateMinConstraints = true) { first() }; Box(propagateMinConstraints = true) { second() } },
             modifier = Modifier.fillMaxWidth().clipToBounds().testTag("home-vault-pages").draggable(
                 orientation = Orientation.Horizontal,
                 state = rememberDraggableState { delta ->
-                    scope.launch { offset.snapTo((offset.value + if (rtl) delta else -delta).coerceIn(0f, measured[0].toFloat())) }
+                    scope.launch { offset.snapTo((offset.value + (if (rtl) delta else -delta) / measured[0].coerceAtLeast(1)).coerceIn(0f, 1f)) }
                 },
                 onDragStopped = { velocity ->
                     val forward = if (rtl) velocity else -velocity
                     settle(when {
                         forward > MasroofGlance.swipeVelocity -> 1
                         forward < -MasroofGlance.swipeVelocity -> 0
-                        offset.value > measured[0] / 2f -> 1
+                        offset.value > 0.5f -> 1
                         else -> 0
                     })
                 })) { measurables, constraints ->
@@ -293,12 +303,13 @@ fun GlanceSwipePages(
             val front = measurables[0].measure(Constraints(pageWidth, pageWidth, floor))
             val back = measurables[1].measure(Constraints.fixed(pageWidth, front.height))
             layout(pageWidth, front.height) {
-                val shift = offset.value.toInt()
+                val shift = (offset.value * pageWidth).toInt()
                 front.placeRelative(-shift, 0)
                 back.placeRelative(pageWidth - shift, 0)
             }
         }
-        Row(Modifier.heightIn(min = MasroofGlance.touchTarget).testTag("home-vault-dots")
+        // Low on purpose: Compose already gives a small target the full touch size around it without moving anything.
+        Row(Modifier.height(MasroofGlance.pageDotsHeight).testTag("home-vault-dots")
             .clickable(onClickLabel = if (onSecond) firstDescription else secondDescription) { settle(if (onSecond) 0 else 1) }
             .padding(horizontal = MasroofSpacing.sectionGap)
             .semantics { contentDescription = if (onSecond) secondDescription else firstDescription },
@@ -313,15 +324,17 @@ fun GlanceSwipePages(
 
 /** A sideways row whose children all take the height of the tallest, even when their text refits itself. */
 @Composable
-fun GlanceEqualHeightRow(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun GlanceEqualHeightRow(gap: Dp, modifier: Modifier = Modifier, starts: GlanceStripStarts? = null, content: @Composable () -> Unit) {
     SubcomposeLayout(modifier) { constraints ->
         val tallest = subcompose("probe", content).maxOfOrNull { it.measure(Constraints()).height } ?: 0
         val placed = subcompose("shown", content).map { it.measure(Constraints(minHeight = tallest, maxHeight = tallest)) }
         val space = gap.roundToPx()
         val total = placed.sumOf { it.width } + space * (placed.size - 1).coerceAtLeast(0)
+        val at = IntArray(placed.size)
+        for (index in 1 until placed.size) at[index] = at[index - 1] + placed[index - 1].width + space
+        starts?.pixels = at
         layout(total.coerceAtLeast(constraints.minWidth), tallest) {
-            var x = 0
-            placed.forEach { it.placeRelative(x, 0); x += it.width + space }
+            placed.forEachIndexed { index, item -> item.placeRelative(at[index], 0) }
         }
     }
 }

@@ -37,6 +37,7 @@ fun dashboardViewModelFactory(
             balanceCheckWorkflow = container.accountBalanceCheckWorkflow,
             autoReview = container.autoReviewReader,
             owedActions = container.owedItemActions,
+            ledgerWork = container.ledgerWork,
         )
     }
 }

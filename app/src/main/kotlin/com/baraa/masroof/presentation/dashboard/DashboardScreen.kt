@@ -46,6 +46,7 @@ import com.baraa.masroof.presentation.common.MasroofSectionHeader
 import com.baraa.masroof.presentation.common.SmsPermissionNotice
 import com.baraa.masroof.presentation.common.UnregisteredCardsNotice
 import com.baraa.masroof.presentation.common.ForeignCurrencyNotice
+import com.baraa.masroof.ui.components.inSecondColumn
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofSpacing
 
@@ -75,6 +76,7 @@ fun DashboardRoute(
         viewModel.refresh()
     }
     val state by viewModel.uiState.collectAsState()
+    val ledgerWork by viewModel.ledgerWork.collectAsState()
     LaunchedEffect(state.period, state.loading) {
         if (!state.loading && state.summary != null) viewModel.loadPreviousTotals()
     }
@@ -101,6 +103,7 @@ fun DashboardRoute(
         onOpenReview = onOpenReview,
         pendingApprovals = pendingApprovals,
         onOpenPendingApprovals = onOpenPendingApprovals,
+        ledgerWork = ledgerWork,
         onOpenCustomize = viewModel::openCustomizeSheet,
         onDismissCustomize = viewModel::dismissCustomizeSheet,
         onSaveCustomize = viewModel::saveCustomizeLayout,
@@ -143,6 +146,7 @@ internal fun DashboardScreen(
     onOpenReview: () -> Unit = {},
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
+    ledgerWork: com.baraa.masroof.application.maintenance.LedgerWork = com.baraa.masroof.application.maintenance.LedgerWork.NONE,
 ) {
     var labAnalysisOpen by rememberSaveable { mutableStateOf(false) }
     val labDestination by AnalyticsNavigation.target.collectAsState()
@@ -205,11 +209,12 @@ internal fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MasroofSpacing.screenHorizontal)
-                    .padding(top = MasroofSpacing.screenVertical)
+                    .padding(top = MasroofSpacing.inlineGap)
                     .padding(bottom = MasroofSpacing.screenVertical),
                 verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap),
             ) {
                 PendingApprovalStrip(pendingApprovals, onOpenPendingApprovals)
+                LedgerWorkLine(ledgerWork)
                 com.baraa.masroof.ui.glance.GlancePeriodBar(
                     label = com.baraa.masroof.application.locale.AppDigits.display(periodRangeLabel),
                     previousDescription = stringResource(R.string.dashboard_period_previous),
@@ -261,7 +266,7 @@ internal fun DashboardScreen(
                         val summary = state.summary
                         val currentAccount = state.currentAccount
                         if (summary != null && currentAccount != null) {
-                            DashboardCustomizableSections(
+                            com.baraa.masroof.ui.components.MasroofColumns { DashboardCustomizableSections(
                                 state = state,
                                 summary = summary,
                                 layout = activeLayout,
@@ -280,7 +285,7 @@ internal fun DashboardScreen(
                                 onOpenAnalytics = { labAnalysisOpen = true },
                                 onOpenCardDetail = onOpenCardDetail,
                                 onOpenDoubtful = onOpenAllTransactions,
-                            )
+                            ) }
 
                             if (summary.excludedOtherCurrencyCount > 0) {
                                 ForeignCurrencyNotice(excludedCount = summary.excludedOtherCurrencyCount)
@@ -324,15 +329,17 @@ private fun DashboardCustomizableSections(
         fleet = state.accountsFleet,
     )
 
-    layout.orderedVisibleSections().filter { it.id != DashboardSectionId.CARDS && it.id != DashboardSectionId.LOANS }.forEach { entry ->
+    val shown = layout.orderedVisibleSections().filter { it.id != DashboardSectionId.CARDS && it.id != DashboardSectionId.LOANS }
+    // Side by side on a wide page: the cash and what happened, beside what is coming and the cards.
+    val beside = if (shown.any { it.id == DashboardSectionId.ACCOUNTS }) DashboardSectionId.ACCOUNTS else DashboardSectionId.TRANSACTIONS
+    shown.forEach { entry ->
         Column(
-            modifier = Modifier.dashboardSectionFrame(entry.size, editing),
+            modifier = Modifier.inSecondColumn(entry.id == beside).dashboardSectionFrame(entry.size, editing),
         ) {
             when (entry.id) {
                 DashboardSectionId.HERO -> {
                     // All the cash; swipe it for in and out against last month.
-                    HomeDoubtLine(state.glance?.doubtfulReading, onOpenDoubtful)
-                    Spacer(Modifier.height(MasroofSpacing.sectionGap))
+                    HomeDoubtLine(state.glance?.doubtfulReading, onOpenDoubtful, Modifier.padding(bottom = MasroofGlance.tightGap))
                     HomeCashCard(state, onOpenAccountsSummary, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
                         Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY))
                 }

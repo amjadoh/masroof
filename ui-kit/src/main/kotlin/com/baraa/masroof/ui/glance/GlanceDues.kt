@@ -75,7 +75,8 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val line = MaterialTheme.colorScheme.outline
     val surface = MasroofThemeExtras.extendedColors.cardSurface
-    val marks = dues.mapNotNull { due -> due.position?.let { Triple(it.coerceIn(0f, 1f), toneColor(due.tone), due.confirmed) } }
+    val marks = rulerMarks(dues)
+    val colors = GlanceTone.entries.map { toneColor(it) }
     Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
         Canvas(Modifier.fillMaxWidth().height(MasroofGlance.rulerHeight)) {
             val inset = (MasroofGlance.rulerDot + MasroofGlance.rulerDotRing).toPx()
@@ -88,9 +89,11 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
                 val at = x(week * WEEK_SHARE)
                 drawLine(line, Offset(at, y - tick), Offset(at, y + tick), MasroofGlance.rulerLine.toPx())
             }
-            marks.forEach { (share, color, confirmed) ->
+            val radius = MasroofGlance.rulerDot.toPx()
+            val apart = (radius + MasroofGlance.rulerDotRing.toPx()) * 2 + MasroofGlance.rulerDotGap.toPx()
+            spreadMarks(marks, if (span > 0f) apart / span else 1f).forEach { (share, tone, confirmed) ->
                 val center = Offset(x(share), y)
-                val radius = MasroofGlance.rulerDot.toPx()
+                val color = colors[tone.ordinal]
                 drawCircle(surface, radius + MasroofGlance.rulerDotRing.toPx(), center)
                 if (confirmed) drawCircle(color, radius, center)
                 else drawCircle(color, radius - MasroofGlance.rulerDotRing.toPx() / 2, center, style = Stroke(MasroofGlance.rulerDotRing.toPx()))
@@ -101,6 +104,32 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
             Text(endLabel, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** One dot: where it is on the ruler, how loud, and whether everything it stands for is confirmed. */
+internal data class RulerMark(val share: Float, val tone: GlanceTone, val confirmed: Boolean) {
+    operator fun plus(other: RulerMark) = RulerMark((share + other.share) / 2, maxOf(tone, other.tone), confirmed && other.confirmed)
+}
+
+/** Payments of the same day are one dot, as loud as the loudest of them. */
+internal fun rulerMarks(dues: List<GlanceDue>): List<RulerMark> = dues.mapNotNull { due -> due.position?.let { RulerMark(it.coerceIn(0f, 1f), due.tone, due.confirmed) } }
+    .groupBy { it.share }.map { (_, same) -> same.reduce(RulerMark::plus) }.sortedBy { it.share }
+
+/**
+ * Moves dots of neighbouring days apart until no two are nearer than [apart] (a share of the ruler), each as little as
+ * possible and never past the ends. When there are more than fit, the nearest ones are drawn as one.
+ */
+internal fun spreadMarks(marks: List<RulerMark>, apart: Float): List<RulerMark> {
+    val kept = marks.sortedBy { it.share }.toMutableList()
+    while (kept.size > 1 && apart * (kept.size - 1) > 1f) {
+        val nearest = (1 until kept.size).minBy { kept[it].share - kept[it - 1].share }
+        kept[nearest - 1] = kept[nearest - 1] + kept.removeAt(nearest)
+    }
+    val at = FloatArray(kept.size) { kept[it].share }
+    for (index in 1 until at.size) at[index] = maxOf(at[index], at[index - 1] + apart)
+    if (at.isNotEmpty()) at[at.size - 1] = minOf(at.last(), 1f)
+    for (index in at.size - 2 downTo 0) at[index] = minOf(at[index], at[index + 1] - apart)
+    return kept.mapIndexed { index, mark -> mark.copy(share = at[index].coerceIn(0f, 1f)) }
 }
 
 private const val WEEK_TICKS = 5

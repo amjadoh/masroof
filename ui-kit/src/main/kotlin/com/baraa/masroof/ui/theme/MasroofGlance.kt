@@ -64,10 +64,15 @@ object MasroofGlance {
     val avatar = 32.dp
     val avatarSmall = 26.dp
     val bankTileWidth = 164.dp
+    /** The least a tile gets when all of them are in view on a wide page. */
+    val bankTileMin = 136.dp
+    /** Room the doubt mark takes at the end of a tile's last line. */
+    val doubtMarkRoom = 24.dp
     val markHorizontal = 10.dp
     val markVertical = 4.dp
     val pageDot = 6.dp
     val pageDotActive = 18.dp
+    val pageDotsHeight = 20.dp
     val swipeVelocity = 300f
     val splitBarHeight = 10.dp
     val splitBarRadius = 5.dp
@@ -81,6 +86,7 @@ object MasroofGlance {
     val rulerTick = 6.dp
     val rulerDot = 5.dp
     val rulerDotRing = 2.dp
+    val rulerDotGap = 1.dp
     val dateBadge = 48.dp
     val dateBadgeRadius = 14.dp
     val railWidth = 2.dp

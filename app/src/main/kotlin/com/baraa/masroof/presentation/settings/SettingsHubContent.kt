@@ -90,6 +90,7 @@ internal fun SettingsHubScreen(
         title = stringResource(R.string.settings_title),
         onBack = onBack,
         backContentDescription = stringResource(R.string.settings_back),
+        fillsWide = true,
     ) { contentModifier ->
         if (state.loading) {
             Column(contentModifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
@@ -139,6 +140,8 @@ internal fun SettingsHubScreen(
         }
         Column(contentModifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap)) {
+        com.baraa.masroof.ui.components.MasroofColumns {
+        com.baraa.masroof.presentation.common.MasroofColumnPart {
             if (pending > 0) PendingApprovalRow(pending, onOpenPendingApprovals)
             MasroofFormField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(MasroofOutlineIcons.Search, null, Modifier.size(MasroofReference.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -153,6 +156,8 @@ internal fun SettingsHubScreen(
                 }
                 QuickTiles(state, onSelectTheme, onSelectLanguage)
             }
+        }
+        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
             if (shown.isEmpty()) Text(stringResource(R.string.settings_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
             groupTitles.forEachIndexed { group, title ->
                 val rows = shown.filter { it.group == group }
@@ -167,6 +172,8 @@ internal fun SettingsHubScreen(
                 }
             }
             state.error?.let { Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error) }
+        }
+        }
         }
     }
 }

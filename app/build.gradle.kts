@@ -157,6 +157,7 @@ dependencies {
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
+    testImplementation(composeBom)
 
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
@@ -183,6 +184,8 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
+    // Layout at the sizes of a folding phone, without a device (AdaptiveLayoutTest).
+    testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.androidx.work.testing)
     androidTestImplementation(libs.androidx.work.testing)
 

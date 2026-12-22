@@ -85,7 +85,10 @@ fun AccountsSummaryScreen(
         title = stringResource(R.string.dashboard_accounts_summary_screen_title),
         state = state,
         onBack = onBack,
+        columns = true,
     ) {
+        com.baraa.masroof.ui.components.MasroofColumns {
+        com.baraa.masroof.presentation.common.MasroofColumnPart {
         DashboardSummaryHeroCard(
             spec = accountsSummaryHeroSpec(
                 fleet = resolveDashboardAccountsFleet(
@@ -97,6 +100,8 @@ fun AccountsSummaryScreen(
 
         SpendingTrendSection(state.spendingTrends?.accounts, stringResource(R.string.approved_accounts_daily),
             explanation = stringResource(R.string.reference_accounts_scope), role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account, chartKey = "accounts")
+        }
+        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
         MasroofSectionHeader(title = stringResource(R.string.reference_followed_accounts))
 
         val hierarchy = state.bankHierarchy
@@ -137,6 +142,8 @@ fun AccountsSummaryScreen(
                     )
                 }
             }
+        }
+        }
         }
     }
 }

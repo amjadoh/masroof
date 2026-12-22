@@ -203,7 +203,7 @@ class MainActivity : FragmentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
             MasroofTheme(darkTheme = darkTheme) {
-                MasroofScreenBackground(modifier = Modifier.fillMaxSize()) {
+                MasroofScreenBackground(modifier = Modifier.fillMaxSize(), edgeToEdge = true) {
                     val permissionLauncher = rememberLauncherForActivityResult(
                         contract = ActivityResultContracts.RequestMultiplePermissions(),
                     ) { _ ->

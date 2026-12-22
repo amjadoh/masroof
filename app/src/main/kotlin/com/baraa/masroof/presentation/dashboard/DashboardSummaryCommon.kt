@@ -23,6 +23,8 @@ fun DashboardSummaryScaffold(
     state: DashboardUiState,
     onBack: () -> Unit,
     showPeriod: Boolean = true,
+    /** The content is [com.baraa.masroof.ui.components.MasroofColumns], so a wide page is filled with two columns. */
+    columns: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -34,6 +36,7 @@ fun DashboardSummaryScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.dashboard_flow_detail_back),
+        fillsWide = columns,
     ) { contentModifier ->
         Column(
             modifier = contentModifier

@@ -96,6 +96,7 @@ fun LoansSummaryScreen(
         state = state,
         onBack = onBack,
         showPeriod = false,
+        columns = true,
     ) {
         if (followedLoans == null || !followedLoans.hasContent) {
             Text(
@@ -104,11 +105,15 @@ fun LoansSummaryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
+        com.baraa.masroof.ui.components.MasroofColumns {
+        com.baraa.masroof.presentation.common.MasroofColumnPart {
             if (followedLoans.loans.isEmpty()) Text(
                 stringResource(R.string.loans_none_running),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             ) else DashboardSummaryHeroCard(spec = loansSummaryHeroSpec(overview = followedLoans))
+        }
+        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
             followedLoans.loans.forEach { loan ->
                 LoanCompactListRow(
                     loan = loan,
@@ -117,6 +122,8 @@ fun LoansSummaryScreen(
                 )
             }
             FinishedLoansSection(followedLoans.finished, actions, finishedExpanded)
+        }
+        }
         }
     }
 }

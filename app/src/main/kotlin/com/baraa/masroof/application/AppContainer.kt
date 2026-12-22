@@ -229,7 +229,7 @@ class AppContainer(
 
     /** The waiting queue as screens count it: rows set aside automatically are left out. */
     private val userFacingReviewRepository: ReviewRepository by lazy {
-        com.baraa.masroof.application.review.auto.QuietAwareReviewRepository(reviewRepository, autoDecisionStore::quietReviewIds)
+        com.baraa.masroof.application.review.auto.QuietAwareReviewRepository(reviewRepository, autoDecisionStore::quietReviewIds) { !historyPending.value }
     }
 
     /** Approves consistent known formats and sets aside messages not worth a question; screens read and undo here. */
@@ -1018,6 +1018,8 @@ class AppContainer(
                     }
                 },
             )
+            addFactory(com.baraa.masroof.application.maintenance.HistoryCorrectionWorker.Factory(
+                startupReady = ::startupFinancialReady, awaitCorrection = { ledgerWork.first { it != com.baraa.masroof.application.maintenance.LedgerWork.UPDATING } }))
             addFactory(
                 ExchangeRateEnrichmentWorker.Factory {
                     PendingExchangeRateEnricher {
@@ -1179,7 +1181,7 @@ class AppContainer(
             beforeValidatedInstall = {
                 // The restored ledger may come from an older version: it is corrected once, like an updated one.
                 appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).edit().remove(HISTORY_CORRECTED).remove(WAITING_READ_WITH)
-                    .remove(HISTORY_ATTEMPTS).remove(HISTORY_COPY).remove(PAY_LATER_READ).commit()
+                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).commit()
                 stopAnalytics()
                 interpretationService?.invalidateForRestore()
                 com.baraa.masroof.application.analytics.AnalyticsNotifications.clear(appContext)
@@ -1338,9 +1340,12 @@ class AppContainer(
     private fun startAutoReview() {
         if (!autoReviewEnabled || !autoReviewStarted.compareAndSet(false, true)) return
         autoReviewJob = applicationScope.launch {
+            if (historyPending.value) keepRunningInBackground()
             correctHistoryAfterUpdateBestEffort()
             rereadWaitingAfterUpdateBestEffort()
             runAutoReviewBestEffort()
+            // Only now is a waiting message one that waits for the owner.
+            settleHistory()
             maintenanceCompletionSignal.completions.conflate().collect {
                 kotlinx.coroutines.delay(AUTO_REVIEW_SETTLE_MS)
                 runAutoReviewBestEffort()
@@ -1369,39 +1374,86 @@ class AppContainer(
         )
     }
 
+    /** True until the correction after an update is over (done, or given up): what waits is not known before it. */
+    private val historyPending = kotlinx.coroutines.flow.MutableStateFlow(historyCorrectionDue())
+    private val _ledgerWork = kotlinx.coroutines.flow.MutableStateFlow(if (historyPending.value) com.baraa.masroof.application.maintenance.LedgerWork.UPDATING
+        else com.baraa.masroof.application.maintenance.LedgerWork.NONE)
+    val ledgerWork: kotlinx.coroutines.flow.StateFlow<com.baraa.masroof.application.maintenance.LedgerWork> = _ledgerWork
+
+    private fun historyCorrectionDue(): Boolean = onboardingPreferencesRepository.isOnboardingCompleted() &&
+        appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).getInt(HISTORY_CORRECTED, 0) < HISTORY_CORRECTION_VERSION
+
+    private fun historyFailures(preferences: android.content.SharedPreferences): Int =
+        // Kept with the version it counts: a later correction starts from none.
+        preferences.getString(HISTORY_FAILURES, null)?.split(':')?.takeIf { it.first() == HISTORY_CORRECTION_VERSION.toString() }?.last()?.toIntOrNull() ?: 0
+
+    /** Leaving the app must not stop the correction. Without the system's help it still runs while the app is open. */
+    private fun keepRunningInBackground() {
+        try {
+            com.baraa.masroof.application.maintenance.HistoryCorrectionWorker.enqueue(WorkManager.getInstance(appContext))
+        } catch (e: Exception) {
+            appLogService.warn(AppLogCategories.TRANSACTION, "History correction only while open: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun settleHistory() {
+        val due = historyCorrectionDue()
+        val gaveUp = due && historyFailures(appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)) >= HISTORY_MAX_FAILURES
+        val counted = historyPending.value && (!due || gaveUp)
+        historyPending.value = due && !gaveUp
+        _ledgerWork.value = when {
+            gaveUp -> com.baraa.masroof.application.maintenance.LedgerWork.GAVE_UP
+            due -> com.baraa.masroof.application.maintenance.LedgerWork.RETRY
+            else -> com.baraa.masroof.application.maintenance.LedgerWork.NONE
+        }
+        // Screens loaded while it ran showed nothing waiting; they count again now.
+        if (counted) maintenanceCompletionSignal.notifyCompleted()
+    }
+
     /**
      * Once after an update that changed how messages are read or posted ([com.baraa.masroof.application.maintenance.HistoryCorrection]).
      * The mark is saved last: a pass that stopped starts over at the next start. Returns whether it ran to its end.
+     *
+     * Only an error counts as a failure. A start that ended in the middle, because the owner closed the app or the
+     * system needed its memory, says nothing about the correction, so it is never what makes the app give up.
      */
     internal suspend fun correctHistoryAfterUpdateBestEffort(): Boolean {
         if (!startupFinancialReady() || !onboardingPreferencesRepository.isOnboardingCompleted()) return false
         val preferences = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)
         if (!preferences.getBoolean(PAY_LATER_READ, false) && readPayLaterHistory()) preferences.edit().putBoolean(PAY_LATER_READ, true).commit()
         if (preferences.getInt(HISTORY_CORRECTED, 0) >= HISTORY_CORRECTION_VERSION) return false
-        // Kept with the version it counts: a later correction starts from none.
-        val attempts = preferences.getString(HISTORY_ATTEMPTS, null)?.split(':')?.takeIf { it.first() == HISTORY_CORRECTION_VERSION.toString() }?.last()?.toIntOrNull() ?: 0
-        if (attempts >= HISTORY_MAX_ATTEMPTS) {
-            appLogService.warn(AppLogCategories.TRANSACTION, "History correction after update did not finish in $attempts starts: the old movements stay")
+        val failures = historyFailures(preferences)
+        if (failures >= HISTORY_MAX_FAILURES) {
+            appLogService.warn(AppLogCategories.TRANSACTION, "History correction after update failed $failures times: the old movements stay")
+            if (!autoReviewStarted.get()) settleHistory()
             return false
         }
+        var correcting = false
         return try {
             keepLedgerBeforeCorrection(preferences)
-            // Written before it starts, so a start that ended the process counts too.
-            check(preferences.edit().putString(HISTORY_ATTEMPTS, "$HISTORY_CORRECTION_VERSION:${attempts + 1}").commit())
+            correcting = true
             messagePatternsWorkflow.load()
             statementLinesCovered.observe()
             val result = historyCorrection.run()
+            correcting = false
             enrichExchangeRatesBestEffort()
-            preferences.edit().putInt(HISTORY_CORRECTED, HISTORY_CORRECTION_VERSION).remove(HISTORY_ATTEMPTS).commit()
+            preferences.edit().putInt(HISTORY_CORRECTED, HISTORY_CORRECTION_VERSION).remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).commit()
             appLogService.info(AppLogCategories.TRANSACTION, "History corrected after update: read=${result.reread} rebuilt=${result.rebuilt} " +
                 "kept=${result.kept} heldMillis=${result.heldMillis}")
+            if (!autoReviewStarted.get()) settleHistory()
             maintenanceCompletionSignal.notifyCompleted()
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            // The old movements still stand; the next start tries again.
+        } catch (e: Throwable) {
+            // The old movements still stand; the next start tries again. Running out of memory is an error like any other,
+            // but a database that is closing for a restart is not one, and neither is a copy that found no room.
+            if (e !is Exception && e !is OutOfMemoryError) throw e
+            if (correcting && e !is com.baraa.masroof.data.room.DatabaseRestartRequiredException) {
+                preferences.edit().putString(HISTORY_FAILURES, "$HISTORY_CORRECTION_VERSION:${failures + 1}").commit()
+            }
             appLogService.warn(AppLogCategories.TRANSACTION, "History correction after update stopped: ${e.javaClass.simpleName}")
+            if (!autoReviewStarted.get()) settleHistory()
             false
         }
     }
@@ -1524,9 +1576,15 @@ private const val AUTO_REVIEW_PREFS = "auto_review"
 /** The last [HISTORY_CORRECTION_VERSION] this ledger went through. */
 private const val HISTORY_CORRECTED = "history_corrected"
 
-/** `version:count` of the starts that began a correction and did not finish it. */
-private const val HISTORY_ATTEMPTS = "history_correction_attempts"
-private const val HISTORY_MAX_ATTEMPTS = 3
+/** `version:count` of the times an error stopped a correction. */
+private const val HISTORY_FAILURES = "history_correction_failures"
+private const val HISTORY_MAX_FAILURES = 3
+
+/**
+ * 0.4.0 counted every start here, so closing the app three times made it give up. The count is not read any more: such
+ * a ledger is corrected after all, and one already corrected is not touched.
+ */
+private const val HISTORY_STARTS_BEFORE = "history_correction_attempts"
 
 /** The folder of the copy kept before the correction of this ledger. */
 private const val HISTORY_COPY = "history_correction_copy"

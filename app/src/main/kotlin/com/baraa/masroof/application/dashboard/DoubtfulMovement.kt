@@ -59,9 +59,11 @@ object DoubtfulMovements {
      * one the message named, or the bank's only account with a balance; a movement that fits no single account
      * moves none (it still counts in the month's totals).
      */
-    fun applyTo(balances: List<AccountBalance>, movementStart: Map<String, Instant>, movements: List<DoubtfulMovement>): List<AccountBalance> {
+    fun applyTo(balances: List<AccountBalance>, movementStart: Map<String, Instant>, movements: List<DoubtfulMovement>,
+        zoneId: ZoneId = ZoneId.systemDefault()): List<AccountBalance> {
         if (movements.isEmpty() || balances.isEmpty()) return balances
         val delta = hashMapOf<String, BigDecimal>()
+        val latest = hashMapOf<String, LocalDate>()
         for (movement in movements) {
             val inBank = balances.filter { it.bank.id == movement.bankId && it.balance.currency == movement.amount.currency }
             val named = movement.accountLast4?.let { digits -> inBank.filter { sameAccount(it.maskedNumber, digits) } }.orEmpty()
@@ -69,12 +71,14 @@ object DoubtfulMovements {
             val key = "${target.bank.id}:${target.maskedNumber}"
             if (movementStart[key]?.let { movement.occurredAt.isBefore(it) } != false) continue
             delta.merge(key, if (movement.incoming) movement.amount.amount else movement.amount.amount.negate(), BigDecimal::add)
+            latest.merge(key, movement.occurredAt.atZone(zoneId).toLocalDate(), ::maxOf)
         }
         return balances.map { balance ->
             val change = delta["${balance.bank.id}:${balance.maskedNumber}"] ?: return@map balance
             balance.copy(
                 movementSinceOpening = SignedMoneyAmount(balance.movementSinceOpening.amount.add(change), balance.movementSinceOpening.currency),
                 includesDoubtful = true,
+                lastMovement = listOfNotNull(balance.lastMovement, latest["${balance.bank.id}:${balance.maskedNumber}"]).maxOrNull(),
             )
         }
     }

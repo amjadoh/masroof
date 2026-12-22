@@ -149,20 +149,27 @@ class DashboardProjectionBuilder(
                 endExclusive = BALANCE_WINDOW_END,
             )
             val prepared = prepare(transactions, context.cardRegistry, BALANCE_WINDOW_END)
+            val debitCardScope = DebitCardScopeFactory.fromRegistry(
+                cards = context.cardRegistry,
+                parsedRecords = prepared.evidence.parsedRecords,
+                registryAccounts = context.ownedAccounts,
+            )
+            val touched = AccountTransactionInvolvementResolver.buildIndex(prepared.transactions, prepared.evidence.parsedRecords,
+                group.map { owned.getValue(it.key) }, debitCardScope)
             val summaries = OwnedAccountPeriodSummaryCalculator.summarize(
                 ownedAccounts = group.map { owned.getValue(it.key) },
                 transactions = prepared.transactions,
                 parsedRecords = prepared.evidence.parsedRecords,
                 primaryCurrency = primaryCurrency,
                 sarEquivalents = prepared.sarAmounts,
-                debitCardScope = DebitCardScopeFactory.fromRegistry(
-                    cards = context.cardRegistry,
-                    parsedRecords = prepared.evidence.parsedRecords,
-                    registryAccounts = context.ownedAccounts,
-                ),
+                debitCardScope = debitCardScope,
             )
-            AccountBalanceCalculator.balances(group, summaries)
-        })
+            AccountBalanceCalculator.balances(group, summaries).map { balance ->
+                val account = FinancialContainerIdFactory.accountId(balance.bank, balance.maskedNumber)
+                balance.copy(lastMovement = prepared.transactions.filter { account in touched[it.id].orEmpty() }
+                    .maxOfOrNull { it.occurredAt }?.atZone(zoneId)?.toLocalDate())
+            }
+        }, zoneId = zoneId)
     }
 
     private class Prepared(

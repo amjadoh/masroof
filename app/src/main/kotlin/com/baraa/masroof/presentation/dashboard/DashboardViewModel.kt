@@ -64,6 +64,9 @@ class DashboardViewModel(
     private val autoReview: com.baraa.masroof.application.review.auto.AutoReviewReader? = null,
     /** What the three-dots menus of loans, schedules and commitments do; null where nothing can be changed. */
     val owedActions: com.baraa.masroof.application.commitment.OwedItemActions? = null,
+    /** Whether movements already recorded are being corrected after an update. */
+    val ledgerWork: kotlinx.coroutines.flow.StateFlow<com.baraa.masroof.application.maintenance.LedgerWork> =
+        MutableStateFlow(com.baraa.masroof.application.maintenance.LedgerWork.NONE),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
