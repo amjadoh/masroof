@@ -106,7 +106,9 @@ android {
             // The feature-export test enrolls only explicitly reviewed corpus ids.
             it.inputs.file(rootProject.file("ml-assist/tools/corpus-splits.json"))
                 .withPathSensitivity(PathSensitivity.RELATIVE)
-            listOf("MASROOF_CORPUS_SPLITS", "MASROOF_REVIEWED_CORPUS", "MASROOF_FEATURE_EXPORT").forEach { name ->
+            // The owner's private measurement reruns whenever its inputs are named (FiveBankPrivateMeasureTest).
+            listOf("MASROOF_CORPUS_SPLITS", "MASROOF_REVIEWED_CORPUS", "MASROOF_FEATURE_EXPORT",
+                "MASROOF_PRIVATE_SMS", "MASROOF_PRIVATE_REPORT", "MASROOF_PRIVATE_ACCOUNTS").forEach { name ->
                 it.inputs.property(name, providers.environmentVariable(name).orElse(""))
             }
             System.getenv("MASROOF_REVIEWED_CORPUS")?.let { path -> it.inputs.file(path) }

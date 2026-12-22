@@ -284,7 +284,8 @@ class FiveBankSmsTest {
             val config = MessagePatternConfigurationCodec.decode(File("src/main/assets/bank-patterns/$bank.patterns.json").readText())
             MessagePatternSmsAdapter(config.banks.single(), PatternFactInterpreter(config))
         }
-        private fun configuredConfiguration(bank: String): com.baraa.masroof.engine.bank.patterns.MessagePatternConfiguration {
+        /** The bank's shipped patterns as a set-up owner has them: each message with no account of its own lands on [account]. */
+        internal fun configuredConfiguration(bank: String, account: String = "1234"): com.baraa.masroof.engine.bank.patterns.MessagePatternConfiguration {
             val config = MessagePatternConfigurationCodec.decode(File("src/main/assets/bank-patterns/$bank.patterns.json").readText())
             return config.copy(banks = config.banks.map { definition -> definition.copy(patterns = definition.patterns.map { pattern ->
                 val contract = requireNotNull(pattern.factContract)
@@ -292,10 +293,11 @@ class FiveBankSmsTest {
                 if (family !in setOf("PURCHASE", "TRANSFER_IN", "TRANSFER_OUT", "REFUND", "WITHDRAWAL", "FEE", "FINANCING_INSTALLMENT")) pattern
                 else pattern.copy(revision = pattern.revision + 1, factContract = contract.copy(version = 2, currency = Currency.SAR,
                     accountBindings = listOf(PatternAccountBinding(if (family in setOf("TRANSFER_IN", "REFUND")) PatternAccountRole.DESTINATION else PatternAccountRole.SOURCE,
-                        BankId(bank), "1234"))))
+                        BankId(bank), account))))
             }) })
         }
-        private fun configuredAdapter(bank: String) = configuredConfiguration(bank).let { MessagePatternSmsAdapter(it.banks.single(), PatternFactInterpreter(it)) }
+        internal fun configuredAdapter(bank: String, account: String = "1234") =
+            configuredConfiguration(bank, account).let { MessagePatternSmsAdapter(it.banks.single(), PatternFactInterpreter(it)) }
         fun cases(): List<BankSmsAdapterContractCase> = adapters.map { (bank, adapter) ->
             val fixtures = rows.filter { it.text("bankId") == bank }
             val sender = fixtures.first().text("sender")

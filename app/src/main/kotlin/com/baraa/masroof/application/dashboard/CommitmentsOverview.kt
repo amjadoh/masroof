@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.dashboard
 
 import com.baraa.masroof.application.commitment.CommitmentPauseTransitions
+import com.baraa.masroof.application.commitment.ScheduledPaymentState
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Commitment
@@ -9,6 +10,7 @@ import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.period.FinancialPeriod
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -27,6 +29,8 @@ enum class CommitmentDashboardSource {
     LOAN,
     /** A bank account with a negative balance: the shortfall to pay back. */
     ACCOUNT_OVERDRAFT,
+    /** One dated payment of a payment schedule: a financing typed in by hand, or a pay-later order. */
+    SCHEDULE,
 }
 
 data class CommitmentDashboardRow(
@@ -47,6 +51,13 @@ data class CommitmentDashboardRow(
     val previousAmount: Money? = null,
     /** For [CommitmentDashboardSource.ACCOUNT_OVERDRAFT]: the day of the reference balance the shortfall was worked out from. */
     val referenceAsOf: LocalDate? = null,
+    /** For [CommitmentDashboardSource.SCHEDULE]: the schedule, this payment's number, how many it has, and what is left of it. */
+    val scheduleId: String? = null,
+    val installmentNumber: Int? = null,
+    val installmentCount: Int? = null,
+    val scheduleRemaining: Money? = null,
+    /** False while the amount or the number of payments is worked out, not stated. */
+    val scheduleConfirmed: Boolean = true,
 ) {
     /** Calendar days from [today] to the expected date: 0 today, 1 tomorrow, negative when late; null without a date. */
     fun daysUntil(today: LocalDate): Long? = expectedDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
@@ -96,11 +107,25 @@ object CommitmentsOverviewBuilder {
         accountBalances: List<AccountBalance> = emptyList(),
         /** Charges before the period, so a subscription expects what it last cost (bank fees included). */
         paymentHistory: List<FinancialTransaction> = emptyList(),
+        /** Transfers that paid a financing off ([FinanceCompanyPolicy.SETTLEMENT]), from any time: they close its commitment. */
+        settlements: List<FinancialTransaction> = emptyList(),
+        /** Every payment of the stored payment schedules, with what the movements show about it. */
+        scheduledPayments: List<ScheduledPaymentState> = emptyList(),
     ): CommitmentsOverview {
         val sources = transactions.associateBy { it.id }
-        val visibleCommitments = commitments.filter { isCommitmentVisibleInPeriod(it, salaryPeriod, zoneId) }
-            .filter { occurrencesInPeriod(it, salaryPeriod).isNotEmpty() }.sortedBy { it.id }
         val start = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
+        val visibleCommitments = commitments.filter { isCommitmentVisibleInPeriod(it, salaryPeriod, zoneId) }
+            .filter { occurrencesInPeriod(it, salaryPeriod).isNotEmpty() }
+            // A financing paid off before this period has nothing left to pay.
+            .filterNot { commitment ->
+                settlements.any { paidOff ->
+                    // A transfer of one installment's size is that month's installment, not the end of the financing.
+                    paidOff.occurredAt < start && FinanceCompanyPolicy.isSettlement(paidOff) &&
+                        paidOff.amount.currency == commitment.amount.currency && paidOff.amount.amount > commitment.amount.amount &&
+                        matchesCommitmentPayment(paidOff, commitment, primaryCurrency, sarEquivalents,
+                            source = sources[commitment.sourceTransactionId], identities = paymentIdentities)
+                }
+            }.sortedBy { it.id }
         val end = FinancialPeriodPolicy.toExclusiveEndInstant(salaryPeriod.endDateExclusive, zoneId)
         val owners = transactions.filter { it.occurredAt >= start && it.occurredAt < end }.associate { tx ->
             val matching = visibleCommitments.filter { c -> matchesCommitmentPayment(tx, c, primaryCurrency, sarEquivalents,
@@ -130,6 +155,7 @@ object CommitmentsOverviewBuilder {
             )
             addAll(buildLoanRows(loansOverview, salaryPeriod, zoneId))
             addAll(buildOverdraftRows(accountBalances, primaryCurrency))
+            addAll(buildScheduleRows(scheduledPayments, salaryPeriod, primaryCurrency))
         }.sortedWith(DISPLAY_ORDER)
 
         if (rows.isEmpty()) {
@@ -155,6 +181,32 @@ object CommitmentsOverviewBuilder {
             currency = primaryCurrency,
         )
     }
+
+    /**
+     * A schedule's payments that fall in the period, and the unpaid ones before it (they are late, not gone).
+     * A paid payment shows what was actually taken.
+     */
+    internal fun buildScheduleRows(states: List<ScheduledPaymentState>, salaryPeriod: FinancialPeriod,
+        primaryCurrency: Currency): List<CommitmentDashboardRow> =
+        states.filter { it.amount.currency == primaryCurrency && it.payment.dueDate.isBefore(salaryPeriod.endDateExclusive) }
+            .filter { state -> if (state.paid) !state.payment.dueDate.isBefore(salaryPeriod.startDate) else true }
+            .map { state ->
+                CommitmentDashboardRow(
+                    key = "schedule:${state.schedule.id}#${state.payment.number}",
+                    source = CommitmentDashboardSource.SCHEDULE,
+                    displayName = state.schedule.name,
+                    amount = state.amount,
+                    expectedDate = state.payment.dueDate,
+                    status = if (state.paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
+                    paymentTransactionId = state.paidBy?.id,
+                    accountKey = state.schedule.accountKey,
+                    scheduleId = state.schedule.id,
+                    installmentNumber = state.payment.number,
+                    installmentCount = state.count,
+                    scheduleRemaining = state.remaining,
+                    scheduleConfirmed = state.schedule.confirmed,
+                )
+            }
 
     /** Each overdrawn account is a commitment for its shortfall until its balance is back to zero. */
     internal fun buildOverdraftRows(balances: List<AccountBalance>, primaryCurrency: Currency): List<CommitmentDashboardRow> =
@@ -353,6 +405,7 @@ object CommitmentsOverviewBuilder {
             if (!paid && loan.remainingBalance?.amount?.signum() == 0) {
                 return@mapNotNull null
             }
+            if (!paid && looksClosed(loan, salaryPeriod, zoneId)) return@mapNotNull null
             val amount = when {
                 paid -> Money(loan.salaryPeriodPayment.amount, loan.salaryPeriodPayment.currency)
                 loan.latestInstallmentAmount != null -> loan.latestInstallmentAmount
@@ -381,6 +434,18 @@ object CommitmentsOverviewBuilder {
         while (next.isBefore(salaryPeriod.startDate)) { months++; next = last.plusMonths(months) }
         return next
     }
+
+    /**
+     * A loan that took no installment for [CLOSED_AFTER_MONTHS] months before this period is closed (paid off early or
+     * moved): it stops showing a payment date. Its next installment message brings it back by itself.
+     */
+    internal fun looksClosed(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): Boolean {
+        val last = loan.latestInstallmentAsOf?.atZone(zoneId)?.toLocalDate() ?: return false
+        return last.plusMonths(CLOSED_AFTER_MONTHS).isBefore(salaryPeriod.startDate)
+    }
+
+    /** Two missed monthly installments and a few days of slack. */
+    private const val CLOSED_AFTER_MONTHS = 3L
 
     internal fun isCommitmentVisibleInPeriod(
         commitment: Commitment,
@@ -505,7 +570,7 @@ object CommitmentsOverviewBuilder {
         source: FinancialTransaction? = null,
         identities: Map<String, CommitmentPaymentIdentity> = emptyMap(),
     ): Boolean {
-        if (!CommitmentPaymentIdentity.supports(transaction.type)) return false
+        if (!CommitmentPaymentIdentity.supports(transaction)) return false
         val txAmount = TransactionAmountResolver.effectiveAmount(
             tx = transaction,
             primaryCurrency = primaryCurrency,

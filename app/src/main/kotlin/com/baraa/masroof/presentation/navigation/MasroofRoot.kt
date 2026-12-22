@@ -400,6 +400,8 @@ private fun MasroofContent(
                             openLoans(loan = row.loanKey, exitsSummary = true)
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
                             push(HomeDestination.AccountsSummary)
+                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
+                            openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->
                             openSettings(launch = SettingsLaunchRequest(SettingsDestination.CommitmentDetail(id)))
                         }

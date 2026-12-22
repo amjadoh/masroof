@@ -37,7 +37,8 @@ data class CurrentAccountTransactionScope(
                     if (matchesOwnedContainer(linkedAccountId)) return true
                 }
                 return when (mode) {
-                    AccountFlowScopeMode.Fleet -> tx.type in TRUSTED_OWNED_SOURCE_TYPES
+                    // A pay-later installment paid with the debit card is still money out of the owner's accounts.
+                    AccountFlowScopeMode.Fleet -> tx.type in TRUSTED_OWNED_SOURCE_TYPES || tx.type == FinancialTransactionType.LOAN_REPAYMENT
                     AccountFlowScopeMode.SingleAccount -> false
                 }
             }

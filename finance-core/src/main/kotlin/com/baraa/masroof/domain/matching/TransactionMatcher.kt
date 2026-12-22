@@ -293,6 +293,12 @@ object TransactionMatcher {
      */
     private val IBAN_HOST: Map<Bank, Bank> = mapOf(Bank("BANK_BARQ") to Bank("BANK_ANB"))
 
+    /**
+     * The banks whose accounts carry IBANs of [stated]: a transfer «عبر [stated]» to an IBAN ending in the digits of
+     * the owner's account in one of them went to that account, whether or not that bank's own message ever arrives.
+     */
+    fun banksHostedBy(stated: Bank): List<Bank> = IBAN_HOST.filterValues { it == stated }.keys.toList()
+
     /** True when a leg that names [stated] as the other side's bank describes [actual] (the same bank or its IBAN host). */
     fun namesBank(stated: Bank, actual: Bank): Boolean = stated == actual || IBAN_HOST[actual] == stated
 

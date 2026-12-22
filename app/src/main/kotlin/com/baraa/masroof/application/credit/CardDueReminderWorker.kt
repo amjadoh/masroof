@@ -48,6 +48,7 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
             // The current period's overview already carries the next period's rows when the next 30 days reach into it.
             val rows = overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows
             CommitmentDueReminders.publish(applicationContext, rows, today)
+            CommitmentPaymentAlerts.publish(applicationContext, rows, overview.accountBalances, today)
             Result.success()
         }
     } catch (e: kotlinx.coroutines.CancellationException) {

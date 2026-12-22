@@ -34,6 +34,8 @@ fun SettingsCommitmentsScreen(
     onListTabChange: (CommitmentsListTab) -> Unit = {},
     onToggle: (ManagedCommitmentUi) -> Unit = {},
     onDelete: (ManagedCommitmentUi) -> Unit = {},
+    /** Payment schedules (a financing typed in by hand, pay-later orders), above the list. */
+    schedules: (@Composable () -> Unit)? = null,
 ) {
     var deleteTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<ManagedCommitmentUi?>(null) }
     deleteTarget?.let { target ->
@@ -54,6 +56,7 @@ fun SettingsCommitmentsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap),
         ) {
+            schedules?.invoke()
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap), verticalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap)) {
                 listOf(CommitmentsListTab.ACTIVE to R.string.settings_commitments_tab_active,
                     CommitmentsListTab.DISABLED to R.string.settings_commitments_tab_disabled,

@@ -61,6 +61,8 @@ class HistoricalSmsScanner(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val coverageCompleted: suspend (Instant?, Instant) -> Unit = { _, _ -> },
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
+    /** Tamara and Tabby are not banks: their messages only say which payments are coming. */
+    private val payLater: com.baraa.masroof.application.commitment.PayLaterIntake? = null,
 ) {
     /** A bank scope filters through the existing router, not a user-selected-bank override.
      * Unattributed suspicions remain the responsibility of the full inbox scan.
@@ -140,6 +142,7 @@ class HistoricalSmsScanner(
                             continue
                         }
 
+                        payLater?.offer(rawSms.sender, rawSms.body, rawSms.receivedAt)
                         when (val outcome = batch.ingest(rawSms)) {
                             is SmsIngestionResult.Duplicate -> duplicates++
                             is SmsIngestionResult.NotRelevant -> notRelevant++

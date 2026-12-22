@@ -2,7 +2,13 @@ package com.baraa.masroof.application.dashboard
 
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
 import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.model.FinancialTransaction
+import com.baraa.masroof.domain.model.FinancialTransactionType
+import com.baraa.masroof.domain.period.FinancialPeriodPolicy
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
+import java.time.Instant
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -89,6 +95,17 @@ data class MoneyAtAGlance(
             balances = overview.accountBalances,
             owned = overview.ownedAccountPeriodSummaries.map { it.bank to it.maskedNumber },
             month = monthFlow(overview.currentAccount.accountFlow(), overview.creditFacilities)?.let {
+                outsideTheAccountFlow(
+                    month = it,
+                    transactions = overview.transactions,
+                    prepaidCardIds = overview.creditFacilities.prepaidCards
+                        .map { card -> FinancialContainerIdFactory.cardId(card.bank, card.last4) }.toSet(),
+                    ownedAccountIds = overview.ownedAccountContainerIds,
+                    sarEquivalents = overview.labSarEquivalents,
+                    start = FinancialPeriodPolicy.toInclusiveStartInstant(overview.period.startDate, overview.zoneId),
+                    endExclusive = FinancialPeriodPolicy.toExclusiveEndInstant(overview.period.endDateExclusive, overview.zoneId),
+                )
+            }?.let {
                 DoubtfulMovements.addTo(it, overview.doubtfulMovements, overview.period.startDate, overview.period.endDateExclusive, overview.zoneId)
             },
             commitments = overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
@@ -132,6 +149,37 @@ data class MoneyAtAGlance(
             val outflow = if (gross.amount >= flow.accountRefunds.amount) gross - flow.accountRefunds else Money.zero(Currency.SAR)
             return MonthFlow(inflow, outflow)
         }
+
+        /**
+         * Two corrections the account flow cannot make by itself:
+         * - what a prepaid (traveler) card paid for is spending, in SAR at the message's rate; its top-up from the
+         *   account was only the owner's money changing place, so nothing is counted twice;
+         * - a transfer that paid a financing off ([FinanceCompanyPolicy.SETTLEMENT]) left the account but is not
+         *   spending: the debt it closed was never income.
+         */
+        fun outsideTheAccountFlow(month: MonthFlow, transactions: List<FinancialTransaction>, prepaidCardIds: Set<String>,
+            ownedAccountIds: Set<String>, sarEquivalents: Map<String, Money>, start: Instant, endExclusive: Instant): MonthFlow {
+            fun sar(tx: FinancialTransaction): BigDecimal? =
+                if (tx.amount.currency == Currency.SAR) tx.amount.amount
+                else sarEquivalents[tx.id]?.takeIf { it.currency == Currency.SAR }?.amount
+            var added = BigDecimal.ZERO
+            var removed = BigDecimal.ZERO
+            for (tx in transactions.distinctBy { it.id }) {
+                if (tx.occurredAt < start || tx.occurredAt >= endExclusive) continue
+                val amount = sar(tx) ?: continue
+                when {
+                    FinanceCompanyPolicy.isSettlement(tx) && tx.sourceContainerId in ownedAccountIds -> removed += amount
+                    tx.type == FinancialTransactionType.REFUND && tx.destinationContainerId in prepaidCardIds -> removed += amount
+                    tx.sourceContainerId in prepaidCardIds && tx.type in PREPAID_SPENDING_TYPES -> added += amount
+                }
+            }
+            if (added.signum() == 0 && removed.signum() == 0) return month
+            val outflow = month.outflow.amount.add(added).subtract(removed).max(BigDecimal.ZERO)
+            return MonthFlow(month.inflow, Money.of(outflow, Currency.SAR))
+        }
+
+        private val PREPAID_SPENDING_TYPES = setOf(FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT,
+            FinancialTransactionType.FEE, FinancialTransactionType.LOAN_REPAYMENT)
 
         fun cards(credit: CreditFacilitiesOverview): List<CardGlance> = credit.facilities.map { facility ->
             val due = facility.facilityDue
@@ -226,7 +274,7 @@ object CommitmentDues {
         for (i in dated.indices) for (j in i + 1 until dated.size) {
             val a = dated[i]
             val b = dated[j]
-            // Only the user's own entry can repeat a bank debt; a loan and a card statement are never the same debt.
+            // Only the user's own entry can repeat a bank debt; a loan, a card statement and a schedule are never the same debt.
             if (a.source != CommitmentDashboardSource.USER && b.source != CommitmentDashboardSource.USER) continue
             if (a.key in dropped || b.key in dropped || a.source == b.source) continue
             if (!sameAmount(a.amount, b.amount)) continue
@@ -257,6 +305,8 @@ object CommitmentDues {
 
     private fun certainty(row: CommitmentDashboardRow): DueCertainty = when {
         row.paymentMatchIssue != null -> DueCertainty.DOUBTFUL
+        // The owner typed the schedule in, or the service's own message stated it.
+        row.source == CommitmentDashboardSource.SCHEDULE && row.scheduleConfirmed -> DueCertainty.CONFIRMED
         // The balance runs forward from a reference through every message; one missed message is enough to push it
         // below zero, so a shortfall is never a confirmed debt.
         row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> DueCertainty.DOUBTFUL
@@ -269,8 +319,9 @@ object CommitmentDues {
     private fun rank(source: CommitmentDashboardSource): Int = when (source) {
         CommitmentDashboardSource.LOAN -> 0
         CommitmentDashboardSource.CREDIT_CARD -> 1
-        CommitmentDashboardSource.USER -> 2
-        CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> 3
+        CommitmentDashboardSource.SCHEDULE -> 2
+        CommitmentDashboardSource.USER -> 3
+        CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> 4
     }
 
     private fun sameAmount(a: Money, b: Money): Boolean = a.currency == b.currency &&

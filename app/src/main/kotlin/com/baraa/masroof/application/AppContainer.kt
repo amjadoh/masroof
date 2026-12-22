@@ -204,6 +204,16 @@ class AppContainer(
 
     /** Automatic decisions log (local file, outside the database and the backup). */
     val autoDecisionStore = com.baraa.masroof.data.autoreview.AutoDecisionStore(appContext)
+    val paymentScheduleStore = com.baraa.masroof.data.schedule.PaymentScheduleStore(appContext)
+    val payLaterIntake = com.baraa.masroof.application.commitment.PayLaterIntake(
+        all = paymentScheduleStore::all, put = { paymentScheduleStore.put(it) }, zoneId = java.time.ZoneId.systemDefault(),
+        onChanged = { maintenanceCompletionSignal.notifyCompleted() })
+    val paymentScheduleBook = com.baraa.masroof.application.commitment.PaymentScheduleBook(
+        all = paymentScheduleStore::all, put = { paymentScheduleStore.put(it, restore = true) },
+        remove = paymentScheduleStore::delete, mark = paymentScheduleStore::markPaid,
+        movementsBetween = { from, until -> financialTransactionRepository.listOccurredBetween(from, until) },
+        zoneId = java.time.ZoneId.systemDefault(),
+        onChanged = { maintenanceCompletionSignal.notifyCompleted() })
 
     /** The waiting queue as screens count it: rows set aside automatically are left out. */
     private val userFacingReviewRepository: ReviewRepository by lazy {
@@ -649,6 +659,7 @@ class AppContainer(
             sarEquivalentResolver = TransactionSarEquivalentResolver(ForeignSarMarketRateProvider { _, _ -> null }),
             openingBalances = accountOpeningBalanceStore,
             doubtfulMovements = com.baraa.masroof.application.dashboard.DoubtfulMovementSource { autoReviewWorkflow.standing() },
+            paymentSchedules = com.baraa.masroof.application.commitment.PaymentScheduleSource { paymentScheduleStore.all() },
             // Lazy: the companion workflow is declared below and only read when a dashboard loads.
             cardDueSource = com.baraa.masroof.application.dashboard.CardDueSource { rows ->
                 cardCompanionWorkflow.asCardDueSource().dues(rows)
@@ -812,6 +823,7 @@ class AppContainer(
                 LiveCaptureRecoveryWorker.enqueue(WorkManager.getInstance(appContext), receivedAfter)
             },
             clock = clock,
+            payLater = payLaterIntake,
         )
 
     val workerFactory: WorkerFactory =
@@ -825,6 +837,18 @@ class AppContainer(
                 ) {
                     maintenanceCompletionSignal.notifyCompleted()
                     com.baraa.masroof.application.export.FinanceSync.onNewRecord(appContext)
+                    // A debit that just arrived takes its "was it taken?" and "balance is short" alerts down at once.
+                    if (com.baraa.masroof.application.credit.CommitmentPaymentAlerts.hasActive(appContext)) applicationScope.launch {
+                        try {
+                            com.baraa.masroof.application.credit.CommitmentPaymentAlerts.refresh(appContext, postNew = false) {
+                                dashboardService.loadOverview(it)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // The morning check brings the alerts in step.
+                        }
+                    }
                 },
             )
             addFactory(
@@ -882,6 +906,7 @@ class AppContainer(
         coverageCompleted = { after, started -> databaseAccessGate.withAccess {
             com.baraa.masroof.application.analytics.AnalysisCoverageStore.recordScan(appContext, after, started)
         } },
+        payLater = payLaterIntake,
     )
 
     /**

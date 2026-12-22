@@ -89,4 +89,61 @@ class FinanceExportTest {
         }
         assertEquals(1, FinanceExport.batches(emptyList(), emptyList(), emptyList(), now).size)
     }
+
+    @Test fun whatIsLeftOfALoanIsListedAsALoanNeverAsAnAccountBalance() {
+        // The installment message names the account it was taken from and says what is left of the loan.
+        val installment = fact("i1", "2026-12-07T10:00:00Z", "4000.00", account = "****1111")
+            .copy(messageFamily = "FINANCING_INSTALLMENT", loanType = "PERSONAL", outstandingBalanceDecimal = "52000.00", outstandingBalanceCurrency = "SAR")
+        val onlyLoan = fact("i2", "2026-12-08T10:00:00Z", null, account = "****2222")
+            .copy(messageFamily = "FINANCING_INSTALLMENT", loanType = "PERSONAL", outstandingBalanceDecimal = "52000.00", outstandingBalanceCurrency = "SAR")
+        val balances = FinanceExport.balances(listOf(installment, onlyLoan))
+        val account = balances.single()
+        assertEquals("account:SNB:1111", account["key"]!!.jsonPrimitive.content)
+        assertEquals(400000L, account["available"]!!.jsonPrimitive.long)
+        assertEquals("null", account["outstanding"].toString())
+
+        val loan = FinanceExport.loan(FinanceExport.Loan("BANK_TEST", "PERSONAL", "Test loan", 5200000L, 150000L, Instant.parse("2026-12-07T10:00:00Z")))
+        assertEquals("loan:BANK_TEST:PERSONAL", loan["key"]!!.jsonPrimitive.content)
+        assertEquals(5200000L, loan["outstanding"]!!.jsonPrimitive.long)
+        assertEquals(150000L, loan["installment"]!!.jsonPrimitive.long)
+    }
+
+    @Test fun aCardCarriesItsLimitAndWhatIsDueAndWhen() {
+        val cards = listOf(FinanceExport.Card("SAB", "4321", 1500000L, 230050L, java.time.LocalDate.parse("2026-12-25")),
+            // Known from its setup only: no balance message yet.
+            FinanceExport.Card("SAB", "7777", 500000L, null, null),
+            FinanceExport.Card("SAB", "8888", null, null, null))
+        val b = FinanceExport.balances(listOf(fact("1", "2026-12-05T10:00:00Z", "80.25", card = "4321")), cards = cards, now = now)
+        assertEquals(listOf("card:SAB:4321", "card:SAB:7777"), b.map { it["key"]!!.jsonPrimitive.content })
+        assertEquals(1500000L, b[0]["limit"]!!.jsonPrimitive.long)
+        assertEquals(230050L, b[0]["due"]!!.jsonPrimitive.long)
+        assertEquals("2026-12-25", b[0]["due_date"]!!.jsonPrimitive.content)
+        assertEquals(8025L, b[0]["available"]!!.jsonPrimitive.long)
+        assertEquals(500000L, b[1]["limit"]!!.jsonPrimitive.long)
+        assertEquals("null", b[1]["available"].toString())
+        assertEquals("2026-12-21T10:00:00Z", b[1]["at"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun theFirstBatchCarriesLoansAndInstallmentsWithTheirNumberAndWhatIsLeft() {
+        val extras = FinanceExport.Extras(
+            loans = listOf(FinanceExport.Loan("BANK_TEST", "PERSONAL", "Test loan", 5200000L, 150000L, null)),
+            installments = listOf(
+                FinanceExport.Installment("schedule:manual:x#2", "schedule", "Test Financing", 85000L, java.time.LocalDate.parse("2026-12-28"), 2, 4, 255000L, false),
+                FinanceExport.Installment("loan:BANK_TEST:PERSONAL", "loan", "Test loan", 150000L, java.time.LocalDate.parse("2027-01-01"), null, null, null, true)))
+        val batches = FinanceExport.batches((1..450).map { tx("t$it") }, emptyList(), emptyList(), now, extras = extras)
+        val first = Json.parseToJsonElement(batches[0]).jsonObject
+        assertEquals(1, first["loans"]!!.jsonArray.size)
+        val row = first["installments"]!!.jsonArray[0] as JsonObject
+        assertEquals("schedule", row["source"]!!.jsonPrimitive.content)
+        assertEquals(85000L, row["amount"]!!.jsonPrimitive.long)
+        assertEquals("2026-12-28", row["due"]!!.jsonPrimitive.content)
+        assertEquals(2L, row["number"]!!.jsonPrimitive.long)
+        assertEquals(4L, row["count"]!!.jsonPrimitive.long)
+        assertEquals(255000L, row["remaining"]!!.jsonPrimitive.long)
+        assertFalse(row["paid"]!!.jsonPrimitive.content.toBoolean())
+        assertTrue(Regex("[0-9a-f]{32}").matches(row["uid"]!!.jsonPrimitive.content))
+        assertFalse(batches[0].contains("manual:x"))            // internal ids leave as one-way hashes only
+        assertFalse(Json.parseToJsonElement(batches[1]).jsonObject.containsKey("installments"))
+        batches.forEach { assertFalse(it, forbidden.containsMatchIn(it)) }
+    }
 }

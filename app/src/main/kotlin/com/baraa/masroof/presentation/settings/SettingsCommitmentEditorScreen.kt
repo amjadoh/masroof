@@ -282,7 +282,7 @@ private fun recurrenceOptions(): List<Pair<CommitmentRecurrence?, Int>> =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CommitmentDatePickerDialog(
+internal fun CommitmentDatePickerDialog(
     initialDate: LocalDate,
     onDismiss: () -> Unit,
     onConfirm: (LocalDate) -> Unit,
