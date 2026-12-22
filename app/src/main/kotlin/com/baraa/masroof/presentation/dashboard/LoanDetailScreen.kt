@@ -11,6 +11,8 @@ fun LoanDetailScreen(
     state: DashboardUiState,
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
+    onPaidOff: () -> Unit = {},
+    onUndoPaidOff: () -> Unit = {},
 ) {
     val loanTransactions = DashboardSummaryTransactionFilter.forLoan(
         transactions = state.allTransactions,
@@ -29,6 +31,7 @@ fun LoanDetailScreen(
             loan = loan,
             modifier = Modifier.fillMaxWidth(),
         )
+        LoanPaidOffCard(loan, onPaidOff, onUndoPaidOff)
 
         DashboardSummaryTransactionsSection(
             transactions = loanTransactions,

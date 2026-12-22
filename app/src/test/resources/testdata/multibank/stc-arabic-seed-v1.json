@@ -146,7 +146,7 @@
     {
       "id": "stc-local-in-ar",
       "operation": "TRANSFER_IN",
-      "body": "حوالة واردة محلية\n845SR\nمن TEST PERSON Q\nمن TESTBANK\nمن*661\n15-10-2026 10:05",
+      "body": "حوالة واردة محلية\n845SR\nمن TEST PERSON Q\nمنTESTBANK\nمن*661\n15-10-2026 10:05",
       "fields": {
         "amount": "845SR",
         "counterparty": "TEST PERSON Q",
@@ -159,7 +159,7 @@
     {
       "id": "stc-local-in-ar",
       "operation": "TRANSFER_IN",
-      "body": "حوالة واردة محلية\n92.50SR\nمن TEST PERSON R\nمن OTHERBANK\nمن*662\n16-10-2026 10:06",
+      "body": "حوالة واردة محلية\n92.50SR\nمن TEST PERSON R\nمنOTHERBANK\nمن*662\n16-10-2026 10:06",
       "fields": {
         "amount": "92.50SR",
         "counterparty": "TEST PERSON R",

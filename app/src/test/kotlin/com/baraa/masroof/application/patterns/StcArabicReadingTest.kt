@@ -142,6 +142,14 @@ class StcArabicReadingTest {
         assertEquals("41.00", result.facts.amount?.amount?.toPlainString())
     }
 
+    @Test fun spacesAtTheEndOfALineDoNotChangeTheFormat() {
+        val body = "حوالة واردة محلية \n845SR \nمن فلان الاختبار \nمن TESTBANK\nمن661 \n15-10-2026 10:05"
+        val matches = PatternFactInterpreter(configuration).previewRouted(
+            MessageInput("fictional", "STC Bank", body, Instant.parse("2026-10-15T07:05:00Z"), true), BankId("BANK_STC")).matches
+        assertEquals(listOf("stc-local-in-ar"), matches.map { it.first.id })
+        assertEquals("845SR", matches.single().second.fields.getValue("amount").raw)
+    }
+
     @Test fun aWithdrawalWithTheShortCurrencyWordReads() {
         val result = read("سحب صراف\nبـ:Mada *4545\nبـ:200 رس\nفي: 12/10/26 18:06")
         assertEquals("200.00", result.facts.amount?.amount?.toPlainString())

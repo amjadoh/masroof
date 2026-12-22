@@ -103,7 +103,7 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                             MasroofText(stringResource(R.string.commitment_price_changed, formatLocalizedMoney(before)),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        MasroofBadge(stringResource(if (paid) R.string.dashboard_commitments_status_paid else R.string.dashboard_commitments_status_unpaid),
+                        MasroofBadge(stringResource(if (row.paidOff) R.string.schedule_done else if (paid) R.string.dashboard_commitments_status_paid else R.string.dashboard_commitments_status_unpaid),
                             if (paid) MasroofCardAccent.Inflow else MasroofCardAccent.Liability)
                         row.paymentMatchIssue?.let { issue ->
                             MasroofText(stringResource(when (issue) {

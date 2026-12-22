@@ -36,6 +36,7 @@ fun dashboardViewModelFactory(
             maintenanceCompletions = container.maintenanceCompletionSignal.completions,
             balanceCheckWorkflow = container.accountBalanceCheckWorkflow,
             autoReview = container.autoReviewReader,
+            loanClosures = container.loanClosureStore,
         )
     }
 }

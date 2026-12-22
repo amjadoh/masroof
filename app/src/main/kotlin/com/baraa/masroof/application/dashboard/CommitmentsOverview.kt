@@ -58,6 +58,8 @@ data class CommitmentDashboardRow(
     val scheduleRemaining: Money? = null,
     /** False while the amount or the number of payments is worked out, not stated. */
     val scheduleConfirmed: Boolean = true,
+    /** The loan or the whole schedule ended with this payment. */
+    val paidOff: Boolean = false,
 ) {
     /** Calendar days from [today] to the expected date: 0 today, 1 tomorrow, negative when late; null without a date. */
     fun daysUntil(today: LocalDate): Long? = expectedDate?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it) }
@@ -212,6 +214,7 @@ object CommitmentsOverviewBuilder {
                     installmentCount = state.count,
                     scheduleRemaining = state.remaining,
                     scheduleConfirmed = state.schedule.confirmed,
+                    paidOff = state.paid && state.remaining.amount.signum() == 0,
                 )
             }
 
@@ -409,7 +412,8 @@ object CommitmentsOverviewBuilder {
     ): List<CommitmentDashboardRow> =
         loansOverview.loans.mapNotNull { loan ->
             val paid = loan.salaryPeriodPayment.amount.signum() > 0
-            if (!paid && loan.remainingBalance?.amount?.signum() == 0) {
+            // Over, and nothing was paid this period: there is no row to show and nothing to pay.
+            if (!paid && (loan.end != null || loan.remainingBalance?.amount?.signum() == 0)) {
                 return@mapNotNull null
             }
             if (!paid && looksClosed(loan, salaryPeriod, zoneId)) return@mapNotNull null
@@ -426,6 +430,7 @@ object CommitmentsOverviewBuilder {
                 expectedDate = if (paid) null else nextLoanInstallmentDate(loan, salaryPeriod, zoneId),
                 status = if (paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
                 loanKey = "${loan.bank.id}:${loan.loanType.name}",
+                paidOff = loan.end != null,
             )
         }
 

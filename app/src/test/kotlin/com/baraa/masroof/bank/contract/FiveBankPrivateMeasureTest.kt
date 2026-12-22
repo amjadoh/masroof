@@ -632,6 +632,12 @@ class FiveBankPrivateMeasureTest {
             val line = if (before.isEmpty()) text.indexOf('\n', from).takeIf { it >= 0 }?.plus(1) ?: from
                 else text.indexOf(before, from).takeIf { it >= 0 }?.plus(before.length) ?: return (found + "${slot.field}:absent").joinToString("+")
             val end = text.indexOf('\n', line).let { if (it < 0) text.length else it }
+            // How the fixed word meets its value (a colon, a space, nothing), and whether its line starts with it.
+            if (before.isNotEmpty()) {
+                val lineStart = text.lastIndexOf('\n', line - 1) + 1
+                val meets = when (text.getOrNull(line)) { ':' -> "colon"; ' ' -> "space"; '\n', null -> "end"; else -> "joined" }
+                found += "${slot.field}~$meets${if (text.substring(lineStart, line - before.length).isBlank()) "" else "~mid-line"}"
+            } else if (text.substring(from, line).isNotBlank()) found += "${slot.field}~more-before"
             val value = text.substring(line, end).trim().trimStart(':').trim()
             if (!Regex(slot.kind.pattern("0".repeat(slot.width.coerceAtLeast(1)))).matches(value)) found += "${slot.field}:${if (value.isEmpty()) "empty" else "other"}"
             from = end

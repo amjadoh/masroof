@@ -132,7 +132,8 @@ internal class ExampleTemplate private constructor(
                     }
                     ' ', '\n' -> {
                         val char = value[index]
-                        append(if (char == ' ') " +" else "\\n+")
+                        // Spaces left at the end of a line are invisible to whoever taught the format.
+                        append(if (char == ' ') " +" else " *\\n+")
                         while (index < value.length && value[index] == char) index++
                     }
                     else -> {

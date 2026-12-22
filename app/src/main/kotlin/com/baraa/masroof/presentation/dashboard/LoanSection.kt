@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.LoanOverview
+import androidx.compose.ui.platform.testTag
+import com.baraa.masroof.presentation.common.MasroofBadge
 import com.baraa.masroof.presentation.common.MasroofHeroCard
 import com.baraa.masroof.presentation.common.MasroofDetailRow
 import com.baraa.masroof.ui.theme.MasroofHeroRole
@@ -25,6 +27,8 @@ fun LoanSummaryTile(loan: LoanOverview, modifier: Modifier = Modifier, onClick: 
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     EntitySummaryCard(loan.displayLabel, "", MasroofIcons.moneyMovement,
         MasroofThemeExtras.extendedColors.liability, modifier, onClick, actionLabel = stringResource(R.string.reference_loan_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank)) {
+        if (loan.end != null) MasroofBadge(stringResource(R.string.schedule_done), com.baraa.masroof.presentation.common.MasroofCardAccent.Inflow,
+            Modifier.testTag("loan-paid-off"))
         MasroofDetailRow(stringResource(R.string.approved_loan_remaining), loan.remainingBalance?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
         loan.principalLeft?.let { MasroofDetailRow(stringResource(R.string.loan_principal_left), formatLocalizedMoney(it), dense = true) }
         MasroofDetailRow(stringResource(R.string.approved_last_installment), loan.latestInstallmentAmount?.let { formatLocalizedMoney(it) } ?: unavailable, valueColor = MasroofThemeExtras.extendedColors.liability, dense = true)

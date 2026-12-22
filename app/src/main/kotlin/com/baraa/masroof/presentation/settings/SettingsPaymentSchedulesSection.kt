@@ -76,14 +76,30 @@ private fun PaymentSchedulesSection(book: PaymentScheduleBook, accounts: List<Ma
         value = runCatching { book.states(today) }
             .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
     }
+    val periodStart = com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(today).startDate
+    val finished by produceState(emptyList<com.baraa.masroof.application.commitment.FinishedSchedule>(), version) {
+        value = runCatching { book.finished(today, before = periodStart) }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+    }
     if (adding) AddScheduleSheet(accounts, today, onDismiss = { adding = false }) { name, amount, firstDue, count, accountKey ->
         book.addManual(name, amount, firstDue, count, accountKey)
         adding = false
         version++
     }
-    PaymentSchedulesCards(states, today, onAdd = { adding = true },
+    // What ended before this period is in the archive below, not among what is still to pay.
+    val over = finished.mapTo(hashSetOf()) { it.schedule.id }
+    PaymentSchedulesCards(states.filter { it.schedule.id !in over }, today, onAdd = { adding = true },
         onMarkPaid = { scheduleId, number -> book.markPaid(scheduleId, number, today); version++ },
         onDelete = { scheduleId -> book.delete(scheduleId); version++ })
+    FinishedSchedulesSection(finished)
+}
+
+@Composable
+internal fun FinishedSchedulesSection(finished: List<com.baraa.masroof.application.commitment.FinishedSchedule>, startExpanded: Boolean = false) {
+    if (finished.isEmpty()) return
+    com.baraa.masroof.presentation.dashboard.FinishedSection(stringResource(R.string.schedules_finished_title, finished.size), "schedules-finished", startExpanded) {
+        finished.forEach { com.baraa.masroof.presentation.dashboard.FinishedRow(it.schedule.name, formatLocalizedMoney(it.paid), it.endedOn) }
+    }
 }
 
 /**

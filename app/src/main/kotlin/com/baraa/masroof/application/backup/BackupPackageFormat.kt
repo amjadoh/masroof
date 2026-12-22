@@ -24,6 +24,7 @@ data class BackupPreferencesSnapshot(
     val onboardingSetup: String? = null,
     /** Confirmed account opening balances; absent in older backups. */
     val accountOpeningBalances: String? = null,
+    val loanClosures: String? = null,
 )
 
 enum class BackupImportOutcome {

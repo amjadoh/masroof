@@ -8,6 +8,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
+/** A schedule that is over: when its last payment was made, and what its payments came to. */
+data class FinishedSchedule(val schedule: PaymentSchedule, val endedOn: LocalDate, val paid: Money)
+
 /**
  * What the screens and the reminders do with payment schedules: list them with what the movements show, add one by
  * hand, delete one, and mark a payment as paid when no bank message can say so.
@@ -35,6 +38,23 @@ class PaymentScheduleBook(
             FinancialPeriodPolicy.toInclusiveStartInstant(today.plusDays(PaymentSchedules.LATE_DAYS + 1), zoneId),
         )
         return PaymentSchedules.states(live, movements, zoneId, since)
+    }
+
+    /**
+     * Schedules whose every payment is proven paid (a recorded movement, or the user's «انخصمت») and that ended before
+     * [before], newest first. A payment only taken as settled because it is old proves nothing, so it keeps its schedule out.
+     */
+    suspend fun finished(today: LocalDate, before: LocalDate): List<FinishedSchedule> {
+        val old = all().filter { it.payments.isNotEmpty() }
+        if (old.isEmpty()) return emptyList()
+        val from = old.minOf { schedule -> schedule.payments.minOf { it.dueDate } }.minusDays(PaymentSchedules.EARLY_DAYS)
+        val movements = movementsBetween(FinancialPeriodPolicy.toInclusiveStartInstant(from, zoneId),
+            FinancialPeriodPolicy.toInclusiveStartInstant(today.plusDays(PaymentSchedules.LATE_DAYS + 1), zoneId))
+        return PaymentSchedules.states(old, movements, zoneId).groupBy { it.schedule.id }.values
+            .filter { payments -> payments.all { it.paidBy != null || it.payment.markedPaidOn != null } }
+            .map { payments -> FinishedSchedule(payments.first().schedule, payments.mapNotNull { it.paidOn }.max(),
+                payments.drop(1).fold(payments.first().amount) { sum, it -> sum + it.amount }) }
+            .filter { it.endedOn.isBefore(before) }.sortedByDescending { it.endedOn }
     }
 
     /** [count] monthly payments of [amount] from [firstDue]. Returns the new schedule's id. */

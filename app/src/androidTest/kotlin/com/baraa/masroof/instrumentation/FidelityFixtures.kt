@@ -155,6 +155,25 @@ internal object FidelityFixtures {
             smsPermissionGranted=true)
     }
 
+    // Invented loans for the paid-off states.
+    fun runningLoan() = LoanOverview(bank, LoanType.PERSONAL, "القرض الشخصي", money("84200"), Instant.parse("2026-09-27T07:00:00Z"),
+        money("1800"), Instant.parse("2026-09-27T07:00:00Z"), signed("1800"), null, recordedPaid = money("21600"))
+
+    private fun ended(name: String, type: LoanType, paid: String, on: String, reason: com.baraa.masroof.application.dashboard.LoanEndReason): LoanOverview {
+        val at = Instant.parse("${on}T09:00:00Z")
+        return LoanOverview(bank, type, name, money("0"), at, money("950"), at, signed("950"), null, recordedPaid = money(paid),
+            end = com.baraa.masroof.application.dashboard.LoanEnd(at, LocalDate.parse(on), reason,
+                com.baraa.masroof.application.dashboard.LoanClosure(bank.id, type, at)
+                    .takeIf { reason == com.baraa.masroof.application.dashboard.LoanEndReason.OWNER_SAID }))
+    }
+
+    fun loansPaidOffThisPeriod() = LoansOverview(listOf(runningLoan(),
+        ended("تمويل السيارة", LoanType.AUTO, "11400", "2026-10-04", com.baraa.masroof.application.dashboard.LoanEndReason.BANK_SAID_ZERO)), null, Currency.SAR)
+
+    fun loansWithArchive() = LoansOverview(listOf(runningLoan()), null, Currency.SAR, finished = listOf(
+        ended("تمويل السيارة", LoanType.AUTO, "11400", "2026-08-04", com.baraa.masroof.application.dashboard.LoanEndReason.BANK_SAID_ZERO),
+        ended("تمويل الأثاث", LoanType.PERSONAL, "3800", "2026-05-19", com.baraa.masroof.application.dashboard.LoanEndReason.OWNER_SAID)))
+
     fun settings(language: String): SettingsUiState {
         val accounts=listOf(ManagedAccountUi("a1",bank,"3001",OwnershipStatus.OWNED,"الجاري •• 3001",AccountType.CURRENT),
             ManagedAccountUi("a2",bank,"5002",OwnershipStatus.OWNED,"الادخار •• 5002",AccountType.SAVINGS))

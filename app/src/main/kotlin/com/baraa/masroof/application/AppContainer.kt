@@ -750,6 +750,11 @@ class AppContainer(
         com.baraa.masroof.data.preferences.SharedPrefsAccountOpeningBalanceRepository(
             appContext.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
 
+    /** Loans the owner said he paid off. */
+    val loanClosureStore: com.baraa.masroof.application.dashboard.LoanClosureStore =
+        com.baraa.masroof.data.preferences.SharedPrefsLoanClosureRepository(
+            appContext.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
+
     val accountBalanceSettingsWorkflow: com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow =
         com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow(
             store = accountOpeningBalanceStore,
@@ -786,6 +791,7 @@ class AppContainer(
             openingBalances = accountOpeningBalanceStore,
             doubtfulMovements = com.baraa.masroof.application.dashboard.DoubtfulMovementSource { autoReviewWorkflow.standing() },
             paymentSchedules = com.baraa.masroof.application.commitment.PaymentScheduleSource { paymentScheduleStore.all() },
+            loanClosures = loanClosureStore,
             // Lazy: the companion workflow is declared below and only read when a dashboard loads.
             cardDueSource = com.baraa.masroof.application.dashboard.CardDueSource { rows ->
                 cardCompanionWorkflow.asCardDueSource().dues(rows)

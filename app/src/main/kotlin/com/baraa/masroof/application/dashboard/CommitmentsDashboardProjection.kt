@@ -28,6 +28,7 @@ class CommitmentsDashboardProjection(
     private val evidenceSource: DashboardEvidenceSource,
     private val sarEquivalentResolver: TransactionSarEquivalentResolver,
     private val paymentSchedules: PaymentScheduleSource = PaymentScheduleSource.NONE,
+    private val loanClosures: LoanClosureStore = LoanClosureStore.NONE,
 ) {
     suspend fun build(
         context: DashboardProjectionContext,
@@ -52,6 +53,9 @@ class CommitmentsDashboardProjection(
             sarEquivalents = sarEquivalents,
             zoneId = zoneId,
             displayLocale = displayLocale,
+            repayments = if (loans.isEmpty()) emptyList() else
+                financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.LOAN_REPAYMENT)),
+            closures = loanClosures.load(),
         )
         val creditCardPaymentTransactions = creditFacilityPaymentTransactionsOutsidePeriod(context, creditFacilities)
         val paymentHistory = recurringPaymentHistory(context, commitments.any { it.recurrence != null })

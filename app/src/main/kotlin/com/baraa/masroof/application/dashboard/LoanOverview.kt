@@ -21,14 +21,20 @@ data class LoanOverview(
      * It leaves out the profit no message mentions, so it is never shown or added up as the bank's own balance.
      */
     val principalLeft: Money? = null,
+    /** Set once the loan is over; null while it runs. */
+    val end: LoanEnd? = null,
+    /** Payments to it among the recorded movements: what the app saw, not what the bank was paid in all. */
+    val recordedPaid: Money? = null,
 )
 
 data class LoansOverview(
     val loans: List<LoanOverview>,
     val salaryPeriodLabel: String?,
     val currency: Currency,
+    /** Loans that ended before this period, newest first. No total, due or reminder reads them. */
+    val finished: List<LoanOverview> = emptyList(),
 ) {
-    val hasContent: Boolean get() = loans.isNotEmpty()
+    val hasContent: Boolean get() = loans.isNotEmpty() || finished.isNotEmpty()
 }
 
 fun LoansOverview.aggregateRemainingBalance(): Money? {

@@ -258,8 +258,9 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             if (family in setOf(MessageFamily.PURCHASE, MessageFamily.REFUND) && card == null && account == null && destination == null) problem("MISSING_CARD_ROLE")
             if (family in setOf(MessageFamily.WITHDRAWAL, MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP, MessageFamily.BILL_PAYMENT, MessageFamily.FINANCING_INSTALLMENT) &&
                 account == null && !(family in setOf(MessageFamily.BILL_PAYMENT, MessageFamily.WITHDRAWAL) && card != null)) problem("MISSING_SOURCE_ROLE")
-            // A fee leaves some account or card. With neither known it waits, instead of leaving nowhere.
-            if (account == null && (family == MessageFamily.FEE && card == null || withdrawalFee != null && withdrawalFee.amount.signum() > 0))
+            // A rule may say its money must leave a known place: with none it waits, instead of leaving nowhere.
+            if (account == null && (matching.any { it.observations["source.required"].orEmpty().isNotEmpty() } ||
+                    withdrawalFee != null && withdrawalFee.amount.signum() > 0))
                 problem("MISSING_SOURCE_ROLE")
         }
         if (family in setOf(MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP) && card == null) problem("MISSING_CARD_ROLE")

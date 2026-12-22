@@ -66,6 +66,8 @@ fun LoansSummaryRoute(
                 state = state,
                 onBack = { clearLoanSelection() },
                 onOpenTransaction = onOpenTransaction,
+                onPaidOff = { viewModel.markLoanPaidOff(selectedLoan) },
+                onUndoPaidOff = { viewModel.undoLoanPaidOff(selectedLoan) },
             )
         }
 
@@ -74,6 +76,7 @@ fun LoansSummaryRoute(
                 state = state,
                 onBack = onBack,
                 onOpenLoan = { loan -> selectedLoanKey = LoanOwnershipKey.of(loan) },
+                onUndoPaidOff = viewModel::undoLoanPaidOff,
             )
         }
     }
@@ -84,6 +87,8 @@ fun LoansSummaryScreen(
     state: DashboardUiState,
     onBack: () -> Unit,
     onOpenLoan: (LoanOverview) -> Unit,
+    onUndoPaidOff: (LoanOverview) -> Unit = {},
+    finishedExpanded: Boolean = false,
 ) {
     val followedLoans = state.followedLoansOverview()
 
@@ -100,13 +105,18 @@ fun LoansSummaryScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            DashboardSummaryHeroCard(spec = loansSummaryHeroSpec(overview = followedLoans))
+            if (followedLoans.loans.isEmpty()) Text(
+                stringResource(R.string.loans_none_running),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) else DashboardSummaryHeroCard(spec = loansSummaryHeroSpec(overview = followedLoans))
             followedLoans.loans.forEach { loan ->
                 LoanCompactListRow(
                     loan = loan,
                     onClick = { onOpenLoan(loan) },
                 )
             }
+            FinishedLoansSection(followedLoans.finished, onUndoPaidOff, finishedExpanded)
         }
     }
 }

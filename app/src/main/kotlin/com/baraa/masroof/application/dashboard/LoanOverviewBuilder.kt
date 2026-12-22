@@ -5,14 +5,16 @@ import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.assembly.TransactionTiming
 import com.baraa.masroof.domain.model.FinancialTransaction
+import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.LoanRegistryEntry
-import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.domain.model.MessageFamily
 import com.baraa.masroof.domain.model.OwnershipStatus
+import com.baraa.masroof.domain.model.ParseStatus
 import com.baraa.masroof.domain.model.RawSms
 import com.baraa.masroof.domain.period.FinancialPeriod
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
 import com.baraa.masroof.parsing.repository.ParsedEventRecord
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -29,6 +31,10 @@ object LoanOverviewBuilder {
         sarEquivalents: Map<String, Money>,
         zoneId: ZoneId,
         displayLocale: Locale = Locale.forLanguageTag(AppLocale.TAG_AR),
+        /** Every recorded payment to a loan, from any time: what a finished loan shows as paid. */
+        repayments: List<FinancialTransaction> = emptyList(),
+        /** The owner's own «سددته كامل». */
+        closures: List<LoanClosure> = emptyList(),
     ): LoansOverview {
         val ownedLoans = loans.filter { it.ownership == OwnershipStatus.OWNED }
         if (ownedLoans.isEmpty()) {
@@ -39,142 +45,100 @@ object LoanOverviewBuilder {
             )
         }
 
-        val salaryPeriodStart = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
-        val salaryPeriodEnd = FinancialPeriodPolicy.toExclusiveEndInstant(salaryPeriod.endDateExclusive, zoneId)
-        val salaryPeriodLabel = DateTimeFormatter.ofPattern("d MMMM", displayLocale)
-            .format(salaryPeriod.startDate)
-        val remainingByLoanKey = latestRemainingBalances(
-            parsedRecords = parsedRecords,
-            rawSmsById = rawSmsById,
-            zoneId = zoneId,
-            asOfExclusive = salaryPeriodEnd,
-        )
-        val installmentByLoanKey = latestInstallmentAmounts(
-            parsedRecords = parsedRecords,
-            rawSmsById = rawSmsById,
-            zoneId = zoneId,
-            asOfExclusive = salaryPeriodEnd,
-        )
+        val periodStart = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
+        val periodEnd = FinancialPeriodPolicy.toExclusiveEndInstant(salaryPeriod.endDateExclusive, zoneId)
+        val periodLabel = DateTimeFormatter.ofPattern("d MMMM", displayLocale).format(salaryPeriod.startDate)
         val parsedRecordsById = parsedRecords.associateBy { it.event.id }
 
-        val overviews = ownedLoans.map { loan ->
-            val loanKey = loanKey(loan.bank.id, loan.loanType)
-            var periodPaymentTotal = Money.zero(primaryCurrency)
-            transactions.forEach { tx ->
-                if (!LoanRepaymentAttribution.matchesLoan(tx, parsedRecordsById, loan.bank, loan.loanType)) {
-                    return@forEach
-                }
-                if (tx.occurredAt.isBefore(salaryPeriodStart) || !tx.occurredAt.isBefore(salaryPeriodEnd)) {
-                    return@forEach
-                }
-                val amount = TransactionAmountResolver.effectiveAmount(
-                    tx = tx,
-                    primaryCurrency = primaryCurrency,
-                    sarEquivalents = sarEquivalents,
-                ) ?: return@forEach
-                periodPaymentTotal += amount
+        val current = mutableListOf<LoanOverview>()
+        val finished = mutableListOf<LoanOverview>()
+        for (loan in ownedLoans) {
+            val facts = facts(loan, parsedRecords, rawSmsById, zoneId).filter { it.at.isBefore(periodEnd) }
+            fun isPayment(tx: FinancialTransaction) = LoanRepaymentAttribution.matchesLoan(tx, parsedRecordsById, loan.bank, loan.loanType)
+            val payments = (repayments + transactions).distinctBy { it.id }.filter { it.occurredAt.isBefore(periodEnd) && isPayment(it) }
+            val ends = facts.filter { it.installment && it.record.details.outstandingBalance?.amount?.signum() == 0 }
+                .map { LoanEnd(it.at, it.at.atZone(zoneId).toLocalDate(), LoanEndReason.BANK_SAID_ZERO) } +
+                closures.filter { it.bankId == loan.bank.id && it.loanType == loan.loanType && it.at.isBefore(periodEnd) }
+                    .map { closure -> LoanEnd(lastPaymentAround(closure.at, facts, payments), closure.at.atZone(zoneId).toLocalDate(), LoanEndReason.OWNER_SAID, closure) }
+            for (span in LoanLifecycle.spans(facts.map { it.at } + payments.map { it.occurredAt }, ends)) {
+                val overview = overview(loan, span, facts.filter { span.holds(it.at) }, payments.filter { span.holds(it.occurredAt) },
+                    periodStart, primaryCurrency, sarEquivalents, periodLabel)
+                // The period a loan ends in still shows it, as paid off. From the next one it is only in the archive.
+                if (span.end != null && span.end.at.isBefore(periodStart)) finished += overview else current += overview
             }
-            val periodPayment = SignedMoneyAmount.of(periodPaymentTotal)
-            val remaining = remainingByLoanKey[loanKey]
-            val installment = installmentByLoanKey[loanKey]
-            LoanOverview(
-                bank = loan.bank,
-                loanType = loan.loanType,
-                displayLabel = loan.displayName?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: RegistryDisplayLabels.loanLabel(loan),
-                remainingBalance = remaining?.first,
-                remainingBalanceAsOf = remaining?.second,
-                latestInstallmentAmount = installment?.first,
-                latestInstallmentAsOf = installment?.second,
-                salaryPeriodPayment = periodPayment,
-                salaryPeriodLabel = salaryPeriodLabel,
-                principalLeft = if (remaining != null) null else principalLeft(loan, parsedRecords, rawSmsById, salaryPeriodEnd, primaryCurrency),
-            )
-        }.sortedBy { it.displayLabel }
-
+        }
         return LoansOverview(
-            loans = overviews,
-            salaryPeriodLabel = salaryPeriodLabel,
+            // One running loan per bank and type: a life that ended this period gives way to the one opened after it.
+            loans = current.groupBy { it.bank to it.loanType }.values.map { lives -> lives.firstOrNull { it.end == null } ?: lives.maxBy { it.end!!.at } }
+                .sortedBy { it.displayLabel },
+            salaryPeriodLabel = periodLabel,
             currency = primaryCurrency,
+            finished = (finished + current.groupBy { it.bank to it.loanType }.values.filter { lives -> lives.size > 1 }
+                .flatMap { lives -> val shown = lives.firstOrNull { it.end == null } ?: lives.maxBy { it.end!!.at }; lives - shown })
+                .sortedByDescending { it.end!!.at },
         )
     }
 
-    private fun principalLeft(loan: LoanRegistryEntry, parsedRecords: List<ParsedEventRecord>, rawSmsById: Map<String, RawSms>,
-        asOfExclusive: Instant, currency: Currency): Money? {
-        val ofLoan = parsedRecords.filter { it.event.bank == loan.bank && it.details.loanType == loan.loanType }
-            .mapNotNull { record -> rawSmsById[record.event.rawSmsId]?.receivedAt?.takeIf { it.isBefore(asOfExclusive) }?.let { it to record } }
-        val granted = ofLoan.filter { (_, record) -> record.event.messageFamily == MessageFamily.NON_FINANCIAL }
-            .mapNotNull { (at, record) -> record.details.outstandingBalance?.takeIf { it.currency == currency }?.let { at to it } }
-        if (granted.isEmpty()) return null
-        val paid = ofLoan.filter { (_, record) -> record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT &&
-            record.event.parseStatus == com.baraa.masroof.domain.model.ParseStatus.SUCCESS }
-            .mapNotNull { (at, record) -> record.event.amount?.takeIf { it.currency == currency }?.let { at to it } }
+    private class LoanFact(val at: Instant, val record: ParsedEventRecord) {
+        val installment: Boolean get() = record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT
+    }
+
+    /**
+     * The owner pays the last installment, presses «سددته كامل», and the bank's message about it arrives minutes later:
+     * it belongs to the loan he just closed. A financing granted in those hours is a new one, and stops the wait.
+     */
+    private fun lastPaymentAround(closed: Instant, facts: List<LoanFact>, payments: List<FinancialTransaction>): Instant {
+        val granted = facts.firstOrNull { !it.installment && it.at.isAfter(closed) }?.at
+        val until = minOf(closed.plus(LATE_MESSAGE), granted ?: Instant.MAX)
+        return (facts.filter { it.installment }.map { it.at } + payments.map { it.occurredAt })
+            .filter { it.isAfter(closed) && it.isBefore(until) }.maxOrNull() ?: closed
+    }
+
+    private val LATE_MESSAGE: java.time.Duration = java.time.Duration.ofDays(1)
+
+    /** Installments and grants of [loan] by their own dates: a message read late is still about its own day. */
+    private fun facts(loan: LoanRegistryEntry, parsedRecords: List<ParsedEventRecord>, rawSmsById: Map<String, RawSms>, zoneId: ZoneId): List<LoanFact> =
+        parsedRecords.filter { it.event.bank.id == loan.bank.id && it.details.loanType == loan.loanType &&
+            (it.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT ||
+                it.event.messageFamily == MessageFamily.NON_FINANCIAL && it.details.outstandingBalance != null) }
+            .mapNotNull { record -> rawSmsById[record.event.rawSmsId]?.let { raw ->
+                LoanFact(TransactionTiming.effectiveOccurredAt(event = record.event, occurredAtLocal = record.details.occurredAtLocal,
+                    receivedAt = raw.receivedAt, zoneId = zoneId), record)
+            } }.sortedBy { it.at }
+
+    private fun overview(loan: LoanRegistryEntry, span: LoanSpan, facts: List<LoanFact>, payments: List<FinancialTransaction>,
+        periodStart: Instant, currency: Currency, sarEquivalents: Map<String, Money>, periodLabel: String): LoanOverview {
+        fun paid(rows: List<FinancialTransaction>) = rows.mapNotNull { tx ->
+            TransactionAmountResolver.effectiveAmount(tx = tx, primaryCurrency = currency, sarEquivalents = sarEquivalents) }
+            .fold(Money.zero(currency)) { sum, amount -> sum + amount }
+        val stated = facts.lastOrNull { it.installment && it.record.details.outstandingBalance != null }
+        val installment = facts.lastOrNull { it.installment && it.record.event.amount != null }
+        return LoanOverview(
+            bank = loan.bank,
+            loanType = loan.loanType,
+            displayLabel = loan.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: RegistryDisplayLabels.loanLabel(loan),
+            // Nothing is left of a loan that is over, whatever its last message said.
+            remainingBalance = if (span.end != null) Money.zero(currency) else stated?.record?.details?.outstandingBalance,
+            remainingBalanceAsOf = span.end?.at ?: stated?.at,
+            latestInstallmentAmount = installment?.record?.event?.amount,
+            latestInstallmentAsOf = installment?.at,
+            salaryPeriodPayment = SignedMoneyAmount.of(paid(payments.filter { !it.occurredAt.isBefore(periodStart) })),
+            salaryPeriodLabel = periodLabel,
+            principalLeft = if (span.end != null || stated != null) null else principalLeft(facts, currency),
+            end = span.end,
+            recordedPaid = paid(payments.filter { it.type == FinancialTransactionType.LOAN_REPAYMENT }),
+        )
+    }
+
+    private fun principalLeft(facts: List<LoanFact>, currency: Currency): Money? {
+        if (facts.none { !it.installment && it.record.details.outstandingBalance?.currency == currency }) return null
         // In time order: what is paid beyond the borrowed sum is that financing's profit, and never lowers a later one.
-        var left = java.math.BigDecimal.ZERO
-        for ((_, change) in (granted.map { it.first to it.second.amount } + paid.map { it.first to it.second.amount.negate() }).sortedBy { it.first }) {
-            left = (left + change).max(java.math.BigDecimal.ZERO)
+        var left = BigDecimal.ZERO
+        for (fact in facts) {
+            val change = if (!fact.installment) fact.record.details.outstandingBalance?.takeIf { it.currency == currency }?.amount
+                else fact.record.event.amount?.takeIf { it.currency == currency && fact.record.event.parseStatus == ParseStatus.SUCCESS }?.amount?.negate()
+            if (change != null) left = (left + change).max(BigDecimal.ZERO)
         }
         return Money.of(left.toPlainString(), currency)
-    }
-
-    private fun loanKey(bankId: String, loanType: LoanType): String =
-        "$bankId:${loanType.name}"
-
-    private fun latestRemainingBalances(
-        parsedRecords: List<ParsedEventRecord>,
-        rawSmsById: Map<String, RawSms>,
-        zoneId: ZoneId,
-        asOfExclusive: Instant,
-    ): Map<String, Pair<Money, Instant>> {
-        val latest = mutableMapOf<String, Pair<Money, Instant>>()
-        parsedRecords.forEach { record ->
-            val event = record.event
-            if (event.messageFamily != MessageFamily.FINANCING_INSTALLMENT) return@forEach
-            val loanType = record.details.loanType ?: return@forEach
-            val balance = record.details.outstandingBalance ?: return@forEach
-            val raw = rawSmsById[event.rawSmsId] ?: return@forEach
-            val occurredAt = TransactionTiming.effectiveOccurredAt(
-                event = event,
-                occurredAtLocal = record.details.occurredAtLocal,
-                receivedAt = raw.receivedAt,
-                zoneId = zoneId,
-            )
-            if (!occurredAt.isBefore(asOfExclusive)) return@forEach
-            val key = loanKey(event.bank.id, loanType)
-            val existing = latest[key]
-            if (existing == null || occurredAt.isAfter(existing.second)) {
-                latest[key] = balance to occurredAt
-            }
-        }
-        return latest
-    }
-
-    private fun latestInstallmentAmounts(
-        parsedRecords: List<ParsedEventRecord>,
-        rawSmsById: Map<String, RawSms>,
-        zoneId: ZoneId,
-        asOfExclusive: Instant,
-    ): Map<String, Pair<Money, Instant>> {
-        val latest = mutableMapOf<String, Pair<Money, Instant>>()
-        parsedRecords.forEach { record ->
-            val event = record.event
-            if (event.messageFamily != MessageFamily.FINANCING_INSTALLMENT) return@forEach
-            val loanType = record.details.loanType ?: return@forEach
-            val amount = event.amount ?: return@forEach
-            val raw = rawSmsById[event.rawSmsId] ?: return@forEach
-            val occurredAt = TransactionTiming.effectiveOccurredAt(
-                event = event,
-                occurredAtLocal = record.details.occurredAtLocal,
-                receivedAt = raw.receivedAt,
-                zoneId = zoneId,
-            )
-            if (!occurredAt.isBefore(asOfExclusive)) return@forEach
-            val key = loanKey(event.bank.id, loanType)
-            val existing = latest[key]
-            if (existing == null || occurredAt.isAfter(existing.second)) {
-                latest[key] = amount to occurredAt
-            }
-        }
-        return latest
     }
 }
