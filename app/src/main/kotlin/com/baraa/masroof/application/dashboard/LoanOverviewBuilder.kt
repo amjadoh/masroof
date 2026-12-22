@@ -110,6 +110,8 @@ object LoanOverviewBuilder {
                 if (!about && !closes) null else Fact(TransactionTiming.effectiveOccurredAt(event = record.event,
                     occurredAtLocal = record.details.occurredAtLocal, receivedAt = raw.receivedAt, zoneId = zoneId), record, closes)
             }.filter { it.at.isBefore(end) }
+                // Banks write the time to the minute: within one, the message that arrived later is the newer word.
+                .sortedWith(compareBy({ it.at }, { rawSmsById.getValue(it.record.event.rawSmsId).receivedAt }))
             val factIds = facts.filter { it.installment }.mapTo(hashSetOf()) { it.record.event.id }
             val inside = payments.filter { FinanceCompanyPolicy.insideOriginalType(it) != null }.flatMapTo(hashSetOf()) { it.linkedParsedEventIds }
             val toLoan = payments.filter { LoanRepaymentAttribution.matchesLoan(it, recordsById, loan.bank, loan.loanType) || pays(it, loan) }

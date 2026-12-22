@@ -162,6 +162,13 @@ class LoanArchiveTest {
             FinancialPeriodPolicy.periodContaining(LocalDate.parse("2026-06-10")).startDate).isEmpty())
     }
 
+    @Test fun twoMessagesOfTheSameMinuteAreReadInTheOrderTheyArrived() {
+        val later = Installment("2026-05-05", "500", "0", arrived = "2026-05-06")
+        val sooner = Installment("2026-05-05", "500", "500")
+        assertEquals(LoanEndReason.BANK_SAID_ZERO, build("2026-05-10", listOf(later, sooner)).loans.single().end?.reason)
+        assertEquals(LoanEndReason.BANK_SAID_ZERO, build("2026-05-10", listOf(sooner, later)).loans.single().end?.reason)
+    }
+
     private fun outside(id: String, on: String, amount: String, name: String? = null) = FinancialTransaction(id = id,
         type = FinancialTransactionType.LOAN_REPAYMENT, amount = sar(amount), occurredAt = day(on), sourceContainerId = "account:BANK_TESTPAY:7788",
         destinationContainerId = if (name == null) loanId else null, merchant = null, counterparty = name,

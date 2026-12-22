@@ -186,7 +186,7 @@ object LoanRhythm {
         var credit = BigDecimal.ZERO
         var amount = size
         // The month's own sum when it came in parts or the rate moved; a large early payment is not an installment's size.
-        fun installment(paid: BigDecimal) = credit.min(paid.max(size)).takeIf { it <= size * LARGE } ?: size
+        fun installment(paid: BigDecimal) = credit.min(paid.max(size)).takeIf { it > size && it <= size * LARGE } ?: size
         for ((date, paid) in ordered.filter { !it.first.isBefore(base) }) {
             credit += paid
             if (credit < size * FULL) continue

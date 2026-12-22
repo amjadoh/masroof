@@ -163,6 +163,8 @@ internal object FidelityFixtures {
         dues = listOf(LoanDueDate(LocalDate.parse("2026-10-27"), money("1800"), late = false)))
 
     private fun late(vararg days: String) = running.copy(salaryPeriodPayment = signed("0"),
+        latestInstallmentAsOf = LocalDate.parse(days.first()).minusMonths(1).atTime(10, 0).atZone(zone).toInstant(),
+        remainingBalanceAsOf = LocalDate.parse(days.first()).minusMonths(1).atTime(10, 0).atZone(zone).toInstant(),
         dues = days.map { LoanDueDate(LocalDate.parse(it), money("1800"), late = true) } + running.dues!!)
 
     private fun ended(name: String, type: LoanType, paid: String, on: String, reason: LoanEndReason): LoanOverview {
