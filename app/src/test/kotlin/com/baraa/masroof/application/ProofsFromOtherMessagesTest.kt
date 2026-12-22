@@ -240,6 +240,9 @@ class ProofsFromOtherMessagesTest {
     fun aFinancingInsideTheWalletIsADebtItsPaymentsLowerItAndNothingCountsTwice() = fixture { c ->
         setUp(c, STC, "7123", null, personalLoan = true)
         val granted = c.send("granted", STC_SENDER, "مرحبا فلان\nتم قبول تمويلك بنجاح! راح يتم إيداع مبلغ بقيمة 1200.0 ر.س في حسابك الأساسي", at("2026-10-01T09:00:00Z"))
+        // An earlier financing paid off with its profit: what was over never lowers the later one.
+        c.send("granted-before", STC_SENDER, "مرحبا فلان\nتم قبول تمويلك بنجاح! راح يتم إيداع مبلغ بقيمة 500.0 ر.س في حسابك الأساسي", at("2026-08-01T09:00:00Z"))
+        c.send("paid-before", STC_SENDER, "مرحبا فلان\nتم سداد دفعة التمويل [منتج الاختبار] بمبلغ 540.00 رس بنجاح!", at("2026-09-01T09:00:00Z"))
         val paid = c.send("paid", STC_SENDER, "مرحبا فلان\nتم سداد دفعة التمويل [منتج الاختبار] بمبلغ 310.25 رس بنجاح!", at("2026-10-12T09:00:00Z"))
         settle(c)
         c.refreshReviewQueue()

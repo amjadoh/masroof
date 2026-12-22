@@ -617,8 +617,26 @@ class FiveBankPrivateMeasureTest {
                 .flatMap { it.value.split('\n') }.map { fold(it).trim().trimEnd(':').trim() }.filter { it.isNotEmpty() }
             var from = 0
             val found = fixed.takeWhile { part -> text.indexOf(part, from).also { if (it >= 0) from = it + part.length } >= 0 }.size
-            Triple(format, found, "${format.id}:$found/${fixed.size} lines=${body.trim().lines().size}/${format.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.StaticText>().sumOf { it.value.count { c -> c == '\n' } } + 1}")
+            Triple(format, found, "${format.id}:$found/${fixed.size} lines=${body.trim().lines().size}/${format.parts.filterIsInstance<com.baraa.masroof.engine.bank.patterns.StaticText>().sumOf { it.value.count { c -> c == '\n' } } + 1} ${misfits(format, text, ::fold)}")
         }.filter { it.second > 0 }.maxByOrNull { it.second }?.third
+    }
+
+    /** Which slots of [format] do not fit what stands between its fixed parts, by slot name only. */
+    private fun misfits(format: com.baraa.masroof.engine.bank.patterns.SavedMessagePattern, text: String, fold: (String) -> String): String {
+        val parts = format.parts
+        var from = 0
+        val found = mutableListOf<String>()
+        for (index in 1 until parts.size step 2) {
+            val slot = parts[index] as com.baraa.masroof.engine.bank.patterns.FieldSlot
+            val before = fold((parts[index - 1] as com.baraa.masroof.engine.bank.patterns.StaticText).value.substringAfterLast('\n')).trim().trimEnd(':').trim()
+            val line = if (before.isEmpty()) text.indexOf('\n', from).takeIf { it >= 0 }?.plus(1) ?: from
+                else text.indexOf(before, from).takeIf { it >= 0 }?.plus(before.length) ?: return (found + "${slot.field}:absent").joinToString("+")
+            val end = text.indexOf('\n', line).let { if (it < 0) text.length else it }
+            val value = text.substring(line, end).trim().trimStart(':').trim()
+            if (!Regex(slot.kind.pattern("0".repeat(slot.width.coerceAtLeast(1)))).matches(value)) found += "${slot.field}:${if (value.isEmpty()) "empty" else "other"}"
+            from = end
+        }
+        return found.joinToString("+").ifEmpty { "all-fit" }
     }
 
     /** The bank a biller text names, by the bank names the app ships; null when none. */

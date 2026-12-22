@@ -146,12 +146,12 @@
     {
       "id": "stc-local-in-ar",
       "operation": "TRANSFER_IN",
-      "body": "حوالة واردة محلية\n845SR\nمن TEST PERSON Q\nمن TESTBANK\nمن661\n15-10-2026 10:05",
+      "body": "حوالة واردة محلية\n845SR\nمن TEST PERSON Q\nمن TESTBANK\nمن*661\n15-10-2026 10:05",
       "fields": {
         "amount": "845SR",
         "counterparty": "TEST PERSON Q",
         "counterparty_bank": "TESTBANK",
-        "account_reference": "661",
+        "account_reference": "*661",
         "occurred_at": "15-10-2026 10:05"
       },
       "teach": true
@@ -159,12 +159,12 @@
     {
       "id": "stc-local-in-ar",
       "operation": "TRANSFER_IN",
-      "body": "حوالة واردة محلية\n92.50SR\nمن TEST PERSON R\nمن OTHERBANK\nمن662\n16-10-2026 10:06",
+      "body": "حوالة واردة محلية\n92.50SR\nمن TEST PERSON R\nمن OTHERBANK\nمن*662\n16-10-2026 10:06",
       "fields": {
         "amount": "92.50SR",
         "counterparty": "TEST PERSON R",
         "counterparty_bank": "OTHERBANK",
-        "account_reference": "662",
+        "account_reference": "*662",
         "occurred_at": "16-10-2026 10:06"
       },
       "teach": false
@@ -172,7 +172,7 @@
     {
       "id": "stc-internal-out-money-ar",
       "operation": "TRANSFER_OUT",
-      "body": "حوالة داخلية صادرة\nبـ:256 ر.س\nإلى: TEST PERSON S\nالى:663\nفي:17/10/26 10:07",
+      "body": "حوالة داخلية صادرة\nبـ:256 ر.س\nإلى:TEST PERSON S\nالى:663\nفي:17/10/26 10:07",
       "fields": {
         "amount": "256 ر.س",
         "counterparty": "TEST PERSON S",
@@ -184,7 +184,7 @@
     {
       "id": "stc-internal-out-money-ar",
       "operation": "TRANSFER_OUT",
-      "body": "حوالة داخلية صادرة\nبـ:SAR 31\nإلى: TEST PERSON T\nالى:664\nفي:18/10/26 10:08",
+      "body": "حوالة داخلية صادرة\nبـ:SAR 31\nإلى:TEST PERSON T\nالى:664\nفي:18/10/26 10:08",
       "fields": {
         "amount": "SAR 31",
         "counterparty": "TEST PERSON T",
@@ -196,7 +196,7 @@
     {
       "id": "stc-qattah-money-ar",
       "operation": "TRANSFER_OUT",
-      "body": "دفع قطة\nمبلغ:19.35ر.س\nإلى: TEST PERSON U\nفي:19/10/26 10:09",
+      "body": "دفع قطة\nمبلغ:19.35ر.س\nإلى:TEST PERSON U\nفي:19/10/26 10:09",
       "fields": {
         "amount": "19.35ر.س",
         "counterparty": "TEST PERSON U",
@@ -207,7 +207,7 @@
     {
       "id": "stc-qattah-money-ar",
       "operation": "TRANSFER_OUT",
-      "body": "دفع قطة\nمبلغ:SAR 22.70\nإلى: TEST PERSON V\nفي:20/10/26 10:10",
+      "body": "دفع قطة\nمبلغ:SAR 22.70\nإلى:TEST PERSON V\nفي:20/10/26 10:10",
       "fields": {
         "amount": "SAR 22.70",
         "counterparty": "TEST PERSON V",

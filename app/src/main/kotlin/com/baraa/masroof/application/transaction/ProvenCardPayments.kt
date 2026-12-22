@@ -82,7 +82,7 @@ class ProvenCardPayments(
             for ((index, code) in repayments.withIndex()) {
                 val posted = transactions.findByRawSmsId(code.record.event.rawSmsId)
                 val proven = posted?.categoryId == CardLimitProof.CATEGORY
-                if (proven && confirmations.any { confirms(it, code, readings.values.flatten()) }) {
+                if (proven && confirmations.any { confirms(it, code, repayments, readings.values.flatten()) }) {
                     if (takeOff(code)) changed++
                     continue
                 }
@@ -92,7 +92,7 @@ class ProvenCardPayments(
                 val before = ofCard.filter { !it.at.isAfter(code.at) }.maxOf { it.at }
                 val next = ofCard.filter { it.at.isAfter(code.at) }.minOf { it.at }
                 if (repayments.drop(index + 1).any { it.amount.compareTo(code.amount) == 0 && it.at.isBefore(next) }) continue
-                if (confirmations.any { confirms(it, code, ofCard) }) continue
+                if (confirmations.any { confirms(it, code, repayments, ofCard) }) continue
                 if (paidFromElsewhere(code, account, before, next, records)) continue
                 if (post(code, card, account)) changed++
             }
@@ -126,16 +126,19 @@ class ProvenCardPayments(
     /**
      * Whether [message] is the bank's message for [code]. One that states the limit says so itself: without its amount
      * the limit is one from before the code. A later repayment of the same amount starts from a later limit. One that
-     * states no limit is taken as this code's when it is near: posting twice is worse than waiting.
+     * states no limit is taken as this code's when it is near, unless a newer code of the same amount came right before
+     * it: that one asked for it. Posting twice is worse than waiting.
      */
-    private fun confirms(message: Confirmation, code: Code, readings: List<CardLimitReading>): Boolean {
+    private fun confirms(message: Confirmation, code: Code, codes: List<Code>, readings: List<CardLimitReading>): Boolean {
         if (message.amount.compareTo(code.amount) != 0) return false
         if (message.at.isBefore(code.at.minus(NEARBY)) || message.at.isAfter(code.at.plus(LATE_CONFIRMATION))) return false
-        val limit = message.limitBefore ?: return true
+        val ofNewerCode = codes.any { it.amount.compareTo(code.amount) == 0 && it.at.isAfter(code.at) && !it.at.isAfter(message.at) &&
+            !it.at.isBefore(message.at.minus(NEARBY)) }
+        val limit = message.limitBefore ?: return !ofNewerCode
         val from = readings.filter { !it.at.isAfter(code.at) }.maxOfOrNull { it.at } ?: return true
         val later = readings.filter { it.at.isAfter(code.at) && it.at.isBefore(message.at) }
         val startsBefore = readings.any { !it.at.isAfter(code.at) && !it.at.isBefore(from.minus(NEARBY)) && it.remaining.compareTo(limit) == 0 }
-        return startsBefore || later.none { it.remaining.compareTo(limit) == 0 }
+        return startsBefore || !ofNewerCode && later.none { it.remaining.compareTo(limit) == 0 }
     }
 
     /**

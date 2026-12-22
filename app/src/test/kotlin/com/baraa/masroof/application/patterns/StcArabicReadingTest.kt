@@ -76,7 +76,8 @@ class StcArabicReadingTest {
         assertEquals("300.00", result.facts.amount?.amount?.toPlainString())
         assertEquals("7.00", result.facts.transferFee?.amount?.toPlainString())
         assertEquals("4545", result.facts.card?.last4)
-        assertEquals(result.diagnostics.toString(), ParseStatus.SUCCESS, result.status)
+        // Until the bank's account is set up nothing says where the fee left, so it waits.
+        assertEquals(listOf("MISSING_SOURCE_ROLE"), result.diagnostics.map { it.code }.filter { it != "DURABLE_RECEIPT_TIME" }.distinct())
         assertNull(read("سحب صراف آلي\nالبطاقة: ***4545؛ VISA\nالمبلغ: 300 SAR\nالرسوم: 0 SAR\nفي: TEST\nبتاريخ: 12/10/26 18:06").facts.transferFee)
     }
 
@@ -98,7 +99,7 @@ class StcArabicReadingTest {
 
     @Test fun aFeeIsDatedByItsOwnLine() {
         val fee = read("خصم رسوم\nالسبب: إصدار بطاقة وضريبة\nالمبلغ: 11.5 ر.س\nمن: 4545\nبتاريخ: 2026-10-12 18:06:00")
-        assertEquals(fee.diagnostics.toString(), ParseStatus.SUCCESS, fee.status)
+        assertEquals(listOf("MISSING_SOURCE_ROLE"), fee.diagnostics.map { it.code }.distinct())
         assertEquals(MessageFamily.FEE, fee.facts.family)
         assertEquals("11.50", fee.facts.amount?.amount?.toPlainString())
         assertEquals("2026-10-12T18:06", fee.facts.occurredAtLocal.toString())

@@ -138,7 +138,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         }
         val family = matching.firstOrNull()?.family ?: MessageFamily.UNKNOWN
         // The bank speaks of its own financing in the title itself: no separate line names the lender.
-        val financingSentence = inference == null && matching.isNotEmpty() && matching.all { sentences.getValue(it).isNotEmpty() && it.observations["loan.personal"].orEmpty().isNotEmpty() }
+        val financingSentence = inference == null && matching.isNotEmpty() && matching.all { it.observations["financing.own"].orEmpty().isNotEmpty() }
         val direction = matching.firstOrNull()?.direction ?: MoneyDirection.UNKNOWN
         if (family==MessageFamily.UNKNOWN) {
             problem("UNKNOWN_FAMILY",Blocker.UNKNOWN_FAMILY)
@@ -258,6 +258,9 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             if (family in setOf(MessageFamily.PURCHASE, MessageFamily.REFUND) && card == null && account == null && destination == null) problem("MISSING_CARD_ROLE")
             if (family in setOf(MessageFamily.WITHDRAWAL, MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP, MessageFamily.BILL_PAYMENT, MessageFamily.FINANCING_INSTALLMENT) &&
                 account == null && !(family in setOf(MessageFamily.BILL_PAYMENT, MessageFamily.WITHDRAWAL) && card != null)) problem("MISSING_SOURCE_ROLE")
+            // A fee leaves some account or card. With neither known it waits, instead of leaving nowhere.
+            if (account == null && (family == MessageFamily.FEE && card == null || withdrawalFee != null && withdrawalFee.amount.signum() > 0))
+                problem("MISSING_SOURCE_ROLE")
         }
         if (family in setOf(MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP) && card == null) problem("MISSING_CARD_ROLE")
         if (family == MessageFamily.BILL_PAYMENT && details.biller == null) problem("MISSING_BILLER_ROLE")

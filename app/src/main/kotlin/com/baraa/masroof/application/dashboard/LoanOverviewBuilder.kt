@@ -105,13 +105,16 @@ object LoanOverviewBuilder {
             .mapNotNull { record -> rawSmsById[record.event.rawSmsId]?.receivedAt?.takeIf { it.isBefore(asOfExclusive) }?.let { it to record } }
         val granted = ofLoan.filter { (_, record) -> record.event.messageFamily == MessageFamily.NON_FINANCIAL }
             .mapNotNull { (at, record) -> record.details.outstandingBalance?.takeIf { it.currency == currency }?.let { at to it } }
-        val since = granted.minOfOrNull { it.first } ?: return null
-        val paid = ofLoan.filter { (at, record) -> record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT && !at.isBefore(since) &&
+        if (granted.isEmpty()) return null
+        val paid = ofLoan.filter { (_, record) -> record.event.messageFamily == MessageFamily.FINANCING_INSTALLMENT &&
             record.event.parseStatus == com.baraa.masroof.domain.model.ParseStatus.SUCCESS }
-            .mapNotNull { (_, record) -> record.event.amount?.takeIf { it.currency == currency } }
-        val left = granted.fold(java.math.BigDecimal.ZERO) { sum, (_, money) -> sum + money.amount } -
-            paid.fold(java.math.BigDecimal.ZERO) { sum, money -> sum + money.amount }
-        return Money.of(left.max(java.math.BigDecimal.ZERO).toPlainString(), currency)
+            .mapNotNull { (at, record) -> record.event.amount?.takeIf { it.currency == currency }?.let { at to it } }
+        // In time order: what is paid beyond the borrowed sum is that financing's profit, and never lowers a later one.
+        var left = java.math.BigDecimal.ZERO
+        for ((_, change) in (granted.map { it.first to it.second.amount } + paid.map { it.first to it.second.amount.negate() }).sortedBy { it.first }) {
+            left = (left + change).max(java.math.BigDecimal.ZERO)
+        }
+        return Money.of(left.toPlainString(), currency)
     }
 
     private fun loanKey(bankId: String, loanType: LoanType): String =
