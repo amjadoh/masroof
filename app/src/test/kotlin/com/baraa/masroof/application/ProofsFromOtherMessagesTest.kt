@@ -327,10 +327,16 @@ class ProofsFromOtherMessagesTest {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(zone).format(at) + "\nالرصيد: SAR $left"
         val start = at("2026-03-01T09:00:00Z")
         var left = java.math.BigDecimal("5000")
-        for (step in 0..36) {
+        for (step in 0..48) {
             left -= java.math.BigDecimal.TEN
             if (step == 18) left -= java.math.BigDecimal("130")
             val on = start.plus(Duration.ofHours(10L * step))
+            // The message before the gap is a repayment's confirmation, which reads as a notice; the last one with a card is days older.
+            if (step in 9..17) {
+                left += java.math.BigDecimal.TEN
+                if (step == 17) c.send("s$step", "SAB", "بطاقة ائتمانية: تأكيد السداد\nعزيزي العميل،\nتم سداد بطاقتك Visa Noon الائتمانية (***6543) بمبلغ SAR 0.00\nالرصيد: SAR ${left.toPlainString()}", on)
+                continue
+            }
             c.send("s$step", "SAB", buy("10.00", on, left.toPlainString()), on)
         }
         settle(c)

@@ -10,6 +10,7 @@ import com.baraa.masroof.domain.model.CardReference
 import com.baraa.masroof.domain.model.CardType
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
+import com.baraa.masroof.domain.model.MessageFamily
 import com.baraa.masroof.domain.model.OwnershipStatus
 import com.baraa.masroof.domain.repository.CardRegistryRepository
 import com.baraa.masroof.domain.repository.FinancialTransactionRepository
@@ -48,10 +49,14 @@ class UnseenCardMovements(
         for (card in owned) {
             val reference = CardReference(card.bank, card.last4)
             val cardId = FinancialContainerIdFactory.cardId(reference)
-            val ofCard = records.filter { it.event.cardRef == reference }
+            // A notice (a repayment's confirmation) keeps no card of its own, but its words name this one and its balance.
+            val ofCard = records.filter { it.event.cardRef == reference ||
+                it.event.cardRef == null && it.event.bank == card.bank && it.event.messageFamily == MessageFamily.NON_FINANCIAL }
             val raws = rawMessages.getByIds(ofCard.map { it.event.rawSmsId }).associateBy { it.id }
+            val named = Regex("(?<!\\d)${Regex.escape(card.last4)}(?!\\d)")
             val stated = ofCard.mapNotNull { record ->
                 val raw = raws[record.event.rawSmsId] ?: return@mapNotNull null
+                if (record.event.cardRef == null && !named.containsMatchIn(raw.body)) return@mapNotNull null
                 val balance = record.details.availableBalance?.takeIf { it.currency == Currency.SAR }?.amount ?: balanceLine(raw.body)
                 balance?.let { record.event.id to CardBalanceReading(raw.receivedAt, it) }
             }
