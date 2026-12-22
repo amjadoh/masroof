@@ -2,6 +2,7 @@ package com.baraa.masroof.instrumentation
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -200,7 +201,10 @@ class HomeBackNavigationJourneyTest {
         compose.onNode(analytics).assertDoesNotExist()
 
         // An analytics alert (system notification tap) opens even while a dashboard transaction detail is open.
-        clickText("Back Nav Shop", substring = true)
+        // The payment-dates timeline also names this shop now; the step is about the transaction row.
+        click(hasText("Back Nav Shop", substring = true) and hasClickAction() and SemanticsMatcher("not a payment date") {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("due-row-") != true
+        })
         awaitNode(heading(text(R.string.transaction_detail_title)))
         compose.runOnUiThread { AnalyticsNavigation.open("settings") }
         awaitNode(hasText(text(R.string.lab_analysis_budget_section)))
