@@ -383,6 +383,8 @@ class TransactionReconciliationService(
                 if (
                     !preservesExplicitUserDecision(event.rawSmsId) &&
                     eventShouldNotProduceTransaction(event) &&
+                    // Posted from its code because the card's limit proved it: the code message is its evidence.
+                    linkedBefore.categoryId != com.baraa.masroof.domain.rules.CardLimitProof.CATEGORY &&
                     financialTransactionRepository.deleteIfExclusiveRawSmsLink(event.rawSmsId)
                 ) {
                     // Stale transaction from a prior misclassification (e.g. OTP stored as a purchase).

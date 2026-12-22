@@ -138,6 +138,10 @@ object AutoReviewPolicy {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
         if (!knownMovement && OFFER_WORDS.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
+        // Cash back into a shop's own wallet never reaches an account of the bank that announces it.
+        if (!knownMovement && CASH_BACK.any { folded.contains(it) } && SHOP_WALLET.containsMatchIn(folded)) {
+            return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
+        }
         // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
         val incoming = isIncoming(message.family, folded)
         // A card repayment or a financing installment the bank itself named settles a debt: the balance moves, but it is
@@ -244,6 +248,14 @@ object AutoReviewPolicy {
     /** Narrow on purpose: a wrongly counted offer shows as doubtful and can be undone, a dropped real movement is silent. */
     private val OFFER_WORDS = words("عروض", "العرض", "احصل", "استمتع", "قسيمة", "لفترة محدودة", "اطلب تمويلك",
         "offer", "voucher", "limited time")
+
+    private val CASH_BACK = words("استرداد نقدي", "كاش باك", "cashback", "cash back")
+
+    /** «محفظة <اسم المتجر>»: a wallet named after someone else. «محفظتك» or «المحفظة» may be the account itself. */
+    private val SHOP_WALLET by lazy {
+        val own = words("الخاصة", "الخاص", "برق", "stc").joinToString("|") { Regex.escape(it) }
+        Regex("(?<!\\p{L})" + Regex.escape(words("محفظة").single()) + " +(?!(?:$own)(?!\\p{L}))\\p{L}+")
+    }
 
     private val MOVEMENT_WORDS = words("تحويل", "حوالة", "حواله", "شراء", "خصم", "سحب", "ايداع", "سداد", "دفع", "مدفوعات",
         "استرداد", "استرجاع", "قسط", "راتب", "واردة", "صادرة", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",

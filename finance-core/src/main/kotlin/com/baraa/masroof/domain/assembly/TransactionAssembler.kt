@@ -535,7 +535,8 @@ object TransactionAssembler {
             MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP ->
                 durableSourceAccountId to durableCardId
 
-            MessageFamily.BILL_PAYMENT ->
+            // A yearly card fee names only the card it was charged to.
+            MessageFamily.BILL_PAYMENT, MessageFamily.FEE ->
                 (durableSourceAccountId ?: durableCardId) to null
 
             MessageFamily.FINANCING_INSTALLMENT ->

@@ -1,0 +1,103 @@
+{
+  "note": "Entirely fictional values; only the line layout follows the bank. Taught with stc-seed-v1.json, kept apart from the frozen parse snapshot.",
+  "rows": [
+    {
+      "id": "stc-internal-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة داخلية واردة\nبـ:84.25 ر.س\nمن: TEST PERSON E\nحساب:5512*\nفي:03/10/26 11:07",
+      "fields": {
+        "amount": "84.25 ر.س",
+        "counterparty": "TEST PERSON E",
+        "account_reference": "5512",
+        "occurred_at": "03/10/26 11:07"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-internal-in-ar",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة داخلية واردة\nبـ:1,205.00 ر.س\nمن: TEST PERSON F\nحساب:5513*\nفي:04/10/26 12:08",
+      "fields": {
+        "amount": "1,205.00 ر.س",
+        "counterparty": "TEST PERSON F",
+        "account_reference": "5513",
+        "occurred_at": "04/10/26 12:08"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-internal-out-account-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "حوالة داخلية صادرة\nبـ: 133.40ر.س\nإلى: TEST PERSON G\nحساب:5514*\nفي:05/10/26 13:09",
+      "fields": {
+        "amount": "133.40ر.س",
+        "counterparty": "TEST PERSON G",
+        "account_reference": "5514",
+        "occurred_at": "05/10/26 13:09"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-internal-out-account-ar",
+      "operation": "TRANSFER_OUT",
+      "body": "حوالة داخلية صادرة\nبـ: 60.00ر.س\nإلى: TEST PERSON H\nحساب:5515*\nفي:06/10/26 14:10",
+      "fields": {
+        "amount": "60.00ر.س",
+        "counterparty": "TEST PERSON H",
+        "account_reference": "5515",
+        "occurred_at": "06/10/26 14:10"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-top-up-ar",
+      "operation": "TRANSFER_IN",
+      "body": "إضافة أموال لحسابك\nبـ:1,750.00 ر.س\nعبر:*6621\nفي:07/10/26 15:11",
+      "fields": {
+        "amount": "1,750.00 ر.س",
+        "funding_reference": "*6621",
+        "occurred_at": "07/10/26 15:11"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-top-up-ar",
+      "operation": "TRANSFER_IN",
+      "body": "إضافة أموال لحسابك\nبـ:90.50 ر.س\nعبر:*6622\nفي:08/10/26 16:12",
+      "fields": {
+        "amount": "90.50 ر.س",
+        "funding_reference": "*6622",
+        "occurred_at": "08/10/26 16:12"
+      },
+      "teach": false
+    },
+    {
+      "id": "stc-sarie-in-lines-rs",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة واردة (سريع)\n2310.75 رس\nمن TEST PERSON J\nمن TESTBANK\nحساب *771\n09-10-2026 17:13\nمرجع *QX12",
+      "fields": {
+        "amount": "2310.75",
+        "counterparty": "TEST PERSON J",
+        "counterparty_bank": "TESTBANK",
+        "destination_account": "*771",
+        "occurred_at": "09-10-2026 17:13",
+        "reference": "*QX12"
+      },
+      "teach": true
+    },
+    {
+      "id": "stc-sarie-in-lines-rs",
+      "operation": "TRANSFER_IN",
+      "body": "حوالة واردة (سريع)\n415.00 رس\nمن OTHERBANK\nمن TEST PERSON K\nحساب *772\n10-10-2026 18:14\nمرجع *QX13",
+      "fields": {
+        "amount": "415.00",
+        "counterparty": "OTHERBANK",
+        "counterparty_bank": "TEST PERSON K",
+        "destination_account": "*772",
+        "occurred_at": "10-10-2026 18:14",
+        "reference": "*QX13"
+      },
+      "teach": false
+    }
+  ]
+}

@@ -45,7 +45,9 @@ class PatternInterpretationWritePolicy(private val store: MessagePatternStore,
                     val cardReference = record.event.cardRef
                     // A card-explicit purchase/refund does not consume the account fallback.
                     // Card ownership remains enforced by financial classification.
-                    if (observed == null && stamp.roleProfile && binding.field == null &&
+                    // A bill rule linked by the digits its messages name also reads bills paid by a card, which name none.
+                    if (observed == null && stamp.roleProfile && (binding.field == null ||
+                            record.event.messageFamily == com.baraa.masroof.domain.model.MessageFamily.BILL_PAYMENT) &&
                         record.event.messageFamily in setOf(com.baraa.masroof.domain.model.MessageFamily.PURCHASE,
                             com.baraa.masroof.domain.model.MessageFamily.REFUND,
                             com.baraa.masroof.domain.model.MessageFamily.BILL_PAYMENT) &&

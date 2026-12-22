@@ -6,6 +6,10 @@ import com.baraa.masroof.data.room.DatabaseAccessGate
 import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
 import com.baraa.masroof.domain.model.*
 import com.baraa.masroof.domain.repository.*
+import com.baraa.masroof.domain.rules.BillerPayment
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
+import com.baraa.masroof.domain.rules.FinancingBillerProof
+import com.baraa.masroof.domain.rules.FinancingDebit
 import com.baraa.masroof.engine.bank.patterns.ConfirmedLoanPayment
 import com.baraa.masroof.application.review.EffectiveParsedEventProvider
 import com.baraa.masroof.parsing.repository.ParsedEventRecord
@@ -20,7 +24,10 @@ class LoanPaymentPreview internal constructor(
     val transactionCount: Int get() = corrections.size
 }
 
-/** User-confirmed biller meaning; never matches amounts, dates or guessed funding accounts. */
+/**
+ * What a biller means: paying a financing in another bank. The user confirms it, or [learn] proves it from the
+ * financing's own debits ([FinancingBillerProof]). Applying a rule never looks at amounts, dates or guessed accounts.
+ */
 class ConfirmedLoanPaymentsWorkflow(
     private val store: MessagePatternStore,
     private val gate: DatabaseAccessGate,
@@ -152,6 +159,74 @@ class ConfirmedLoanPaymentsWorkflow(
             throw error
         }
         onChanged()
+    }
+
+    /**
+     * Learns the billers whose payments an owned financing consumed exactly, in two different months, and applies each
+     * like a confirmed one. Returns biller code to financing for the decision log; [skip] holds codes the user took back.
+     */
+    suspend fun learn(skip: Set<String>, zone: java.time.ZoneId): Map<String, LoanReference> {
+        val known = gate.withAccess { store.load() }.confirmedLoanPayments.mapTo(hashSetOf()) { it.billerCode }
+        val bills = transactions.listByTypes(listOf(FinancialTransactionType.BILL_PAYMENT))
+        if (bills.isEmpty()) return emptyMap()
+        val owned = loans.listAll().filter { it.ownership == OwnershipStatus.OWNED }.groupBy { it.bank.id }
+            .mapNotNull { (bank, ofBank) -> ofBank.singleOrNull()?.let { bank to LoanReference(it.bank, it.loanType) } }.toMap()
+        if (owned.isEmpty()) return emptyMap()
+        val records = effectiveEvents.listEffectiveByRawSmsIds(transactions.listRawSmsIdsForTransactions(bills.map { it.id }))
+            .associateBy { it.event.id }
+        val payments = bills.mapNotNull { bill ->
+            val record = bill.linkedParsedEventIds.singleOrNull()?.let(records::get) ?: return@mapNotNull null
+            val code = biller(record)?.takeIf { it !in known && it !in skip } ?: return@mapNotNull null
+            if (bill.amount.currency != com.baraa.masroof.core.money.Currency.SAR) return@mapNotNull null
+            record.event.bank.id to BillerPayment(code, bill.occurredAt, bill.amount.amount)
+        }
+        if (payments.isEmpty()) return emptyMap()
+        val debits = transactions.listByTypes(listOf(FinancialTransactionType.LOAN_REPAYMENT, FinancialTransactionType.FEE,
+            FinancialTransactionType.ADJUSTMENT)).mapNotNull { row ->
+            if (row.type == FinancialTransactionType.ADJUSTMENT && FinanceCompanyPolicy.insideOriginalType(row) == null) return@mapNotNull null
+            if (row.amount.currency != com.baraa.masroof.core.money.Currency.SAR) return@mapNotNull null
+            val bank = com.baraa.masroof.domain.ids.FinancialContainerIdParser.accountBankId(row.sourceContainerId)?.takeIf { it in owned }
+                ?: return@mapNotNull null
+            // An installment of the financing's own bank; a repayment to another lender from there is not one.
+            val type = FinanceCompanyPolicy.insideOriginalType(row) ?: row.type
+            if (type == FinancialTransactionType.LOAN_REPAYMENT && row.destinationContainerId?.startsWith("loan:$bank:") != true) return@mapNotNull null
+            FinancingDebit(bank, row.occurredAt, row.amount.amount)
+        }
+        val proven = FinancingBillerProof.find(payments.map { it.second }, debits, zone)
+            // Money already in the financing's own bank does not need a biller.
+            .filter { (code, bank) -> payments.none { it.second.billerCode == code && it.first == bank } }
+        val learned = linkedMapOf<String, LoanReference>()
+        for ((code, bank) in proven) {
+            val loan = owned.getValue(bank)
+            val preview = preview(loan, code)
+            if (preview.transactionCount == 0) continue
+            confirm(preview)
+            learned[code] = loan
+        }
+        return learned
+    }
+
+    /** Takes a learned biller back: its payments are bills again. */
+    suspend fun forget(billerCode: String): Boolean = gate.withExclusiveAccess {
+        val current = store.load()
+        val rule = current.confirmedLoanPayments.singleOrNull { it.billerCode == billerCode } ?: return@withExclusiveAccess false
+        val priorRaw = store.captureRaw()
+        try {
+            inTransaction {
+                for (tx in transactions.listByTypes(listOf(FinancialTransactionType.LOAN_REPAYMENT))) {
+                    if (tx.destinationContainerId != FinancialContainerIdFactory.loanId(Bank(rule.loanBankId), LoanType.valueOf(rule.loanType))) continue
+                    val record = effectiveEvents.listEffectiveByRawSmsIds(transactions.listRawSmsIds(tx.id)).singleOrNull() ?: continue
+                    if (record.event.messageFamily != MessageFamily.BILL_PAYMENT || biller(record) != billerCode) continue
+                    check(transactions.update(tx.copy(type = FinancialTransactionType.BILL_PAYMENT, destinationContainerId = null))) { "Bill was not restored" }
+                }
+                store.saveConfirmedLoanPayments(current.generation, current.confirmedLoanPayments - rule)
+            }
+        } catch (error: Throwable) {
+            store.restoreRaw(priorRaw, validate = false)
+            throw error
+        }
+        onChanged()
+        true
     }
 
     /** Replays only exact historical corrections explicitly approved with the saved rule. */

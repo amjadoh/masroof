@@ -50,7 +50,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -77,8 +77,10 @@ interface AutoReviewReader {
     suspend fun weeklySummary(): AutoWeeklySummary
 }
 
-data class AutoReviewPassReport(val approvedPatterns: Int, val quietedMessages: Int, val shownAgain: Int = 0) {
-    val changed: Boolean get() = approvedPatterns > 0 || quietedMessages > 0 || shownAgain > 0
+data class AutoReviewPassReport(val approvedPatterns: Int, val quietedMessages: Int, val shownAgain: Int = 0,
+    /** Movements settled by proof from other messages: a coded card repayment, a biller that pays a financing. */
+    val proven: Int = 0) {
+    val changed: Boolean get() = approvedPatterns > 0 || quietedMessages > 0 || shownAgain > 0 || proven > 0
 }
 
 /** The weekly line instead of a log to open: "I decided N times by myself; here are the three largest, right?". */
@@ -101,14 +103,18 @@ class AutoReviewWorkflow(
     private val now: () -> Instant = Instant::now,
     /** Takes back an account added automatically as the owner's; false when it could not. */
     private val undoAccount: suspend (AutoDecisionRecord) -> Boolean = { false },
+    /** Settles what other messages prove, and returns how many; it brings derived state up to date itself. */
+    private val prove: suspend () -> Int = { 0 },
+    private val undoProof: suspend (AutoDecisionRecord) -> Boolean = { false },
 ) : AutoReviewReader, DoubtfulMovementSource {
     private val mutex = Mutex()
     @Volatile private var lastStillAsks: List<PatternStillAsks> = emptyList()
 
     suspend fun runPass(): AutoReviewPassReport = mutex.withLock {
         val approved = patterns?.run()?.also { lastStillAsks = it.stillAsks }?.approved.orEmpty()
+        val proven = prove()
         val changes = reconcile()
-        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed).also { if (it.changed || changes.replaced > 0) onChanged() }
+        AutoReviewPassReport(approved.size, changes.quieted, changes.revealed, proven).also { if (it.changed || changes.replaced > 0) onChanged() }
     }
 
     override suspend fun needsYou(): NeedsYouSummary {
@@ -133,10 +139,11 @@ class AutoReviewWorkflow(
             ?: return@mapNotNull null
         val at = Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis)
         // Another message of the same operation was read completely and posted (the code message and the purchase,
-        // or a bank's two notices): the posted one counts, so this copy must not count beside it.
+        // or a bank's two notices): the posted one counts, so this copy must not count beside it. The money must move
+        // the same way: a transfer in, then the same amount out minutes later, are two operations.
         if (transactions.listOccurredBetween(at.minus(SAME_OPERATION), at.plus(SAME_OPERATION).plusMillis(1))
                 .any { posted -> posted.amount == amount && (record.bankId == null ||
-                    listOfNotNull(posted.sourceContainerId, posted.destinationContainerId).any { ":${record.bankId}:" in it }) }) return@mapNotNull null
+                    (if (incoming) posted.destinationContainerId else posted.sourceContainerId)?.contains(":${record.bankId}:") == true) }) return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove)
     }
 
@@ -157,6 +164,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_PATTERN_APPROVED -> patterns?.undo(record) == true
             AutoDecisionRecord.KIND_MESSAGE_QUIETED -> true
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
+            AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED -> undoProof(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -284,6 +292,8 @@ class AutoReviewWorkflow(
         kind = when (kind) {
             AutoDecisionRecord.KIND_PATTERN_APPROVED -> AutoDecisionKind.PATTERN_APPROVED
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> AutoDecisionKind.ACCOUNT_ADDED
+            AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> AutoDecisionKind.CARD_PAYMENT_PROVEN
+            AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED -> AutoDecisionKind.LOAN_BILLER_LEARNED
             else -> AutoDecisionKind.MESSAGE_QUIETED
         },
         at = Instant.ofEpochMilli(atEpochMillis),

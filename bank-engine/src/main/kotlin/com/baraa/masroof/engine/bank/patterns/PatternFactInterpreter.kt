@@ -97,10 +97,11 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
         val security = otpEvidence(SourceText(input.body))
         if (security.isNotEmpty()) return Interpretation(input.evidenceId, version, bank, Facts(MessageFamily.OTP),
             ParseStatus.NON_FINANCIAL, null, security, emptySet())
-        val taught = definition.currentPatterns.filter { it.roleProfile == null && it.sender in definition.senders }.mapNotNull { pattern ->
-            // Use the pattern's declared sender only to invoke its body compiler, after routing.
-            pattern.preview(bank.value, pattern.sender, input.body)?.let { pattern to it }
-        }
+        val taught = SavedMessagePattern.withoutGeneralForms(
+            definition.currentPatterns.filter { it.roleProfile == null && it.sender in definition.senders }.mapNotNull { pattern ->
+                // Use the pattern's declared sender only to invoke its body compiler, after routing.
+                pattern.preview(bank.value, pattern.sender, input.body)?.let { pattern to it }
+            })
         // An unapproved (preview-only) pattern is shown in previews but never competes with approved or bundled ones.
         val matches = taught.filter { it.first.factContract != null }
         val roles = definition.currentPatterns.filter { it.roleProfile != null && it.sender in definition.senders }
@@ -210,6 +211,9 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             definitionFacts += "${field.uppercase(Locale.ROOT)}_BANK"
             return AccountReference(referenceBank, raw)
         }
+        // Some banks write the sender's bank and name on two equal lines in either order: a bank is never the person.
+        fun personOf(name: String?, bankLine: String?): String? =
+            if (name != null && bankLine != null && namesABank(name) && !namesABank(bankLine)) bankLine else name
         val parsedTime = normalized("occurred_at")?.let { raw ->
             val kind = pattern.parts.filterIsInstance<FieldSlot>().single { it.field == "occurred_at" }.kind
             val parsed = kind.dateFormat?.let { format -> runCatching {
@@ -251,7 +255,7 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             loanType = contract.confirmedLoanType,
             sourceAccount = sourceBinding ?: sourceObserved,
             destinationAccount = destinationBinding ?: destinationObserved ?: namedDestination, card = card,
-            merchant = value("merchant"), counterparty = value("counterparty"), biller = value("biller"),
+            merchant = value("merchant"), counterparty = personOf(value("counterparty"), value("counterparty_bank")), biller = value("biller"),
             billerCode = value("biller_code"), transactionReference = value("reference"), occurredAtLocal = time,
             occurredAt = input.receivedAt.takeIf { receiptTime && input.durableSmsReceipt },
             availableBalance = money("available_balance"), outstandingBalance = money("outstanding_balance"),
@@ -268,7 +272,18 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             patternProvenance = PatternProvenance(fingerprint, pattern.id, pattern.revision, definitionFacts.toSet(), receiptTime))
     }
 
+    private val bankNames: Set<String> = snapshot.banks.flatMap { bank ->
+        bank.senders + listOfNotNull(bank.displayName) + bank.patterns.flatMap { it.roleProfile?.network?.bankAliases?.values?.flatten().orEmpty() }
+    }.mapTo(hashSetOf()) { SourceText(it).text.trim() }
+
+    /** A known bank name, a line with the word bank, or a one-word code beside a person's name. */
+    private fun namesABank(value: String): Boolean {
+        val words = SourceText(value).text.trim().split(' ').filter { it.isNotEmpty() }
+        return words.joinToString(" ") in bankNames || words.any { it in BANK_WORDS } || words.size == 1
+    }
+
     companion object {
+        private val BANK_WORDS = setOf("بنك", "البنك", "مصرف", "المصرف", "bank").mapTo(hashSetOf()) { SourceText(it).text }
         /**
          * Fills only a role the message left empty from the user's approved link; a value the message names stays
          * the message's. Purchases and refunds take only a card, never a funding account.

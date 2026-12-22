@@ -34,7 +34,8 @@ data class AutoPatternApprovalReport(val approved: List<AutoDecisionRecord>, val
  * Approves a known message format by itself when nothing about it is a guess: the bank has exactly one owned
  * account, any card a message names is owned, and every waiting message of that format reads completely through
  * the same approval checks the user's own approval runs. Approval then posts through the existing pending pipeline,
- * so the usual duplicate guards apply. Built-in role rules are not touched: they never ask.
+ * so the usual duplicate guards apply. A built-in rule is touched for one thing only: when its waiting messages name
+ * the paying account by digits that a single owned account ends with, that account is linked to it.
  */
 class AutoPatternApproval(
     private val store: MessagePatternStore,
@@ -50,10 +51,14 @@ class AutoPatternApproval(
         val configuration = gate.withAccess { store.load() }
         for (bank in configuration.banks) {
             val candidates = bank.currentPatterns.filter(::awaitsApproval).associateBy { it.id }
-            if (candidates.isEmpty()) continue
+            val unlinked = bank.currentPatterns.filter(PatternApprovalWorkflow::readsAnUnlinkedReference).associateBy { it.id }
+            if (candidates.isEmpty() && unlinked.isEmpty()) continue
             val generation = gate.withAccess { store.load() }.generation
             val report = try { pending.preview(bank.bankId, generation) } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { continue }
+            if (report.rows.any { row -> row.status == PendingPatternStatus.INCOMPLETE && row.matches.any { it.patternId in unlinked } }) {
+                approved += linkOwnReferences(bank.bankId)
+            }
             val waiting = report.rows.filter { it.status == PendingPatternStatus.MATCHED }
                 .groupBy { it.matches.single().patternId }.filterKeys { it in candidates }
             for ((patternId, rows) in waiting) {
@@ -79,11 +84,41 @@ class AutoPatternApproval(
         return AutoPatternApprovalReport(approved, stillAsks)
     }
 
+    /**
+     * Links a built-in rule to the owner's account its messages name. Only when they name one account: messages that
+     * fit two different accounts are a choice, and it stays the user's.
+     */
+    private suspend fun linkOwnReferences(bankId: String): List<AutoDecisionRecord> {
+        val made = mutableListOf<AutoDecisionRecord>()
+        val blocked = decisions.load().blockedPatterns
+        for ((patternId, options) in approval.referenceLinkSuggestions(bankId).groupBy { it.patternId }) {
+            val link = options.singleOrNull() ?: continue
+            if ("$bankId|$patternId" in blocked) continue
+            try { approval.linkReference(bankId, link) } catch (e: CancellationException) { throw e } catch (_: Exception) { continue }
+            val saved = gate.withAccess { store.load() }
+            val pattern = saved.banks.single { it.bankId == bankId }.currentPatterns.single { it.id == patternId }
+            // Logged before posting, like an approval, so it is always visible and undoable.
+            val record = AutoDecisionRecord(
+                id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_PATTERN_APPROVED,
+                atEpochMillis = now().toEpochMilli(), bankId = bankId, reason = AutoDecisionRecord.REASON_OWN_REFERENCE,
+                patternId = patternId, patternLabel = pattern.label, patternRevision = pattern.revision, accountLast4 = link.account.last4,
+            )
+            decisions.update { it.copy(records = it.records + record) }
+            val applied = pending.apply(bankId, saved.generation, patternId = patternId)
+            val done = record.copy(messageCount = applied.processed, postedCount = applied.posted)
+            decisions.update { log -> log.copy(records = log.records.map { if (it.id == record.id) done else it }) }
+            made += done
+        }
+        return made
+    }
+
     /** Puts an automatically approved pattern back to waiting, and never approves it by itself again. */
     suspend fun undo(record: AutoDecisionRecord): Boolean {
         val bankId = record.bankId ?: return false
         val patternId = record.patternId ?: return false
-        val reverted = gate.withExclusiveAccess {
+        val reverted = if (record.reason == AutoDecisionRecord.REASON_OWN_REFERENCE) {
+            record.patternRevision != null && approval.unlinkReference(bankId, patternId, record.patternRevision)
+        } else gate.withExclusiveAccess {
             val current = store.load()
             val bank = current.banks.singleOrNull { it.bankId == bankId } ?: return@withExclusiveAccess false
             val pattern = bank.currentPatterns.singleOrNull { it.id == patternId } ?: return@withExclusiveAccess false
@@ -137,7 +172,8 @@ class AutoPatternApproval(
         for (pass in 0..1) { val start = currency
         previews = examples.map { example ->
             val reference = example.fields["account_reference"]?.text?.filter(Char::isDigit)
-            if (account != null && !reference.isNullOrEmpty() && account.last4.endsWith(reference.takeLast(4))) {
+            // Four digits that are the linked account's own name it outright: the money is on that account either way.
+            if (account != null && !reference.isNullOrEmpty() && reference.length < 4 && account.last4.endsWith(reference)) {
                 return Outcome.Asks(PatternStillAsksReason.ACCOUNT_CHOICE)
             }
             if (ownField != null) {

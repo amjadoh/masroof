@@ -120,6 +120,18 @@ class SavedMessagePattern(val id: String, val bankId: String, val sender: String
         return result.copy(fields = result.fields.filterKeys { it !in ignored })
     }
 
+    /** Same movement and the same fields in the same order, with extra fixed words before at least one field. */
+    private fun specializes(general: SavedMessagePattern): Boolean {
+        if (this === general || roleProfile != null || general.roleProfile != null || label != general.label ||
+            sender != general.sender || parts.size != general.parts.size) return false
+        val pairs = parts.zip(general.parts)
+        return pairs.all { (mine, theirs) -> when {
+            mine is StaticText && theirs is StaticText -> mine.value.startsWith(theirs.value)
+            mine is FieldSlot && theirs is FieldSlot -> mine == theirs
+            else -> false
+        } } && pairs.any { (mine, theirs) -> mine != theirs }
+    }
+
     companion object {
         private val numericMoneyFields = setOf("amount", "available_balance", "outstanding_balance",
             "international_fee", "foreign_amount", "due_amount", "fee")
@@ -166,6 +178,14 @@ class SavedMessagePattern(val id: String, val bankId: String, val sender: String
         }
 
         fun unique(patterns: List<SavedMessagePattern>, bankId: String, sender: String, body: String): Pair<SavedMessagePattern, Preview>? =
-            patterns.mapNotNull { pattern -> pattern.preview(bankId, sender, body)?.let { pattern to it } }.singleOrNull()
+            withoutGeneralForms(patterns.mapNotNull { pattern -> pattern.preview(bankId, sender, body)?.let { pattern to it } }).singleOrNull()
+
+        /**
+         * Two definitions of one movement may both read a message when one only adds fixed words to the other
+         * («من بنك …» beside «من …»). They read the same fields, so the one with more fixed words stands and the other
+         * is no conflict. Any other overlap stays a conflict.
+         */
+        internal fun withoutGeneralForms(matches: List<Pair<SavedMessagePattern, Preview>>): List<Pair<SavedMessagePattern, Preview>> =
+            if (matches.size < 2) matches else matches.filter { (general, _) -> matches.none { (other, _) -> other.specializes(general) } }
     }
 }

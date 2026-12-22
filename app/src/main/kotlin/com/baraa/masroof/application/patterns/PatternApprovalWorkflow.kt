@@ -32,7 +32,8 @@ class PatternFinancialPreview internal constructor(internal val generation: Long
 
 /**
  * A built-in rule that reads a short source reference (SAB's "من: ***150") which exactly one owned
- * account of the bank ends with. The user confirms the link once; nothing is linked automatically.
+ * account of the bank ends with. The digits are the bank's own statement of which account paid, so
+ * [AutoPatternApproval] links it by itself when it is the only answer; otherwise the user confirms it once.
  */
 data class ReferenceLinkSuggestion(val patternId: String, val family: String, val reference: String,
     val account: PatternAccountOption, val messageCount: Int)
@@ -71,11 +72,7 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
         val bank = config.banks.singleOrNull { it.bankId == bankId } ?: return emptyList()
         val owned = ownedAccounts(bankId)
         if (owned.isEmpty()) return emptyList()
-        val unlinked = bank.currentPatterns.filter { pattern ->
-            val contract = pattern.factContract
-            pattern.enabled && pattern.roleProfile != null && contract != null && contract.family in REFERENCE_LINKED_FAMILIES &&
-                contract.accountBindings.none { it.role != PatternAccountRole.CARD }
-        }
+        val unlinked = bank.currentPatterns.filter(::readsAnUnlinkedReference)
         // One reader per candidate link (pattern, account, ending), shortest ending first.
         val candidates = unlinked.flatMap { pattern -> owned.flatMap { account ->
             listOf(account.maskedNumber.takeLast(3), account.maskedNumber).distinct().map { reference ->
@@ -100,6 +97,20 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
         }
     }
 
+    /** Takes back a link made by [linkReference]; false when the rule changed since. */
+    suspend fun unlinkReference(bankId: String, patternId: String, revision: Int): Boolean = withContext(Dispatchers.IO) {
+        gate.withExclusiveAccess {
+            val current = store.load()
+            val bank = current.banks.singleOrNull { it.bankId == bankId } ?: return@withExclusiveAccess false
+            val pattern = bank.currentPatterns.singleOrNull { it.id == patternId && it.revision == revision } ?: return@withExclusiveAccess false
+            val contract = pattern.factContract?.takeIf { pattern.roleProfile != null } ?: return@withExclusiveAccess false
+            val cardsOnly = contract.accountBindings.filter { it.role == PatternAccountRole.CARD }
+            store.saveBank(current.generation, bank.copy(patterns = listOf(pattern.copy(revision = Math.addExact(revision, 1),
+                factContract = contract.copy(version = if (cardsOnly.isEmpty()) 1 else 2, currency = null, accountBindings = cardsOnly)))))
+            true
+        }
+    }
+
     private fun linked(pattern: SavedMessagePattern, bankId: String, last4: String, reference: String): SavedMessagePattern {
         val prior = requireNotNull(pattern.factContract)
         val link = PatternAccountBinding(PatternAccountRole.SOURCE, BankId(bankId), last4, REFERENCE_FIELD, reference)
@@ -116,9 +127,16 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
             reading.patternProvenance?.patternId == pattern.id && reading.facts.sourceAccount?.maskedNumber == last4
     }
 
-    private companion object {
-        const val REFERENCE_FIELD = "source_account"
-        val REFERENCE_LINKED_FAMILIES = setOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT)
+    companion object {
+        private const val REFERENCE_FIELD = "source_account"
+        private val REFERENCE_LINKED_FAMILIES = setOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT, MessageFamily.BILL_PAYMENT)
+
+        /** A built-in rule that reads a paying account but is linked to none yet. */
+        internal fun readsAnUnlinkedReference(pattern: SavedMessagePattern): Boolean {
+            val contract = pattern.factContract
+            return pattern.enabled && pattern.roleProfile != null && contract != null && contract.family in REFERENCE_LINKED_FAMILIES &&
+                contract.accountBindings.none { it.role != PatternAccountRole.CARD }
+        }
     }
 
     suspend fun bankAccountSetup(bankId: String): BankMessageAccountSetup = withContext(Dispatchers.IO) {

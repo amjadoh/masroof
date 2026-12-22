@@ -12,7 +12,7 @@ import java.nio.file.StandardCopyOption
 @Serializable
 data class AutoDecisionRecord(
     val id: String,
-    /** [KIND_PATTERN_APPROVED], [KIND_MESSAGE_QUIETED] or [KIND_ACCOUNT_ADDED]. */
+    /** One of the `KIND_` names below. */
     val kind: String,
     val atEpochMillis: Long,
     val bankId: String?,
@@ -49,6 +49,14 @@ data class AutoDecisionRecord(
         const val KIND_MESSAGE_QUIETED = "MESSAGE_QUIETED"
         /** An account added as the owner's own because its sender carries the owner's name. Shown as «added automatically». */
         const val KIND_ACCOUNT_ADDED = "ACCOUNT_ADDED"
+        /** A card repayment posted from its one-time code because the card's remaining limit rose by exactly that amount. */
+        const val KIND_CARD_PAYMENT_PROVEN = "CARD_PAYMENT_PROVEN"
+        /** A biller learned as the way the owner pays a financing in another bank. [patternId] holds the biller code. */
+        const val KIND_LOAN_BILLER_LEARNED = "LOAN_BILLER_LEARNED"
+        const val REASON_CARD_LIMIT = "CARD_LIMIT"
+        const val REASON_DEBITS_MATCH = "DEBITS_MATCH"
+        /** The bank's message names the owner's account by its last digits. */
+        const val REASON_OWN_REFERENCE = "OWN_REFERENCE"
         const val REASON_OWNER_NAME = "OWNER_NAME"
         const val REASON_KNOWN_FORMAT = "KNOWN_FORMAT"
     }

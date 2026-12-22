@@ -237,7 +237,68 @@ class AppContainer(
                 if (last4 == null || bank == null) false
                 else ownAccountFromHolder.takeBack(com.baraa.masroof.domain.model.AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
             },
+            prove = ::settleProvenMovements,
+            undoProof = { record ->
+                val undone = when (record.kind) {
+                    com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> provenCardPayments.undo(record)
+                    else -> record.patternId?.let { code ->
+                        confirmedLoanPaymentsWorkflow.forget(code).also { forgotten ->
+                            if (forgotten) autoDecisionStore.update { it.copy(blockedPatterns = it.blockedPatterns + (LEARNED_BILLER_PREFIX + code)) }
+                        }
+                    } ?: false
+                }
+                // The financing's debits count again, or stop, in the same refresh.
+                if (undone) refreshAfterProof()
+                undone
+            },
         )
+    }
+
+    /** Card repayments the bank only sent a code for, proven by the card's own remaining limit. */
+    private val provenCardPayments by lazy {
+        com.baraa.masroof.application.transaction.ProvenCardPayments(
+            parsed = parsedEventRepository, rawMessages = rawSmsRepository, transactions = financialTransactionRepository,
+            reviews = reviewRepository, cards = cardRegistryRepository, decisions = autoDecisionStore,
+            bankAccount = { bankId ->
+                // The account the owner said receives this bank's messages that name none.
+                databaseAccessGate.withAccess { messagePatternStore.load() }.banks.singleOrNull { it.bankId == bankId }?.let {
+                    val setup = patternApprovalWorkflow.bankAccountSetup(bankId)
+                    setup.accounts.singleOrNull { account -> account.id == setup.selectedAccountId }
+                        ?.let { account -> com.baraa.masroof.domain.model.AccountReference(Bank(bankId), account.last4) }
+                }
+            },
+            now = { clock.now() })
+    }
+
+    /** The proof is stored already; a refresh that stops is retried by the next full pass, so it never undoes it. */
+    private suspend fun refreshAfterProof() {
+        try {
+            refreshReviewQueue()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            appLogService.warn(AppLogCategories.REVIEW, "Refresh after proof incomplete: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** What other messages prove. Derived state is refreshed once when anything was settled. */
+    private suspend fun settleProvenMovements(): Int {
+        val payments = provenCardPayments.run()
+        val taken = autoDecisionStore.load().blockedPatterns.filter { it.startsWith(LEARNED_BILLER_PREFIX) }
+            .mapTo(hashSetOf()) { it.removePrefix(LEARNED_BILLER_PREFIX) }
+        val billers = confirmedLoanPaymentsWorkflow.learn(taken, java.time.ZoneId.systemDefault())
+        if (billers.isNotEmpty()) autoDecisionStore.update { log ->
+            log.copy(records = log.records + billers.map { (code, loan) ->
+                com.baraa.masroof.data.autoreview.AutoDecisionRecord(
+                    id = java.util.UUID.randomUUID().toString(),
+                    kind = com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED,
+                    atEpochMillis = clock.now().toEpochMilli(), bankId = loan.bank.id,
+                    reason = com.baraa.masroof.data.autoreview.AutoDecisionRecord.REASON_DEBITS_MATCH, patternId = code)
+            })
+        }
+        val settled = payments + billers.size
+        if (settled > 0) refreshAfterProof()
+        return settled
     }
     val autoReviewReader: com.baraa.masroof.application.review.auto.AutoReviewReader get() = autoReviewWorkflow
 
@@ -1237,3 +1298,6 @@ class AppContainer(
 
 /** Lets a burst of processing finish before one automatic review pass reads the queue. */
 private const val AUTO_REVIEW_SETTLE_MS = 2_000L
+
+/** `blockedPatterns` key of a biller the user said does not pay his financing; it is never learned again. */
+private const val LEARNED_BILLER_PREFIX = "biller|"
