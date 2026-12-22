@@ -405,6 +405,7 @@ class AppContainer(
             parsed = parsedEventRepository, rawMessages = rawSmsRepository, reviews = reviewRepository,
             corrections = userCorrectionRepository, transactions = financialTransactionRepository,
             isCurrent = { record -> databaseAccessGate.withAccess { patternWritePolicy.isCurrent(record) } },
+            patternStillEnabled = { record -> patternWritePolicy.patternStillEnabled(record) },
             readAgain = { raw -> processStoredSmsUseCase.reparseAndStore(raw, historicalBatch = true, refreshSuccessfulUnposted = true) })
     }
 

@@ -16,7 +16,8 @@ import com.baraa.masroof.parsing.repository.ParsedEventRepository
  * approved format) makes the automatic write guard refuse it, and nothing read it again: it could never post.
  *
  * This reads such a message again under the current configuration, so reconciliation can try once more. Only what
- * the guard would refuse as outdated is touched, and never a posted message or one that carries a human decision.
+ * the guard would refuse as outdated is touched, and never a posted message, one that carries a human decision, or one
+ * whose pattern the user turned off.
  */
 class StalePatternEvidenceRefresh(
     private val parsed: ParsedEventRepository,
@@ -25,6 +26,8 @@ class StalePatternEvidenceRefresh(
     private val corrections: UserCorrectionRepository,
     private val transactions: FinancialTransactionRepository,
     private val isCurrent: suspend (ParsedEventRecord) -> Boolean,
+    /** The pattern that read it is still enabled; one the user turned off waits for him instead. */
+    private val patternStillEnabled: suspend (ParsedEventRecord) -> Boolean,
     private val readAgain: suspend (RawSms) -> SmsIngestionResult,
 ) {
     /** Returns the ids read again. */
@@ -36,7 +39,7 @@ class StalePatternEvidenceRefresh(
             if (!PatternInterpretationStamp.isPatternDerived(record.event.confidence.reasons)) continue
             if (transactions.isRawSmsLinked(id) || corrections.latestForRawSmsId(id) != null) continue
             if (reviews.findByRawSmsId(id)?.resolutionKind != null) continue
-            if (isCurrent(record)) continue
+            if (isCurrent(record) || !patternStillEnabled(record)) continue
             val raw = rawMessages.getById(id) ?: continue
             if (readAgain(raw) !is SmsIngestionResult.Failed) refreshed += id
         }
