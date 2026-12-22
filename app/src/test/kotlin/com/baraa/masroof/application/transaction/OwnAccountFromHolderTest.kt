@@ -142,6 +142,17 @@ class OwnAccountFromHolderTest {
         assertTrue(added.isEmpty())
     }
 
+    /** A stranger's account can end with the same digits as the owner's wallet: digits alone never make it the owner's. */
+    @Test
+    fun theSameLastDigitsAsAnOwnAccountInAnotherBankProveNothingWithoutTheName() = runBlocking {
+        incoming("same-digits", "500.00", "8765", "OTHER PERSON NAME", "2026-05-20T10:00:00")
+        incoming("no-name", "500.00", "8765", null, "2026-05-21T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("same-digits")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("no-name")?.type)
+        assertTrue(added.isEmpty())
+    }
+
     @Test
     fun withoutAPairedOwnTransferNoNameIsKnownSoNothingIsAdded() = runBlocking {
         incoming("first", "500.00", "1111", OWNER, "2026-05-20T10:00:00")
@@ -164,6 +175,26 @@ class OwnAccountFromHolderTest {
         assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("salary")?.type)
         assertTrue(com.baraa.masroof.domain.rules.CashDepositPolicy.isCashDeposit("إيداع نقدي\nمبلغ 10"))
         assertTrue(!com.baraa.masroof.domain.rules.CashDepositPolicy.isCashDeposit("حوالة واردة\nايداع صراف"))
+    }
+
+    @Test
+    fun aMessageTheBankSendsAgainUnderANewIdIsCountedOnce() = runBlocking {
+        val body = "ايداع رواتب\nمبلغ SAR 900\nحساب4321*\nفي 04/05/26 18:00"
+        leg("first", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T18:00:00", body = body)
+        leg("again", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T18:01:00", body = body)
+        // The same words hours later are not the bank repeating itself.
+        leg("hours", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-05-04T22:00:00", body = body)
+        // Another day's salary states another date: a movement of its own.
+        leg("next", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, null, "2026-06-04T18:00:00", body = body.replace("04/05/26", "04/06/26"))
+        // The same words with no date and time of their own prove nothing: both stay.
+        leg("bare-1", SNB, MessageFamily.TRANSFER_IN, "40.00", null, MAIN, null, "2026-05-06T10:00:00", body = "حوالة واردة\nمبلغ SAR 40")
+        leg("bare-2", SNB, MessageFamily.TRANSFER_IN, "40.00", null, MAIN, null, "2026-05-06T10:01:00", body = "حوالة واردة\nمبلغ SAR 40")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(setOf("first", "hours", "next", "bare-1", "bare-2"), listOf("first", "again", "hours", "next", "bare-1", "bare-2").filter { ftRepo.isRawSmsLinked(it) }.toSet())
+        // Arriving alone later, the repeat is still a repeat.
+        reconciliation.reconcileAffectedRawSmsIds(listOf("again"))
+        assertTrue(!ftRepo.isRawSmsLinked("again"))
+        assertEquals(5, ftRepo.listAll().size)
     }
 
     /** «حوالة واردة محلية … من *1111 NAME»: the sender's bank is not named, only the account's last digits. */

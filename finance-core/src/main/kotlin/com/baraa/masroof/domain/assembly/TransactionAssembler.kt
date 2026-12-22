@@ -219,6 +219,7 @@ object TransactionAssembler {
             event = event,
             loanType = loanType,
             occurredAtZone = occurredAtZone,
+            knownCardType = knownCardType,
         ).withOutgoingFee(event, transferFee)
     }
 
@@ -504,12 +505,20 @@ object TransactionAssembler {
         )
     }
 
+    /**
+     * Where a refund lands. A credit card's refund lowers what the card owes: it goes back to the card even when
+     * the format is bound to the owner's current account, which never sees that money.
+     */
+    fun refundDestination(accountId: String?, cardId: String?, creditCard: Boolean): String? =
+        if (creditCard && cardId != null) cardId else accountId ?: cardId
+
     private fun buildTransaction(
         type: FinancialTransactionType,
         occurredAt: Instant,
         event: ParsedEvent,
         loanType: LoanType? = null,
         occurredAtZone: java.time.ZoneId? = null,
+        knownCardType: CardType? = null,
     ): Outcome.Assembled {
         val rawSmsIds = listOf(event.rawSmsId)
         val zone = occurredAtZone ?: TransactionTiming.zoneFor(event.bank)
@@ -536,7 +545,7 @@ object TransactionAssembler {
 
             MessageFamily.REFUND ->
                 // Incoming value to the user's container — never put the receiver in source.
-                null to (durableDestAccountId ?: durableCardId)
+                null to refundDestination(durableDestAccountId, durableCardId, creditCard = knownCardType?.name == "CREDIT")
 
             else ->
                 durableSourceAccountId to durableDestAccountId

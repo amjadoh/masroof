@@ -32,11 +32,31 @@ class TransactionMatcherTest {
         )
     }
 
+    /** One bank writes when the money left, the other when it posted: the shared reference is the identity for a day. */
+    @Test
+    fun sameReferencePairsWithinADayAndNothingElseWidensTheWindow() {
+        val outgoing = outgoing(reference = "ref-1", localTime = defaultLocalTime)
+        val nextMorning = incoming(reference = "ref-1", localTime = defaultLocalTime.plusHours(20))
+        assertEquals(
+            listOf(TransferMatchPair(outgoing, nextMorning)),
+            TransactionMatcher.findMutuallyUniquePairs(listOf(outgoing, nextMorning)),
+        )
+        val twoDays = incoming(reference = "ref-1", localTime = defaultLocalTime.plusHours(25))
+        assertTrue(TransactionMatcher.findMutuallyUniquePairs(listOf(outgoing, twoDays)).isEmpty())
+        // The account suffix alone still needs the ten minutes: the same amount goes to the same account on other days.
+        val unreferenced = outgoing(reference = null, localTime = defaultLocalTime)
+        val suffixOnly = incoming(reference = null, localTime = defaultLocalTime.plusHours(20))
+        assertTrue(TransactionMatcher.findMutuallyUniquePairs(listOf(unreferenced, suffixOnly)).isEmpty())
+        assertEquals(TransactionMatcher.REFERENCE_MATCH_WINDOW, TransactionMatcher.windowFor(" Ref-1 "))
+        assertEquals(TransactionMatcher.TRANSFER_MATCH_WINDOW, TransactionMatcher.windowFor(" "))
+    }
+
     /** The window is the same whichever leg arrives first, to the millisecond. */
     @Test
     fun receiptTimeWindowIsSymmetricAndExact() {
-        val out = outgoing(reference = "ref-1", localTime = null)
-        fun inAt(offsetMillis: Long) = incoming(reference = "ref-1", localTime = null)
+        // The account suffix bridges this pair; a shared reference has its own, wider window.
+        val out = outgoing(reference = null, localTime = null)
+        fun inAt(offsetMillis: Long) = incoming(reference = null, localTime = null)
             .copy(receivedAt = out.receivedAt.plusMillis(offsetMillis))
 
         for (offset in listOf(600_000L, -600_000L)) {
@@ -96,10 +116,10 @@ class TransactionMatcherTest {
     fun rejectsMixedTimestampsWhenEffectiveInstantsExceedWindow() {
         val local = defaultLocalTime
         val zone = java.time.ZoneId.of("Asia/Riyadh")
-        val outgoing = outgoing(reference = "ref-1", localTime = local).copy(
+        val outgoing = outgoing(reference = null, localTime = local).copy(
             effectiveOccurredAt = local.atZone(zone).toInstant(),
         )
-        val incoming = incoming(reference = "ref-1", localTime = null).copy(
+        val incoming = incoming(reference = null, localTime = null).copy(
             effectiveOccurredAt = local.atZone(zone).toInstant().plus(java.time.Duration.ofMinutes(11)),
         )
 

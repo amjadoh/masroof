@@ -52,6 +52,16 @@ object TransactionMatcher {
     /** Maximum |t1 − t2| for automatic transfer pairing. */
     val TRANSFER_MATCH_WINDOW: Duration = Duration.ofMinutes(10)
 
+    /**
+     * Window for two legs that state the same transaction reference. The reference is the identity, so the clocks
+     * only have to agree on the day: one bank may write the hour the money left and the other the hour it posted.
+     */
+    val REFERENCE_MATCH_WINDOW: Duration = Duration.ofHours(24)
+
+    /** The widest window a leg stating [reference] can pair in. */
+    fun windowFor(reference: String?): Duration =
+        if (normalizedReference(reference).isEmpty()) TRANSFER_MATCH_WINDOW else REFERENCE_MATCH_WINDOW
+
     /** Largest sending-bank fee accepted inside a debited amount (local transfer fees). */
     val MAX_INCLUDED_TRANSFER_FEE: java.math.BigDecimal = java.math.BigDecimal("5.75")
 
@@ -205,7 +215,7 @@ object TransactionMatcher {
         val holder = holderBridge(outgoing, incoming)
         if (referencesConflict(outgoing, incoming) && !holder) return false
 
-        if (!withinWindow(outgoing, incoming)) return false
+        if (!withinWindow(outgoing, incoming, if (hasReferenceBridge(outgoing, incoming)) REFERENCE_MATCH_WINDOW else TRANSFER_MATCH_WINDOW)) return false
         return holder || hasStrongBridge(outgoing, incoming)
     }
 
@@ -313,18 +323,19 @@ object TransactionMatcher {
     private fun withinWindow(
         a: TransferMatchCandidate,
         b: TransferMatchCandidate,
+        window: Duration = TRANSFER_MATCH_WINDOW,
     ): Boolean {
         val aLocal = a.occurredAtLocal
         val bLocal = b.occurredAtLocal
-        if (aLocal != null && bLocal != null) return within(java.time.Duration.between(aLocal, bLocal))
-        if (aLocal == null && bLocal == null) return within(java.time.Duration.between(a.receivedAt, b.receivedAt))
+        if (aLocal != null && bLocal != null) return within(java.time.Duration.between(aLocal, bLocal), window)
+        if (aLocal == null && bLocal == null) return within(java.time.Duration.between(a.receivedAt, b.receivedAt), window)
         val aEffective = a.effectiveOccurredAt ?: return false
         val bEffective = b.effectiveOccurredAt ?: return false
-        return within(java.time.Duration.between(aEffective, bEffective))
+        return within(java.time.Duration.between(aEffective, bEffective), window)
     }
 
     // Exact and symmetric: whole seconds rounded toward negative infinity, so -600.5 s and +600.5 s differed.
-    private fun within(delta: java.time.Duration): Boolean = delta.abs() <= TRANSFER_MATCH_WINDOW
+    private fun within(delta: java.time.Duration, window: Duration): Boolean = delta.abs() <= window
 
     /**
      * The outgoing bank debited the received amount plus its own unstated fee.

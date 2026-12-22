@@ -188,9 +188,11 @@ class TransactionReconciliationService(
      */
     private suspend fun transferCandidateWindows(transfers: List<ParsedEventRecord>): CandidateWindows {
         if (transfers.isEmpty()) return CandidateWindows(emptyList(), emptyList())
-        val instantAnchors = mutableListOf<Instant>()
-        val localAnchors = mutableListOf<LocalDateTime>()
+        val instantAnchors = mutableListOf<Pair<Instant, java.time.Duration>>()
+        val localAnchors = mutableListOf<Pair<LocalDateTime, java.time.Duration>>()
         for (record in transfers) {
+            // A leg that states a reference may pair with the same reference up to a day away.
+            val span = TransactionMatcher.windowFor(record.details.transactionReference).multipliedBy(2)
             val receivedAt = rawSmsRepository.getById(record.event.rawSmsId)?.receivedAt ?: continue
             val persistedZone = financialTransactionRepository.findByRawSmsId(record.event.rawSmsId)
                 ?.occurredAtZone
@@ -201,11 +203,11 @@ class TransactionReconciliationService(
                 zoneId = zoneId,
                 persistedZoneId = persistedZone,
             )
-            instantAnchors += receivedAt
-            instantAnchors += effective
-            record.details.occurredAtLocal?.let { localAnchors += it }
+            instantAnchors += receivedAt to span
+            instantAnchors += effective to span
+            record.details.occurredAtLocal?.let { localAnchors += it to span }
             val zone = TransactionTiming.zoneFor(record.event.bank, persistedZone, zoneId)
-            localAnchors += LocalDateTime.ofInstant(effective, zone)
+            localAnchors += LocalDateTime.ofInstant(effective, zone) to span
         }
         return CandidateWindows(
             receipt = mergedWindows(instantAnchors),
@@ -213,10 +215,9 @@ class TransactionReconciliationService(
         )
     }
 
-    private fun mergedWindows(anchors: List<Instant>): List<TimeRange> {
+    private fun mergedWindows(anchors: List<Pair<Instant, java.time.Duration>>): List<TimeRange> {
         if (anchors.isEmpty()) return emptyList()
-        val span = TransactionMatcher.TRANSFER_MATCH_WINDOW.multipliedBy(2)
-        val sorted = anchors.map { anchor ->
+        val sorted = anchors.map { (anchor, span) ->
             TimeRange(
                 startInclusive = anchor.minus(span),
                 endExclusive = anchor.plus(span).plusMillis(1),
@@ -237,10 +238,9 @@ class TransactionReconciliationService(
         return merged
     }
 
-    private fun mergedLocalWindows(anchors: List<LocalDateTime>): List<LocalWindow> {
+    private fun mergedLocalWindows(anchors: List<Pair<LocalDateTime, java.time.Duration>>): List<LocalWindow> {
         if (anchors.isEmpty()) return emptyList()
-        val span = TransactionMatcher.TRANSFER_MATCH_WINDOW.multipliedBy(2)
-        val sorted = anchors.map { anchor ->
+        val sorted = anchors.map { (anchor, span) ->
             LocalWindow(
                 startInclusive = anchor.minus(span),
                 endExclusive = anchor.plus(span).plusSeconds(1),
@@ -333,6 +333,15 @@ class TransactionReconciliationService(
                 continue
             }
             var userConfirmed = record.automationConfirmed
+            if (isBankRepeat(event.rawSmsId) && !preservesExplicitUserDecision(event.rawSmsId)) {
+                // The first copy carries the movement; a copy posted by an older version is taken back.
+                financialTransactionRepository.deleteIfExclusiveRawSmsLink(event.rawSmsId)
+                if (!financialTransactionRepository.isRawSmsLinked(event.rawSmsId)) {
+                    ignored++
+                    settledRawSmsIds += event.rawSmsId
+                    continue
+                }
+            }
             if (reviewRepository != null) {
                 val review = reviewRepository.findByRawSmsId(event.rawSmsId)
                 if (review?.status == ReviewStatus.RESOLVED &&
@@ -705,13 +714,20 @@ class TransactionReconciliationService(
             failedRawSmsIds += fees.failedRawSmsIds
         }
 
-        // An account added in this pass also explains its older transfers, wherever they are in the history.
-        val accountAdded = (ownAccountFromHolder?.addedCount ?: 0) != ownAccountsBefore
-        val fromOwnAccounts = upgradeIncomeFromOwnAccounts(
-            if (scope == null || !accountAdded) records
-            else loadByRawSmsIds(financialTransactionRepository.listRawSmsIdsForTransactions(
-                financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).map { it.id })),
-        )
+        if (scope == null) {
+            val refunds = upgradeCreditCardRefunds(records)
+            failed += refunds.failed
+            failedRawSmsIds += refunds.failedRawSmsIds
+        }
+        var fromOwnAccounts = upgradeIncomeFromOwnAccounts(records)
+        // An account added in this pass (above, or by the upgrade itself) also explains its older transfers,
+        // wherever they are in the history.
+        if ((ownAccountFromHolder?.addedCount ?: 0) != ownAccountsBefore) {
+            fromOwnAccounts = upgradeIncomeFromOwnAccounts(
+                loadByRawSmsIds(financialTransactionRepository.listRawSmsIdsForTransactions(
+                    financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).map { it.id })),
+            )
+        }
         failed += fromOwnAccounts.failed
         failedRawSmsIds += fromOwnAccounts.failedRawSmsIds
 
@@ -1111,6 +1127,45 @@ class TransactionReconciliationService(
         return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
     }
 
+    /** Refunds of a credit card posted to a current account before [TransactionAssembler.refundDestination]: moved to the card. */
+    private suspend fun upgradeCreditCardRefunds(records: List<ParsedEventRecord>): UpgradePassResult {
+        val cards = cardRegistry ?: return UpgradePassResult()
+        var failed = 0
+        val failedIds = linkedSetOf<String>()
+        for (record in records) {
+            val event = record.event
+            val card = event.cardRef ?: continue
+            if (event.messageFamily != MessageFamily.REFUND) continue
+            val cardId = FinancialContainerIdFactory.cardId(card) ?: continue
+            if (cards.get(card)?.cardType != com.baraa.masroof.domain.model.CardType.CREDIT) continue
+            val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
+            if (posted.type != FinancialTransactionType.REFUND || posted.destinationContainerId == cardId) continue
+            if (preservesExplicitUserDecision(event.rawSmsId)) continue
+            if (!financialTransactionRepository.update(posted.copy(destinationContainerId = cardId))) {
+                failed++
+                failedIds += event.rawSmsId
+            }
+        }
+        return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
+    }
+
+    /**
+     * The bank sent one message again under a new id: the same sender and the same text, word for word, within two
+     * minutes of an earlier copy. Only a text that states its own date and time counts, so two real movements never
+     * share it; the earliest copy is the movement and every later one is a repeat.
+     */
+    private suspend fun isBankRepeat(rawSmsId: String): Boolean {
+        val raw = rawSmsRepository.getById(rawSmsId) ?: return false
+        if (!STATED_TIME.containsMatchIn(raw.body) || !STATED_DATE.containsMatchIn(raw.body)) return false
+        val from = raw.receivedAt.minus(BANK_REPEAT_WINDOW)
+        return listOf(true, false).any { live ->
+            rawSmsRepository.listCrossSourceNearDuplicates(raw.sender, raw.bodyHash, from, raw.receivedAt, live).any { other ->
+                // Strictly earlier: two inbox rows of one instant are the provider's own two messages, kept as they are.
+                other.id != raw.id && other.receivedAt < raw.receivedAt
+            }
+        }
+    }
+
     /** Cash put into the owner's own account ([CashDepositPolicy]): the message names no sender and its title says so. */
     private suspend fun isCashDeposit(event: ParsedEvent, destinationOwnership: OwnershipStatus): Boolean =
         event.messageFamily == MessageFamily.TRANSFER_IN && event.sourceAccountRef == null &&
@@ -1122,6 +1177,10 @@ class TransactionReconciliationService(
     private companion object {
         /** [com.baraa.masroof.application.interpretation.AutomaticInterpretationWriteGuard] refusals of outdated evidence. */
         val STALE_EVIDENCE_REFUSALS = setOf("stale_family_inference", "stale_pattern_definition")
+        /** Every repeat seen in real bank traffic arrived within two minutes of its first copy. */
+        val BANK_REPEAT_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(2)
+        val STATED_TIME = Regex("(?<![0-9])[0-9]{1,2}:[0-9]{2}(?![0-9])")
+        val STATED_DATE = Regex("(?<![0-9])[0-9]{1,4}[-/][0-9]{1,2}[-/][0-9]{1,4}(?![0-9])")
     }
 
     private suspend fun upgradePersist(
@@ -1414,7 +1473,7 @@ class TransactionReconciliationService(
         )
         if (linked.linkedParsedEventIds.size < 2) return linked.occurredAt != expectedAt
         // A pair carries one leg's time; a leg outside the pairing window was merged onto another movement.
-        return java.time.Duration.between(linked.occurredAt, expectedAt).abs() > TransactionMatcher.TRANSFER_MATCH_WINDOW
+        return java.time.Duration.between(linked.occurredAt, expectedAt).abs() > TransactionMatcher.windowFor(record.details.transactionReference)
     }
 
     /**

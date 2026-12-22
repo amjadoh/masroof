@@ -106,6 +106,15 @@ class AutoReviewPolicyTest {
     }
 
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
+    @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
+        assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(true, (decide("Local transfer\nAmount: 300 SAR\nCredited to your account") as AutoReviewDecision.Quiet).incoming)
+        // Nothing says it arrived: still money out, as before.
+        assertEquals(false, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى: حساب تجريبي") as AutoReviewDecision.Quiet).incoming)
+        // A title that says «out» wins over anything lower down.
+        assertEquals(false, (decide("حوالة صادرة\nالمبلغ: 300 SAR\nمن حسابك الى حسابك الاخر") as AutoReviewDecision.Quiet).incoming)
+    }
+
     @Test fun theMovementsOwnAmountIsCountedNeverTheBalanceLine() {
         val purchase = decide("شراء\nبـ: 50 SAR\nالرصيد: 3,200 SAR") as AutoReviewDecision.Quiet
         assertEquals(QuietReason.LARGE_UNREADABLE, purchase.reason)

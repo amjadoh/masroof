@@ -146,7 +146,10 @@ object AutoReviewPolicy {
             counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove)
     }
 
-    /** Money in when the family says so, or the title line does; a message that only mentions such a word lower down is money out. */
+    /**
+     * Money in when the family says so, or the title line does. A title with no direction of its own («تحويل محلي»)
+     * is money in only when the text says the money reached the owner; any other mention lower down stays money out.
+     */
     private fun isIncoming(family: MessageFamily?, folded: String): Boolean = when {
         family == MessageFamily.TRANSFER_IN || family == MessageFamily.REFUND -> true
         family != null && family in MOVEMENT_FAMILIES -> false
@@ -154,7 +157,8 @@ object AutoReviewPolicy {
             val title = titleOf(folded)
             // "Refund of a purchase" names both; the refund wins.
             REFUND_WORDS.any { title.contains(it) } || RECEIVED_WORDS.any { title.contains(it) } ||
-                INCOMING_WORDS.any { title.contains(it) } && OUTGOING_WORDS.none { title.contains(it) }
+                INCOMING_WORDS.any { title.contains(it) } && OUTGOING_WORDS.none { title.contains(it) } ||
+                OUTGOING_WORDS.none { title.contains(it) } && REACHED_THE_OWNER.any { folded.contains(it) }
         }
     }
 
@@ -219,6 +223,10 @@ object AutoReviewPolicy {
 
     /** "Receiving a payment" names a payment word too; receiving wins. */
     private val RECEIVED_WORDS = words("استلام", "received")
+
+    /** The text itself says the money arrived, whatever the title is. */
+    private val REACHED_THE_OWNER = words("الى حسابك", "لحسابك", "حوالة واردة", "حواله وارده",
+        "credited to your", "to your account", "you received", "incoming transfer")
 
     private val INCOMING_WORDS = words("واردة", "وارده", "ايداع", "راتب", "اضافة اموال",
         "incoming", "inward", "credited", "deposit", "salary")

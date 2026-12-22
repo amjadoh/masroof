@@ -48,11 +48,16 @@ class OwnAccountFromHolder(
         val registered = accounts.listAll()
         val candidates = registered.filter { it.bank != event.bank && it.maskedNumber.trim().endsWith(suffix) &&
             (source.bank == Bank.UNKNOWN || it.bank == source.bank || it.bank == OTHER_BANK) }
-        // Already decided: the owner's account needs no name, another person's is never taken over.
-        candidates.singleOrNull { it.ownership == OwnershipStatus.OWNED }?.let { return AccountReference(it.bank, it.maskedNumber) }
+        val named = TransactionMatcher.isFullHolderName(event.counterparty) &&
+            ownerNames().any { TransactionMatcher.sameHolderName(it, event.counterparty) }
+        // Already decided: an account added here, or one in the bank the message names, needs no name again. The same
+        // last digits in some other bank prove nothing without the owner's name: a stranger's account can share them.
+        candidates.singleOrNull { it.ownership == OwnershipStatus.OWNED }?.let { known ->
+            if (known.bank == OTHER_BANK || known.bank == source.bank || named) return AccountReference(known.bank, known.maskedNumber)
+        }
+        // Another person's account is never taken over.
         if (candidates.any { it.ownership != OwnershipStatus.UNKNOWN }) return null
-        if (!TransactionMatcher.isFullHolderName(event.counterparty)) return null
-        if (ownerNames().none { TransactionMatcher.sameHolderName(it, event.counterparty) }) return null
+        if (!named) return null
         val reference = AccountReference(if (source.bank == Bank.UNKNOWN) OTHER_BANK else source.bank, suffix)
         accounts.observe(reference, event.rawSmsId)
         accounts.setOwnership(reference, OwnershipStatus.OWNED)
@@ -90,6 +95,6 @@ class OwnAccountFromHolder(
     companion object {
         /** The owner's account in a bank no message names. Shown by its «*last four» display name. */
         val OTHER_BANK: Bank = Bank("BANK_OTHER")
-        private const val MIN_SUFFIX = 3
+        private const val MIN_SUFFIX = 4
     }
 }

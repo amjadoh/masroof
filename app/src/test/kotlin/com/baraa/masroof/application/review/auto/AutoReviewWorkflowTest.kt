@@ -30,6 +30,29 @@ class AutoReviewWorkflowTest {
     private val largeMove = "تحويل مبلغ\nالمبلغ: 7500 SAR\nالى: حساب تجريبي"
     private val stcOut = "Internal outward transfer\nAmount:54SR\nTo:B PERSON\nAcc:234\nAt:12/10/26 18:06"
 
+    @Test fun aDoubtfulMovementStopsCountingOnceAnotherMessageOfTheSameOperationIsPosted() = runBlocking {
+        fixture { c ->
+            c.processRawSmsUseCase.ingest(sms("small", SNB, smallMove))
+            c.processRawSmsUseCase.ingest(sms("large", SNB, largeMove))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(2, c.autoReviewWorkflow.standing().size)
+            // The same 120 a few minutes later, posted from a message that was read completely.
+            val sar = com.baraa.masroof.core.money.Currency.SAR
+            fun posted(id: String, amount: String, at: String) = com.baraa.masroof.domain.model.FinancialTransaction(
+                id = id, type = com.baraa.masroof.domain.model.FinancialTransactionType.EXTERNAL_TRANSFER_OUT,
+                amount = com.baraa.masroof.core.money.Money.of(amount, sar), occurredAt = Instant.parse(at),
+                sourceContainerId = "account:BANK_SNB:1234", destinationContainerId = null, merchant = null, counterparty = null,
+                categoryId = null, linkedParsedEventIds = emptyList())
+            c.financialTransactionRepository.saveWithoutSms(posted("t-same", "120", "2026-10-15T10:04:00Z"))
+            // Another day's 7500 is another operation: the large one still counts.
+            c.financialTransactionRepository.saveWithoutSms(posted("t-other", "7500", "2026-10-17T10:00:00Z"))
+            // The same 7500 in the same minutes on another bank's account is the other side of a move, not this message.
+            c.financialTransactionRepository.saveWithoutSms(posted("t-bank", "7500", "2026-10-15T10:02:00Z").copy(sourceContainerId = "account:BANK_BARQ:1234"))
+            assertEquals(listOf("7500.00"), c.autoReviewWorkflow.standing().map { it.amount.amount.setScale(2).toPlainString() })
+            assertEquals(com.baraa.masroof.core.money.Money.of("7500", sar), c.autoReviewWorkflow.needsYou().doubtfulAmount)
+        }
+    }
+
     @Test fun nothingAsksAndEverythingStaysInTheQueue() = runBlocking {
         fixture { c ->
             c.processRawSmsUseCase.ingest(sms("notice", SNB, notice))
