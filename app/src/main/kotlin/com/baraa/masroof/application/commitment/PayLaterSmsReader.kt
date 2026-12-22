@@ -156,7 +156,11 @@ object PayLaterSchedules {
         is PayLaterMessage.Plan -> if (schedules.any { it.id == message.schedule.id }) schedules else schedules + message.schedule
 
         is PayLaterMessage.Received -> {
-            val target = schedules.filter { it.origin == message.origin }
+            // The same message read again (a history scan) finds the payment it already closed.
+            val seen = schedules.any { schedule -> schedule.origin == message.origin && schedule.payments.any {
+                it.markedPaidOn == message.day && it.amount.amount.subtract(message.amount.amount).abs() <= SAME
+            } }
+            val target = if (seen) null else schedules.filter { it.origin == message.origin }
                 .flatMap { schedule -> schedule.payments.filter { it.markedPaidOn == null }.map { schedule to it } }
                 .filter { (_, payment) -> payment.amount.amount.subtract(message.amount.amount).abs() <= SAME }
                 .filter { (_, payment) -> kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(payment.dueDate, message.day)) <= RECEIVED_WINDOW_DAYS }

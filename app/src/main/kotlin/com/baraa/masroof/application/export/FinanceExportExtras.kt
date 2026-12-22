@@ -20,7 +20,7 @@ object FinanceExportExtras {
                 dueDate = card.dueDate ?: facilities[card.bank.id to card.last4]?.companionDue?.payBy,
             )
         }
-        val loans = overview.loansOverview.loans.map { loan ->
+        val loans = overview.loansOverview?.loans.orEmpty().map { loan ->
             FinanceExport.Loan(
                 bankId = loan.bank.id, type = loan.loanType.name, label = loan.displayLabel,
                 remaining = loan.remainingBalance?.takeIf { it.currency == Currency.SAR }?.amount?.let(::halalas),

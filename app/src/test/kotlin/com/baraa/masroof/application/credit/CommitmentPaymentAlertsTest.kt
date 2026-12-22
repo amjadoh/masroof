@@ -27,7 +27,7 @@ class CommitmentPaymentAlertsTest {
         val alerts = CommitmentPaymentAlerts.alerts(rows, listOf(balance("1111", "1000")), today)
         assertEquals(listOf("short:second:${today.plusDays(5)}"), alerts.map { it.key })
         assertEquals(Kind.SHORT_BALANCE, alerts.single().kind)
-        assertEquals(0, BigDecimal("1000").compareTo(alerts.single().available))
+        assertEquals(0, BigDecimal("1000").compareTo(alerts.single().available!!))
         // Enough money: nothing. An overdrawn account adds nothing and takes nothing away.
         assertTrue(CommitmentPaymentAlerts.alerts(rows, listOf(balance("1111", "1200"), balance("2222", "-300")), today).isEmpty())
         // No known balance: nothing can be said.
@@ -50,7 +50,7 @@ class CommitmentPaymentAlertsTest {
         val rows = listOf(row("yesterday", today.minusDays(1)), row("old", today.minusDays(11)), row("today", today),
             row("paid", today.minusDays(2), status = CommitmentPaymentStatus.PAID),
             // A card statement is paid by its owner, not taken.
-            row("card", today.minusDays(1), CommitmentDashboardSource.CREDIT_CARD))
+            row("card", today.minusDays(1), CommitmentDashboardSource.CREDIT_CARD, amount = "999"))
         val alerts = CommitmentPaymentAlerts.alerts(rows, listOf(balance("1111", "99999")), today)
         assertEquals(listOf("ask:yesterday:${today.minusDays(1)}"), alerts.map { it.key })
         assertEquals(Kind.ASK_TAKEN, alerts.single().kind)

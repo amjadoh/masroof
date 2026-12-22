@@ -113,14 +113,19 @@ data class LiabilityMovement(
  */
 object LiabilityFundingLedger {
     private val TOLERANCE = BigDecimal("0.01")
+    private const val POOL_DAYS = 31L
 
     fun coveredDebits(movements: List<LiabilityMovement>): Set<String> {
         val pool = hashMapOf<String, BigDecimal>()
+        val fedOn = hashMapOf<String, LocalDate>()
         val covered = linkedSetOf<String>()
         val ordered = movements.sortedWith(compareBy<LiabilityMovement> { it.day }.thenBy { !it.funding }.thenBy { it.at }.thenBy { it.id })
         for (movement in ordered) {
-            val held = pool[movement.bankId] ?: BigDecimal.ZERO
+            // What a payment left over does not wait forever: a later fee of that bank is its own money.
+            val stale = fedOn[movement.bankId]?.let { it.plusDays(POOL_DAYS).isBefore(movement.day) } ?: false
+            val held = if (stale) BigDecimal.ZERO else pool[movement.bankId] ?: BigDecimal.ZERO
             if (movement.funding) {
+                fedOn[movement.bankId] = movement.day
                 pool[movement.bankId] = held + movement.amount
             } else if (held + TOLERANCE >= movement.amount) {
                 pool[movement.bankId] = (held - movement.amount).max(BigDecimal.ZERO)

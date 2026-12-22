@@ -75,10 +75,14 @@ object PaymentSchedules {
     /** A pay-later plan's real installment can carry a fee the plan message does not state. */
     private val EXPECTED_SHARE = BigDecimal("0.20")
     private const val FIRST_DEBIT_DAYS = 2L
+    /** Another order's debit on the same days can divide the total too; four payments is the usual split. */
+    private const val USUAL_PARTS = 4
     private val PAYING_TYPES = setOf(
         FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT,
         FinancialTransactionType.LOAN_REPAYMENT, FinancialTransactionType.EXTERNAL_TRANSFER_OUT,
     )
+
+    private val ACCOUNT_PAYING_TYPES = PAYING_TYPES - FinancialTransactionType.EXPENSE
 
     /** [count] monthly payments of [amount] from [firstDue], on the same day each month. */
     fun manual(id: String, name: String, amount: Money, firstDue: LocalDate, count: Int, accountKey: String?): PaymentSchedule {
@@ -166,7 +170,8 @@ object PaymentSchedules {
             PaymentScheduleOrigin.MANUAL -> {
                 val account = schedule.accountKey?.let { "account:$it" }
                 val byAccount = account != null && (
-                    transaction.type in PAYING_TYPES && transaction.sourceContainerId == account ||
+                    // An ordinary purchase of the same amount from that account is not the installment.
+                    transaction.type in ACCOUNT_PAYING_TYPES && transaction.sourceContainerId == account ||
                         // Money moved into the financing bank's own account is what it takes the payment from.
                         transaction.type == FinancialTransactionType.SELF_TRANSFER && transaction.destinationContainerId == account
                     )
@@ -191,7 +196,7 @@ object PaymentSchedules {
                 val parts = total.amount.divide(debit.amount.amount, 0, RoundingMode.HALF_UP).toInt()
                 val gap = total.amount.subtract(debit.amount.amount.multiply(BigDecimal(parts))).abs()
                 parts.takeIf { it in 2..12 && gap <= EXACT.multiply(BigDecimal(parts)) }
-            }.firstOrNull() ?: return schedule
+            }.toList().let { counts -> counts.firstOrNull { it == USUAL_PARTS } ?: counts.firstOrNull() } ?: return schedule
         val payments = monthly(first.dueDate, split(total, count)).map { payment ->
             if (payment.number == 1) payment.copy(markedPaidOn = first.markedPaidOn) else payment
         }

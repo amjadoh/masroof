@@ -119,7 +119,9 @@ object CommitmentsOverviewBuilder {
             // A financing paid off before this period has nothing left to pay.
             .filterNot { commitment ->
                 settlements.any { paidOff ->
+                    // A transfer of one installment's size is that month's installment, not the end of the financing.
                     paidOff.occurredAt < start && FinanceCompanyPolicy.isSettlement(paidOff) &&
+                        paidOff.amount.currency == commitment.amount.currency && paidOff.amount.amount > commitment.amount.amount &&
                         matchesCommitmentPayment(paidOff, commitment, primaryCurrency, sarEquivalents,
                             source = sources[commitment.sourceTransactionId], identities = paymentIdentities)
                 }
