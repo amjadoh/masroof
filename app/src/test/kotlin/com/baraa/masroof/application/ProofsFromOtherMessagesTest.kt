@@ -291,6 +291,17 @@ class ProofsFromOtherMessagesTest {
         assertEquals(0, c.autoReviewWorkflow.needsYou().total)
     }
 
+    /** The account the bank was set up with stands in for one no message named: an awareness notice still moved nothing. */
+    @Test
+    fun anAwarenessNoticeCountsNowhereWhenTheBankHasItsAccountSetUp() = fixture { c ->
+        setUp(c, ALINMA, "5432", null)
+        c.send("warning", "alinma", "شراء عبر نقاط بيع: 4,321 SAR\n\nلا تخاف .. هذا تذكير\nلا تشارك بياناتك المالية مع أحد عشان ما تكون عرضة للاحتيال", at("2026-10-04T07:47:00Z"))
+        settle(c)
+        assertTrue(c.autoReviewWorkflow.standing().toString(), c.autoReviewWorkflow.standing().isEmpty())
+        assertTrue(com.baraa.masroof.application.review.auto.AutoReviewPolicy.namesAccount("من: ***432\nمبلغ 5,432 SAR", "5432"))
+        assertTrue(!com.baraa.masroof.application.review.auto.AutoReviewPolicy.namesAccount("مبلغ 5,432.00 SAR", "5432"))
+    }
+
     @Test
     fun alinmaAmountsInTheTitleRead() = fixture { c ->
         setUp(c, ALINMA, "5432", null)

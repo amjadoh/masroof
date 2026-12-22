@@ -220,6 +220,14 @@ object AutoReviewPolicy {
         else -> Currency.SAR
     }
 
+    /** Whether the text writes the end of [account]: its last four digits, or its last three alone. An amount is not one. */
+    internal fun namesAccount(body: String, account: String?): Boolean {
+        val end = account?.filter(Char::isDigit)?.takeLast(4)?.takeIf { it.length >= 3 } ?: return true
+        return DIGITS.findAll(fold(body)).any { it.value.endsWith(end) || it.value.length == 3 && end.endsWith(it.value) }
+    }
+
+    private val DIGITS = Regex("(?<![\\d.,])\\d{3,}(?!\\d|[.,]\\d)")
+
     internal fun fold(body: String): String = MessageNormalizer().normalize(body).comparisonBody
 
     private val MOVEMENT_FAMILIES = setOf(

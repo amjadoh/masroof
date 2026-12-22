@@ -236,7 +236,9 @@ class AutoReviewWorkflow(
                         body = message.body,
                         countedSimilar = structure != null && structure in precedent.counted,
                         ignoredSimilar = structure != null && structure in precedent.ignored,
-                        namesInstrument = event == null || event.cardRef != null || event.sourceAccountRef != null || event.destinationAccountRef != null,
+                        // The account the owner set the bank up with fills in for one the message never named: it is not its word.
+                        namesInstrument = event == null || event.cardRef != null ||
+                            listOfNotNull(event.sourceAccountRef, event.destinationAccountRef).any { AutoReviewPolicy.namesAccount(message.body, it.maskedNumber) },
                         namesMerchant = event == null || !event.merchant.isNullOrBlank(),
                         otherSidePosted = AutoReviewPolicy.isCardAdvance(message.body) && depositPosted(event?.bank?.id, message.body, message.receivedAt),
                         askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
