@@ -15,15 +15,18 @@
     <string name="auto_review_quiet_no_amount">ما فيها مبلغ: إشعار أو عرض</string>
     <string name="auto_review_quiet_no_movement">فيها رقم بس ما فيها حركة فلوس</string>
     <string name="auto_review_quiet_not_executed">عملية مرفوضة أو ما تمت</string>
-    <string name="auto_review_quiet_small">مبلغ صغير ما انقرى كامل</string>
+    <string name="auto_review_quiet_small">مبلغ ما انقرى كامل، حسبته «مشكوك»</string>
     <string name="auto_review_quiet_small_code">رمز لعملية صغيرة ما جت رسالتها</string>
     <string name="auto_review_quiet_like_before">نفس رسالة تجاهلتها قبل</string>
     <string name="auto_review_needs_you">%1$d تحتاجك</string>
     <string name="auto_review_pattern_needs_account">صيغة %1$s: وش الحساب؟</string>
-    <string name="auto_review_quiet_large">مبلغ كبير ما انقرى كامل، حطيته «متوقع»</string>
+    <string name="auto_review_quiet_large">مبلغ كبير ما انقرى كامل، حسبته «مشكوك»</string>
     <string name="auto_review_quiet_no_amount_movement">حركة فلوس ما فيها مبلغ واضح</string>
     <string name="auto_review_quiet_like_counted">تشبه رسالة حسبتها قبل، وما انقرت كامل</string>
     <string name="auto_review_quiet_large_code">رمز لعملية كبيرة ما جت رسالتها</string>
     <string name="auto_review_doubtful_mark">تحتاج نظرة</string>
     <string name="auto_review_doubtful_count">%1$d قرار يحتاج نظرة</string>
+    <string name="auto_review_quiet_offer">عرض أو دعاية، ما تحركت فلوس</string>
+    <string name="auto_review_doubtful_amount">فيه %1$s قراءتها مشكوكة</string>
+    <string name="auto_review_added_automatically">انضاف تلقائياً</string>
 </resources>

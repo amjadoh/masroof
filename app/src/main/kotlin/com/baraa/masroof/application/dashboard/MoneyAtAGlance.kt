@@ -63,26 +63,39 @@ data class MoneyAtAGlance(
     val banks: List<BankCash>,
     /** Each commitment once (see [CommitmentDues.unique]): overdue first, then nearest date, undated last. */
     val upcoming: List<CommitmentDue>,
-    /** "عليك هالشهر": every unpaid commitment due by the end of the month, overdue ones included. Never subtracted from cash. */
+    /**
+     * "عليك هالشهر": every unpaid commitment due by the end of the month, overdue ones included. Never subtracted from cash.
+     * An overdrawn account's shortfall is a worked-out figure, so it counts only while its reference balance is at
+     * most [FRESH_REFERENCE_DAYS] days old; an older one still shows in [upcoming], marked doubtful.
+     */
     val owedThisMonth: Money,
     val cards: List<CardGlance> = emptyList(),
+    /** "فيه X ريال قراءتها مشكوكة": money already inside the figures above whose message was not read completely; null when none. */
+    val doubtfulReading: Money? = null,
 ) {
     val nextDue: CommitmentDue? get() = upcoming.firstOrNull { it.dueDate != null && it.state == DueState.UPCOMING }
 
     /** Commitments due from today through [days] days ahead, overdue ones included. */
-    fun dueWithin(days: Long = 30): List<CommitmentDue> =
+    fun dueWithin(days: Long = UPCOMING_DAYS): List<CommitmentDue> =
         upcoming.filter { it.state == DueState.OVERDUE || it.daysUntil != null && it.daysUntil in 0..days }
 
     companion object {
+        /** A worked-out shortfall is trusted for this many days after its reference balance. */
+        const val FRESH_REFERENCE_DAYS = 30L
+        /** How far ahead "الجاي عليك" looks; the dashboard loads the next period's commitments to cover it. */
+        const val UPCOMING_DAYS = 30L
+
         fun from(overview: DashboardOverview, today: LocalDate): MoneyAtAGlance = from(
             balances = overview.accountBalances,
             owned = overview.ownedAccountPeriodSummaries.map { it.bank to it.maskedNumber },
-            month = monthFlow(overview.currentAccount.accountFlow(), overview.creditFacilities),
-            commitments = overview.commitmentsOverview.rows,
+            month = monthFlow(overview.currentAccount.accountFlow(), overview.creditFacilities)?.let {
+                DoubtfulMovements.addTo(it, overview.doubtfulMovements, overview.period.startDate, overview.period.endDateExclusive, overview.zoneId)
+            },
+            commitments = overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
             today = today,
             monthEnd = overview.period.endDateExclusive.minusDays(1),
             cards = cards(overview.creditFacilities),
-        )
+        ).copy(doubtfulReading = DoubtfulMovements.total(overview.doubtfulMovements))
 
         fun from(balances: List<AccountBalance>, owned: List<Pair<Bank, String>>, month: MonthFlow?,
             commitments: List<CommitmentDashboardRow>, today: LocalDate, monthEnd: LocalDate,
@@ -92,7 +105,7 @@ data class MoneyAtAGlance(
             val banks = bankIds.map { bank ->
                 val mine = balances.filter { it.bank.id == bank.id }
                 val accounts = mine.map {
-                    AccountCash(it.maskedNumber, it.balance, it.asOfDate, doubtful = it.balance.amount.signum() < 0 ||
+                    AccountCash(it.maskedNumber, it.balance, it.asOfDate, doubtful = it.includesDoubtful || it.balance.amount.signum() < 0 ||
                         ChronoUnit.DAYS.between(it.asOfDate, today) > AccountCash.STALE_REFERENCE_DAYS)
                 }.sortedBy { it.maskedNumber }
                 BankCash(bank, positiveSar(mine), accounts,
@@ -101,6 +114,7 @@ data class MoneyAtAGlance(
             }.sortedByDescending { it.total?.amount ?: BigDecimal.ZERO }
             val upcoming = CommitmentDues.unique(commitments, today)
             val owed = upcoming.filter { it.state == DueState.OVERDUE || it.dueDate != null && !it.dueDate.isAfter(monthEnd) }
+                .filter { it.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT || CommitmentDues.freshReference(it.referenceAsOf, today) }
                 .filter { it.amount.currency == Currency.SAR }
                 .fold(Money.zero(Currency.SAR)) { total, due -> total + due.amount }
             return MoneyAtAGlance(month, positiveSar(balances), banks, upcoming, owed, cards)
@@ -162,6 +176,8 @@ data class CommitmentDue(
     /** For an overdrawn account: the installment whose payment took it below zero, when the app can tell. */
     val causedBy: String? = null,
     val mergedKeys: List<String> = emptyList(),
+    /** For an overdrawn account: the day of the reference balance behind the shortfall. */
+    val referenceAsOf: LocalDate? = null,
 )
 
 /**
@@ -193,7 +209,10 @@ object CommitmentDues {
                 loan.status == CommitmentPaymentStatus.UNPAID && loan.key !in dropped &&
                     loan.expectedDate != null && loan.expectedDate.isBefore(today) && covers(loan.amount, overdraft.amount)
             }
-            if (dueLoan != null) {
+            if (dueLoan != null && !freshReference(overdraft.referenceAsOf, today)) {
+                // A shortfall from an old reference is not counted as owed, so it must not swallow the real installment.
+                causedBy[overdraft.key] = dueLoan.displayName
+            } else if (dueLoan != null) {
                 dropped += dueLoan.key
                 merged.getOrPut(overdraft.key) { mutableListOf() } += dueLoan.key
                 causedBy[overdraft.key] = dueLoan.displayName
@@ -226,16 +245,23 @@ object CommitmentDues {
                 certainty = certainty(row),
                 causedBy = causedBy[row.key],
                 mergedKeys = merged[row.key].orEmpty(),
+                referenceAsOf = row.referenceAsOf,
             )
         }.sortedWith(compareBy<CommitmentDue> { it.state != DueState.OVERDUE }.thenBy { it.dueDate == null }
             .thenBy { it.dueDate }.thenBy { it.name })
     }
 
+    /** A worked-out shortfall counts as owed only while its reference balance is recent. */
+    fun freshReference(referenceAsOf: LocalDate?, today: LocalDate): Boolean =
+        referenceAsOf != null && ChronoUnit.DAYS.between(referenceAsOf, today) <= MoneyAtAGlance.FRESH_REFERENCE_DAYS
+
     private fun certainty(row: CommitmentDashboardRow): DueCertainty = when {
         row.paymentMatchIssue != null -> DueCertainty.DOUBTFUL
-        // A statement or the account balance itself says so.
-        row.source == CommitmentDashboardSource.CREDIT_CARD || row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
-            DueCertainty.CONFIRMED
+        // The balance runs forward from a reference through every message; one missed message is enough to push it
+        // below zero, so a shortfall is never a confirmed debt.
+        row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> DueCertainty.DOUBTFUL
+        // A statement says so.
+        row.source == CommitmentDashboardSource.CREDIT_CARD -> DueCertainty.CONFIRMED
         else -> DueCertainty.EXPECTED
     }
 

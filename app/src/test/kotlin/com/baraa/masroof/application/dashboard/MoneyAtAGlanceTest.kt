@@ -50,6 +50,55 @@ class MoneyAtAGlanceTest {
         assertEquals(Money.of("1500", Currency.SAR), glance.owedThisMonth)
     }
 
+    /** Regression: money whose message was not read completely used to be missing from spending and the balance. */
+    @Test fun doubtfulMovementsEnterTheMonthAndTheBalanceOfTheirAccount() {
+        val zone = ZoneId.of("Asia/Riyadh")
+        fun doubt(id: String, amount: String, incoming: Boolean, day: String, bank: String?, last4: String? = null) =
+            DoubtfulMovement(id, Money.of(amount, Currency.SAR), incoming, LocalDate.parse(day).atTime(12, 0).atZone(zone).toInstant(), bank, last4)
+        val movements = listOf(doubt("a", "180.25", false, "2026-11-03", "BANK_A", "1111"), doubt("b", "50", true, "2026-11-04", "BANK_B"),
+            // Before the reference balance: the balance already holds it. Last month: not this month's spending.
+            doubt("c", "999", false, "2026-10-01", "BANK_B"),
+            // Two accounts in the bank and none named: it moves no balance but still counts in the month.
+            doubt("d", "20", false, "2026-11-05", "BANK_A"))
+        val month = DoubtfulMovements.addTo(MonthFlow(Money.of("1000", Currency.SAR), Money.of("400", Currency.SAR)), movements,
+            LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"), zone)
+        assertEquals(Money.of("1050", Currency.SAR), month.inflow)
+        assertEquals(Money.of("600.25", Currency.SAR), month.outflow)
+
+        val balances = listOf(balance("BANK_A", "1111", "3000", "0"), balance("BANK_A", "2222", "500", "0"), balance("BANK_B", "3333", "200", "0"))
+        val starts = balances.associate { "${it.bank.id}:${it.maskedNumber}" to today.minusDays(30).atStartOfDay(zone).toInstant() }
+        val moved = DoubtfulMovements.applyTo(balances, starts, movements)
+        assertEquals(signed("2819.75"), moved.single { it.maskedNumber == "1111" }.balance)
+        assertEquals(signed("500.00"), moved.single { it.maskedNumber == "2222" }.balance)
+        assertEquals(signed("250.00"), moved.single { it.maskedNumber == "3333" }.balance)
+        val glance = MoneyAtAGlance.from(moved, emptyList(), month, emptyList(), today, monthEnd)
+        assertEquals(Money.of("3569.75", Currency.SAR), glance.cashTotal)
+        // The accounts that carry doubtful money are marked; the untouched one is not.
+        assertEquals(mapOf("1111" to true, "2222" to false, "3333" to true),
+            glance.banks.flatMap { it.accounts }.associate { it.maskedNumber to it.doubtful })
+        assertEquals(Money.of("1249.25", Currency.SAR), DoubtfulMovements.total(movements))
+        assertNull(DoubtfulMovements.total(emptyList()))
+    }
+
+    /** Regression: "due in the next 30 days" stopped at the end of the salary period. */
+    @Test fun theUpcomingWindowReachesIntoTheNextPeriod() {
+        val period = FinancialPeriod(LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"))
+        val next = com.baraa.masroof.domain.period.FinancialPeriodPolicy.next(period)
+        assertEquals(period.endDateExclusive, next.startDate)
+        // 10 Nov + 30 days is 10 Dec, inside the next period: it is loaded too. A past period loads nothing extra.
+        assertEquals(next, DashboardService.aheadPeriod(period, today))
+        assertNull(DashboardService.aheadPeriod(FinancialPeriod(LocalDate.parse("2026-09-27"), LocalDate.parse("2026-10-27")), today))
+        // The window still inside this period needs no second load.
+        assertNull(DashboardService.aheadPeriod(period, LocalDate.parse("2026-10-27")))
+        val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, listOf(
+            row("this-period", today.plusDays(5)), row("next-period", LocalDate.parse("2026-12-05")),
+            row("too-far", LocalDate.parse("2026-12-20")),
+            // The same row read from both periods counts once.
+            row("this-period", today.plusDays(5))), today, monthEnd)
+        assertEquals(listOf("this-period", "next-period"), glance.dueWithin().map { it.key })
+        assertEquals(Money.of("100", Currency.SAR), glance.owedThisMonth)
+    }
+
     @Test fun anOldReferenceBalanceIsDoubtful() {
         val old = AccountBalance(Bank("BANK_A"), "1111", signed("900"), today.minusDays(120), signed("0"))
         assertTrue(MoneyAtAGlance.from(listOf(old), emptyList(), null, emptyList(), today, monthEnd).banks.single().accounts.single().doubtful)

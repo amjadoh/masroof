@@ -532,7 +532,7 @@ class PatternProcessingMilestoneTest {
                 .filter { it.getValue("teach").jsonPrimitive.content == "true" }
                 // A card purchase is approved with a card, not this account (manualStcCardLearnsAPurchasePatternWithAMaskedCardNumber).
                 .filter { it.getValue("operation").jsonPrimitive.content != "PURCHASE" }
-            assertEquals(14, rows.size)
+            assertEquals(15, rows.size)
             for (row in rows) {
                 val id = row.getValue("id").jsonPrimitive.content
                 val body = row.getValue("body").jsonPrimitive.content

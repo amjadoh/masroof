@@ -1,5 +1,8 @@
 package com.baraa.masroof.application.review.auto
 
+import com.baraa.masroof.application.dashboard.DoubtfulMovement
+import com.baraa.masroof.application.dashboard.DoubtfulMovementSource
+import com.baraa.masroof.application.dashboard.DoubtfulMovements
 import com.baraa.masroof.application.patterns.AutoPatternApproval
 import com.baraa.masroof.application.patterns.PatternStillAsks
 import com.baraa.masroof.application.patterns.PatternStillAsksReason
@@ -40,6 +43,8 @@ data class AutoDecisionView(
     val undone: Boolean,
     /** A set-aside that still hides its message (false once undone, posted or asked about again). */
     val stillHidden: Boolean = false,
+    /** Counted in spending (false) or income (true) as a doubtful movement; null when it counts nowhere. */
+    val countedIncoming: Boolean? = null,
 ) {
     /** Money the app could not settle by itself: shown with a small mark, never in a queue. */
     val doubtful: Boolean get() = quietReason?.doubtful == true
@@ -55,8 +60,10 @@ data class NeedsYouSummary(
     val messages: Int,
     /** Formats with waiting messages that could not be approved automatically: one question answers all their messages. */
     val patterns: List<PatternStillAsks>,
-    /** Hidden set-asides the app could not settle (large or amountless money): a small mark, not a question. */
+    /** Hidden set-asides the app could not settle: a small mark, not a question. */
     val doubtful: Int = 0,
+    /** SAR of the doubtful ones that are counted in spending and the balance; null when none. One home line opens them. */
+    val doubtfulAmount: Money? = null,
 ) {
     val total: Int get() = messages + patterns.size
 }
@@ -92,7 +99,7 @@ class AutoReviewWorkflow(
     private val patterns: AutoPatternApproval?,
     private val onChanged: suspend () -> Unit = {},
     private val now: () -> Instant = Instant::now,
-) : AutoReviewReader {
+) : AutoReviewReader, DoubtfulMovementSource {
     private val mutex = Mutex()
     @Volatile private var lastStillAsks: List<PatternStillAsks> = emptyList()
 
@@ -109,7 +116,19 @@ class AutoReviewWorkflow(
         val formats = lastStillAsks.map { it.copy(reviewIds = it.reviewIds intersect waiting) }.filter { it.waiting > 0 }
         val covered = formats.flatMapTo(hashSetOf()) { it.reviewIds }
         val doubtful = decisions.load().records.count { it.activeQuiet && QuietReason.entries.firstOrNull { r -> r.name == it.reason }?.doubtful == true }
-        return NeedsYouSummary((waiting - covered).size, formats, doubtful)
+        return NeedsYouSummary((waiting - covered).size, formats, doubtful, DoubtfulMovements.total(standing()))
+    }
+
+    /**
+     * Every set-aside message that named an amount and a movement, as a doubtful movement of that amount. It stands
+     * while the message is still set aside: undone, read completely or posted, it leaves here in the same pass.
+     */
+    override suspend fun standing(): List<DoubtfulMovement> = decisions.load().records.mapNotNull { record ->
+        val incoming = record.incoming?.takeIf { record.activeQuiet } ?: return@mapNotNull null
+        val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
+            ?: return@mapNotNull null
+        DoubtfulMovement(record.id, amount, incoming, Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis),
+            record.bankId, record.accountLast4)
     }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
@@ -169,6 +188,7 @@ class AutoReviewWorkflow(
         val precedent = if (waiting.isEmpty()) Precedent(emptySet(), emptySet()) else humanPrecedent()
         val added = mutableListOf<AutoDecisionRecord>()
         val reveal = hashSetOf<String>()
+        val replaced = hashSetOf<String>()
         active.values.filter { it.reviewId !in requiredIds }.forEach { reveal += it.id }
         for (batch in waiting.chunked(BATCH)) {
             val ids = batch.map { it.rawSmsId }
@@ -194,26 +214,36 @@ class AutoReviewWorkflow(
                         askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
                     )).let { if (it is AutoReviewDecision.Quiet) it.copy(bankId = event?.bank?.id) else it }
                 }
+                val account = events[review.rawSmsId]?.event?.let { it.sourceAccountRef ?: it.destinationAccountRef }?.maskedNumber
                 when {
-                    decision is AutoReviewDecision.Quiet && current == null -> added += quietRecord(review, decision)
+                    decision is AutoReviewDecision.Quiet && current == null ->
+                        added += quietRecord(review, decision, message?.receivedAt, account)
                     decision !is AutoReviewDecision.Quiet && current != null -> reveal += current.id
+                    // An older log line for the same message that does not say what the rules say now is replaced.
+                    decision is AutoReviewDecision.Quiet && current != null &&
+                        (current.reason != decision.reason.name || current.incoming != decision.incoming) -> {
+                        replaced += current.id
+                        added += quietRecord(review, decision, message?.receivedAt, account)
+                    }
                 }
             }
         }
         if (added.isEmpty() && reveal.isEmpty()) return Changes(0, 0)
         val at = now().toEpochMilli()
         decisions.update { current ->
-            current.copy(records = current.records.map { if (it.id in reveal) it.copy(settledAtEpochMillis = at) else it } + added)
+            current.copy(records = current.records.map { if (it.id in reveal || it.id in replaced) it.copy(settledAtEpochMillis = at) else it } + added)
         }
         val shownAgain = reveal.count { id -> active.values.any { it.id == id && it.reviewId in requiredIds } }
-        return Changes(added.size, shownAgain)
+        return Changes(added.size - replaced.size, shownAgain)
     }
 
-    private fun quietRecord(review: ReviewItem, decision: AutoReviewDecision.Quiet) = AutoDecisionRecord(
+    private fun quietRecord(review: ReviewItem, decision: AutoReviewDecision.Quiet, receivedAt: Instant?, account: String?) = AutoDecisionRecord(
         id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_MESSAGE_QUIETED,
         atEpochMillis = now().toEpochMilli(), bankId = decision.bankId?.takeUnless { it == "UNKNOWN" }, reason = decision.reason.name,
         reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
         amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
+        incoming = decision.incoming.takeIf { decision.amount != null }, messageAtEpochMillis = receivedAt?.toEpochMilli(),
+        accountLast4 = account?.takeIf { decision.incoming != null },
     )
 
     private data class Precedent(val counted: Set<String>, val ignored: Set<String>)
@@ -253,6 +283,7 @@ class AutoReviewWorkflow(
         postedCount = postedCount,
         undone = undoneAtEpochMillis != null,
         stillHidden = activeQuiet,
+        countedIncoming = incoming,
     )
 
     companion object {

@@ -58,6 +58,28 @@ class CreditCardOverviewBuilderTest {
         )
         assertEquals("25.00", overview.cards.single().salaryPeriodSpendingNet.amount.toPlainString())
     }
+    /** Regression: a financing installment charged to a credit card was in neither the card's spending nor the account's. */
+    @Test
+    fun financingInstallmentChargedToTheCardCountsInCardSpendingOnce() {
+        val at = Instant.parse("2026-08-11T09:00:00Z")
+        val raw = rawSms("card-purchase", "Synthetic purchase", at)
+        val installment = cardExpense("card-installment", cardId7271, "300", at.plusSeconds(60))
+            .copy(type = FinancialTransactionType.LOAN_REPAYMENT, merchant = null)
+        val fromAccount = installment.copy(id = "account-installment", sourceContainerId = "account:bank_aljazira:1111")
+        val overview = CreditCardOverviewBuilder.build(
+            salaryPeriod = salaryPeriod,
+            cardTransactions = listOf(cardExpense("card-purchase", cardId7271, "25", at), installment, fromAccount),
+            parsedRecords = listOf(ParsedEventRecord(parsedEvent("card-purchase-event", raw, card7271, at), creditPurchaseDetails())),
+            rawSmsById = mapOf(raw.id to raw),
+            zoneId = zone,
+        )
+        assertEquals("325.00", overview.cards.single().salaryPeriodSpendingNet.amount.toPlainString())
+        // The account flow never counts it (its source is the card), so the month's out total has it exactly once.
+        val scope = CurrentAccountTransactionScope(ownedContainerIds = setOf("account:bank_aljazira:1111"), ownedAccountLast4s = setOf("1111"))
+        val context = AccountFlowClassifier.buildContext(listOf(installment), emptyList(), Currency.SAR, emptyMap())
+        assertEquals(emptyList<FlowAssignment>(), AccountFlowClassifier.classify(installment, scope, context))
+    }
+
     @Test
     fun staleOwnStatementDoesNotWidenTheCardsStatementWindow() {
         val staleAt = Instant.parse("2026-03-05T09:00:00Z")

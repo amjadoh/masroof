@@ -622,6 +622,7 @@ class AppContainer(
             // Dashboard loads never call the network; market rates are written by enrichment.
             sarEquivalentResolver = TransactionSarEquivalentResolver(ForeignSarMarketRateProvider { _, _ -> null }),
             openingBalances = accountOpeningBalanceStore,
+            doubtfulMovements = com.baraa.masroof.application.dashboard.DoubtfulMovementSource { autoReviewWorkflow.standing() },
             // Lazy: the companion workflow is declared below and only read when a dashboard loads.
             cardDueSource = com.baraa.masroof.application.dashboard.CardDueSource { rows ->
                 cardCompanionWorkflow.asCardDueSource().dues(rows)
