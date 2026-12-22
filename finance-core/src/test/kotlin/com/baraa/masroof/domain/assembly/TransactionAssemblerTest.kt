@@ -712,10 +712,10 @@ class TransactionAssemblerTest {
     fun aCreditCardRefundGoesBackToTheCard() {
         val account = "account:BANK_TEST:1234"
         val card = "card:BANK_TEST:5678"
-        assertEquals(card, TransactionAssembler.refundDestination(account, card, com.baraa.masroof.domain.model.CardType.CREDIT))
-        assertEquals(account, TransactionAssembler.refundDestination(account, card, com.baraa.masroof.domain.model.CardType.DEBIT))
-        assertEquals(account, TransactionAssembler.refundDestination(account, card, null))
-        assertEquals(card, TransactionAssembler.refundDestination(null, card, null))
-        assertEquals(account, TransactionAssembler.refundDestination(account, null, com.baraa.masroof.domain.model.CardType.CREDIT))
+        assertEquals(card, TransactionAssembler.refundDestination(account, card, creditCard = true))
+        assertEquals(account, TransactionAssembler.refundDestination(account, card, creditCard = false))
+        assertEquals(account, TransactionAssembler.refundDestination(account, card, creditCard = false))
+        assertEquals(card, TransactionAssembler.refundDestination(null, card, creditCard = false))
+        assertEquals(account, TransactionAssembler.refundDestination(account, null, creditCard = true))
     }
 }

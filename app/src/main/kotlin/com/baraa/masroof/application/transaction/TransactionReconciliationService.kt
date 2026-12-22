@@ -714,18 +714,20 @@ class TransactionReconciliationService(
             failedRawSmsIds += fees.failedRawSmsIds
         }
 
-        // An account added in this pass also explains its older transfers, wherever they are in the history.
-        val accountAdded = (ownAccountFromHolder?.addedCount ?: 0) != ownAccountsBefore
         if (scope == null) {
             val refunds = upgradeCreditCardRefunds(records)
             failed += refunds.failed
             failedRawSmsIds += refunds.failedRawSmsIds
         }
-        val fromOwnAccounts = upgradeIncomeFromOwnAccounts(
-            if (scope == null || !accountAdded) records
-            else loadByRawSmsIds(financialTransactionRepository.listRawSmsIdsForTransactions(
-                financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).map { it.id })),
-        )
+        var fromOwnAccounts = upgradeIncomeFromOwnAccounts(records)
+        // An account added in this pass (above, or by the upgrade itself) also explains its older transfers,
+        // wherever they are in the history.
+        if ((ownAccountFromHolder?.addedCount ?: 0) != ownAccountsBefore) {
+            fromOwnAccounts = upgradeIncomeFromOwnAccounts(
+                loadByRawSmsIds(financialTransactionRepository.listRawSmsIdsForTransactions(
+                    financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).map { it.id })),
+            )
+        }
         failed += fromOwnAccounts.failed
         failedRawSmsIds += fromOwnAccounts.failedRawSmsIds
 
@@ -1158,7 +1160,8 @@ class TransactionReconciliationService(
         val from = raw.receivedAt.minus(BANK_REPEAT_WINDOW)
         return listOf(true, false).any { live ->
             rawSmsRepository.listCrossSourceNearDuplicates(raw.sender, raw.bodyHash, from, raw.receivedAt, live).any { other ->
-                other.id != raw.id && (other.receivedAt < raw.receivedAt || other.id < raw.id)
+                // Two real movements of one minute arrive together; the bank's own repeat comes minutes later.
+                other.id != raw.id && java.time.Duration.between(other.receivedAt, raw.receivedAt) >= BANK_REPEAT_MIN_GAP
             }
         }
     }
@@ -1175,6 +1178,7 @@ class TransactionReconciliationService(
         /** [com.baraa.masroof.application.interpretation.AutomaticInterpretationWriteGuard] refusals of outdated evidence. */
         val STALE_EVIDENCE_REFUSALS = setOf("stale_family_inference", "stale_pattern_definition")
         val BANK_REPEAT_WINDOW: java.time.Duration = java.time.Duration.ofHours(24)
+        val BANK_REPEAT_MIN_GAP: java.time.Duration = java.time.Duration.ofMinutes(2)
         val STATED_TIME = Regex("(?<![0-9])[0-9]{1,2}:[0-9]{2}(?![0-9])")
         val STATED_DATE = Regex("(?<![0-9])[0-9]{1,4}[-/][0-9]{1,2}[-/][0-9]{1,4}(?![0-9])")
     }

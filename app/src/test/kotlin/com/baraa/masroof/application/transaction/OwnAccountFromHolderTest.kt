@@ -142,6 +142,17 @@ class OwnAccountFromHolderTest {
         assertTrue(added.isEmpty())
     }
 
+    /** A stranger's account can end with the same digits as the owner's wallet: digits alone never make it the owner's. */
+    @Test
+    fun theSameLastDigitsAsAnOwnAccountInAnotherBankProveNothingWithoutTheName() = runBlocking {
+        incoming("same-digits", "500.00", "8765", "OTHER PERSON NAME", "2026-05-20T10:00:00")
+        incoming("no-name", "500.00", "8765", null, "2026-05-21T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("same-digits")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("no-name")?.type)
+        assertTrue(added.isEmpty())
+    }
+
     @Test
     fun withoutAPairedOwnTransferNoNameIsKnownSoNothingIsAdded() = runBlocking {
         incoming("first", "500.00", "1111", OWNER, "2026-05-20T10:00:00")

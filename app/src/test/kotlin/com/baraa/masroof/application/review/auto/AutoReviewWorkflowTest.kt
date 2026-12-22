@@ -46,6 +46,8 @@ class AutoReviewWorkflowTest {
             c.financialTransactionRepository.saveWithoutSms(posted("t-same", "120", "2026-10-15T10:04:00Z"))
             // Another day's 7500 is another operation: the large one still counts.
             c.financialTransactionRepository.saveWithoutSms(posted("t-other", "7500", "2026-10-17T10:00:00Z"))
+            // The same 7500 in the same minutes on another bank's account is the other side of a move, not this message.
+            c.financialTransactionRepository.saveWithoutSms(posted("t-bank", "7500", "2026-10-15T10:02:00Z").copy(sourceContainerId = "account:BANK_BARQ:1234"))
             assertEquals(listOf("7500.00"), c.autoReviewWorkflow.standing().map { it.amount.amount.setScale(2).toPlainString() })
             assertEquals(com.baraa.masroof.core.money.Money.of("7500", sar), c.autoReviewWorkflow.needsYou().doubtfulAmount)
         }

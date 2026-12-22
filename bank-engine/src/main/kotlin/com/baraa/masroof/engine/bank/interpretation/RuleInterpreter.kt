@@ -301,7 +301,9 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         private val SECONDARY = listOf("رسوم:", "available balance", "balance", "الرصيد المتاح", "الرصيد", "due amount", "outstanding balance", "المبلغ المستحق", "fee amount", "مبلغ الرسوم", "tax amount", "مبلغ الضريبة", "minimum amount", "minimum payment", "الحد الادني للسداد", "foreign amount", "المبلغ الاجنبي", "international fee", "رسوم العمليات الدولية")
         private val AMOUNT_ROLES = listOf("ب", "بقيمة", "بمبلغ")
         private val INFORMATIONAL = setOf(MessageFamily.NON_FINANCIAL, MessageFamily.BALANCE_NOTICE)
-        private const val SENDER_AFTER_ACCOUNT = "[ \\t:]*[*x]{0,4}[0-9]{3,6}[*x]{0,4}[ \\t;,،-]+(?<name>[^0-9*\\n\\r][^\\n\\r]*)$"
+        /** What follows the account is the other side of the transfer, not a person. */
+        private val NOT_A_NAME = listOf("الى ", "إلى ", "الي ", "لحساب", "to ", "حساب ")
+        private const val SENDER_AFTER_ACCOUNT = "[ \\t:]*[*x]{0,4}[0-9]{3,6}[*x]{0,4}[ \\t;,،-]+(?<name>[^0-9*\\n\\r]+)$"
 
         /**
          * The sender's name written after the sender's masked account on one line of an incoming transfer
@@ -314,7 +316,8 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
                 // The label may touch the account digits, so its word-boundary guard is dropped as role prefixes do.
                 Regex("(?m)^ *" + source.phrase(label).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + SENDER_AFTER_ACCOUNT)
                     .findAll(source.text).map { source.original(it.groups["name"]!!.range).trim() }.toList()
-            }.filter { name -> name.any(Char::isLetter) && name.length <= 160 }.distinct().singleOrNull()
+            }.filter { name -> name.any(Char::isLetter) && name.length <= 160 && NOT_A_NAME.none { name.lowercase().startsWith(it) } }
+                .distinct().singleOrNull()
         }
         private val SUPPORTED = INFORMATIONAL + setOf(MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.WITHDRAWAL, MessageFamily.FEE, MessageFamily.CARD_PAYMENT, MessageFamily.CARD_TOP_UP, MessageFamily.BILL_PAYMENT, MessageFamily.FINANCING_INSTALLMENT, MessageFamily.TRANSFER_IN, MessageFamily.TRANSFER_OUT)
     }

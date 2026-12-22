@@ -169,6 +169,8 @@ class FiveBankSmsTest {
         // The account after «من» is the sender's: the money lands on the owner's own account, never on that one.
         assertEquals(com.baraa.masroof.domain.model.AccountReference(Bank("BANK_SNB"), "1234"), internal.event.destinationAccountRef)
         assertEquals("1111", internal.event.sourceAccountRef?.maskedNumber)
+        // The other side of the transfer after the account is not a person.
+        assertNull((read("حوالة واردة محلية ب 150 SAR\nمن *1111 الى حساب تجريبي\n15/09/26 12:30") as? ParseResult.Success)?.event?.counterparty)
         // An account alone names nobody.
         val bare = read("حوالة واردة محلية ب 150 SAR\nمن *1111\n15/09/26 12:30")
         assertNull(bare.toString(), (bare as? ParseResult.Success)?.event?.counterparty)

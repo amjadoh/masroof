@@ -54,8 +54,9 @@ class TransactionMatcherTest {
     /** The window is the same whichever leg arrives first, to the millisecond. */
     @Test
     fun receiptTimeWindowIsSymmetricAndExact() {
-        val out = outgoing(reference = "ref-1", localTime = null)
-        fun inAt(offsetMillis: Long) = incoming(reference = "ref-1", localTime = null)
+        // The account suffix bridges this pair; a shared reference has its own, wider window.
+        val out = outgoing(reference = null, localTime = null)
+        fun inAt(offsetMillis: Long) = incoming(reference = null, localTime = null)
             .copy(receivedAt = out.receivedAt.plusMillis(offsetMillis))
 
         for (offset in listOf(600_000L, -600_000L)) {
@@ -115,10 +116,10 @@ class TransactionMatcherTest {
     fun rejectsMixedTimestampsWhenEffectiveInstantsExceedWindow() {
         val local = defaultLocalTime
         val zone = java.time.ZoneId.of("Asia/Riyadh")
-        val outgoing = outgoing(reference = "ref-1", localTime = local).copy(
+        val outgoing = outgoing(reference = null, localTime = local).copy(
             effectiveOccurredAt = local.atZone(zone).toInstant(),
         )
-        val incoming = incoming(reference = "ref-1", localTime = null).copy(
+        val incoming = incoming(reference = null, localTime = null).copy(
             effectiveOccurredAt = local.atZone(zone).toInstant().plus(java.time.Duration.ofMinutes(11)),
         )
 

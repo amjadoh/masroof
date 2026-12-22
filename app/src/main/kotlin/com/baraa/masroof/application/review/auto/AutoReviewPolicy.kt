@@ -225,7 +225,7 @@ object AutoReviewPolicy {
     private val RECEIVED_WORDS = words("استلام", "received")
 
     /** The text itself says the money arrived, whatever the title is. */
-    private val REACHED_THE_OWNER = words("الى حسابك", "لحسابك", "في حسابك", "حوالة واردة", "حواله وارده", "تم ايداع",
+    private val REACHED_THE_OWNER = words("الى حسابك", "لحسابك", "حوالة واردة", "حواله وارده",
         "credited to your", "to your account", "you received", "incoming transfer")
 
     private val INCOMING_WORDS = words("واردة", "وارده", "ايداع", "راتب", "اضافة اموال",

@@ -135,7 +135,8 @@ class AutoReviewWorkflow(
         // Another message of the same operation was read completely and posted (the code message and the purchase,
         // or a bank's two notices): the posted one counts, so this copy must not count beside it.
         if (transactions.listOccurredBetween(at.minus(SAME_OPERATION), at.plus(SAME_OPERATION).plusMillis(1))
-                .any { it.amount == amount }) return@mapNotNull null
+                .any { posted -> posted.amount == amount && (record.bankId == null ||
+                    listOfNotNull(posted.sourceContainerId, posted.destinationContainerId).any { ":${record.bankId}:" in it }) }) return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove)
     }
 

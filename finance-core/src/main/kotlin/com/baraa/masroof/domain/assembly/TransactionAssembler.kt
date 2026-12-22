@@ -509,8 +509,8 @@ object TransactionAssembler {
      * Where a refund lands. A credit card's refund lowers what the card owes: it goes back to the card even when
      * the format is bound to the owner's current account, which never sees that money.
      */
-    fun refundDestination(accountId: String?, cardId: String?, cardType: CardType?): String? =
-        if (cardType == CardType.CREDIT && cardId != null) cardId else accountId ?: cardId
+    fun refundDestination(accountId: String?, cardId: String?, creditCard: Boolean): String? =
+        if (creditCard && cardId != null) cardId else accountId ?: cardId
 
     private fun buildTransaction(
         type: FinancialTransactionType,
@@ -545,7 +545,7 @@ object TransactionAssembler {
 
             MessageFamily.REFUND ->
                 // Incoming value to the user's container — never put the receiver in source.
-                null to refundDestination(durableDestAccountId, durableCardId, knownCardType)
+                null to refundDestination(durableDestAccountId, durableCardId, creditCard = knownCardType?.name == "CREDIT")
 
             else ->
                 durableSourceAccountId to durableDestAccountId
