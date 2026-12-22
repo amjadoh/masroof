@@ -822,4 +822,9 @@
     <string name="schedule_expected">expected</string>
     <string name="schedule_done">Fully paid</string>
     <string name="schedule_mark_paid">It was taken</string>
+    <string name="payment_alert_channel">Payment alerts</string>
+    <string name="payment_alert_short_title">Balance does not cover an upcoming payment</string>
+    <string name="payment_alert_short_text">%1$s: %2$s is due on %3$s, and your accounts hold %4$s.</string>
+    <string name="payment_alert_ask_title">Was the %1$s payment taken?</string>
+    <string name="payment_alert_ask_text">%1$s: %2$s was due on %3$s and no debit message arrived. If it was taken, open commitments and tap “It was taken”.</string>
 </resources>

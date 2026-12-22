@@ -837,6 +837,18 @@ class AppContainer(
                 ) {
                     maintenanceCompletionSignal.notifyCompleted()
                     com.baraa.masroof.application.export.FinanceSync.onNewRecord(appContext)
+                    // A debit that just arrived takes its "was it taken?" and "balance is short" alerts down at once.
+                    if (com.baraa.masroof.application.credit.CommitmentPaymentAlerts.hasActive(appContext)) applicationScope.launch {
+                        try {
+                            com.baraa.masroof.application.credit.CommitmentPaymentAlerts.refresh(appContext, postNew = false) {
+                                dashboardService.loadOverview(it)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // The morning check brings the alerts in step.
+                        }
+                    }
                 },
             )
             addFactory(

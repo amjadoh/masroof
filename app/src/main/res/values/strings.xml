@@ -842,4 +842,9 @@
     <string name="schedule_expected">متوقع</string>
     <string name="schedule_done">خلص السداد</string>
     <string name="schedule_mark_paid">انخصمت</string>
+    <string name="payment_alert_channel">تنبيهات السداد</string>
+    <string name="payment_alert_short_title">الرصيد ما يكفي لدفعة قريبة</string>
+    <string name="payment_alert_short_text">%1$s: %2$s موعدها %3$s، والمتوفر في حساباتك %4$s.</string>
+    <string name="payment_alert_ask_title">انخصمت دفعة %1$s؟</string>
+    <string name="payment_alert_ask_text">%1$s: %2$s كان موعدها %3$s وما وصلت رسالة خصمها. لو انخصمت، افتح الالتزامات واضغط «انخصمت».</string>
 </resources>
