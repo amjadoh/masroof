@@ -38,6 +38,8 @@ data class AutoDecisionRecord(
     val incoming: Boolean? = null,
     /** When the message arrived (not when it was decided): the day a counted movement belongs to. */
     val messageAtEpochMillis: Long? = null,
+    /** A counted move between the owner's own account and card: it moves the balance only. */
+    val ownMove: Boolean = false,
 ) {
     /** A set-aside that still hides a waiting message. */
     val activeQuiet: Boolean get() = kind == KIND_MESSAGE_QUIETED && undoneAtEpochMillis == null && settledAtEpochMillis == null

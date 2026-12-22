@@ -98,6 +98,13 @@ class AutoReviewPolicyTest {
         assertEquals(false, (decide("تحويل مبلغ\nالمبلغ: 90 SAR", counted = true) as AutoReviewDecision.Quiet).incoming)
     }
 
+    @Test fun aDepositFromTheOwnersCardMovesTheBalanceButIsNotIncome() {
+        val deposit = decide("ايداع من بطاقة ائتمان\nمبلغ 900SAR\nحساب1234*") as AutoReviewDecision.Quiet
+        assertEquals(true, deposit.incoming)
+        assertEquals(true, deposit.ownMove)
+        assertEquals(false, (decide("ايداع صراف\nمبلغ 700 SAR") as AutoReviewDecision.Quiet).ownMove)
+    }
+
     @Test fun aLargeOperationDeclinedInItsTitleIsNotCounted() {
         val declined = decide("رصيد غير كافي-شراء عبر الانترنت\nب: 4200 SAR\nفي: متجر تجريبي") as AutoReviewDecision.Quiet
         assertEquals(QuietReason.NOT_EXECUTED, declined.reason)

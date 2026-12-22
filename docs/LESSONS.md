@@ -32,8 +32,8 @@
    - الاختبار: `AutoReviewWorkflowTest.knownFormatIsApprovedOnceWithTheOnlyAccountAndUndoStopsIt`.
 7. **اللي ينعلّم «يحتاج نظرة» كان يطيح من الأرقام.**
    - السبب: الرسالة اللي ما انقرت كاملة تنحط على جنب بدون ما تنحسب، فالخرج يطلع أقل والرصيد أكثر من البنك.
-   - القاعدة: أي رسالة فيها مبلغ وكلمة حركة تنحسب حركة «مشكوك» بمبلغها: تدخل خرج الشهر (أو دخله لو عنوانها وارد أو استرجاع) ورصيد حسابها، وعليها علامة. تطلع من الحساب أول ما تنقري كاملة أو يتراجع عنها. المرفوضة في عنوانها والعروض ما تنحسب.
-   - الاختبارات: `AutoReviewPolicyTest.anAmountWithAMovementWordIsCountedAsADoubtfulMovementWhateverItsSize`، و`AutoReviewWorkflowTest.nothingAsksAndEverythingStaysInTheQueue`، و`MoneyAtAGlanceTest.doubtfulMovementsEnterTheMonthAndTheBalanceOfTheirAccount`.
+   - القاعدة: أي رسالة فيها مبلغ وكلمة حركة تنحسب حركة «مشكوك» بمبلغها: تدخل خرج الشهر (أو دخله لو عنوانها وارد أو استرجاع) ورصيد حسابها، وعليها علامة. تطلع من الحساب أول ما تنقري كاملة أو يتراجع عنها. المرفوضة في عنوانها والعروض ما تنحسب. والإيداع من بطاقته الائتمانية يحرّك الرصيد بس، مو دخل.
+   - الاختبارات: `AutoReviewPolicyTest.anAmountWithAMovementWordIsCountedAsADoubtfulMovementWhateverItsSize`، و`aDepositFromTheOwnersCardMovesTheBalanceButIsNotIncome`، و`aLargeOperationDeclinedInItsTitleIsNotCounted`، و`AutoReviewWorkflowTest.nothingAsksAndEverythingStaysInTheQueue`، و`MoneyAtAGlanceTest.doubtfulMovementsEnterTheMonthAndTheBalanceOfTheirAccount`.
 8. **«استلام قطة» بالعربي من STC ما كان له صيغة.**
    - القاعدة: كل صيغة إنجليزية لها أخت عربية تنضاف معها. الصيغة `stc-qattah-in-ar`.
    - الاختبار: `StcBundledPatternsTest`.

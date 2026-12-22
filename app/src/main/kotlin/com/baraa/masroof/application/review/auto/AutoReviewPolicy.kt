@@ -54,7 +54,9 @@ sealed interface AutoReviewDecision {
      * false for money out. Null means it counts nowhere.
      */
     data class Quiet(val reason: QuietReason, val amount: Money?, val bankId: String? = null,
-        val incoming: Boolean? = null) : AutoReviewDecision
+        val incoming: Boolean? = null,
+        /** A counted move between the owner's own account and card: it moves the balance, not income or spending. */
+        val ownMove: Boolean = false) : AutoReviewDecision
     data class Ask(val reason: AskReason) : AutoReviewDecision
     /** Not a reading question (ownership, pairing, bank choice, retries): left exactly as it is. */
     data object NotMine : AutoReviewDecision
@@ -139,8 +141,9 @@ object AutoReviewPolicy {
         if (!knownMovement && OFFER_WORDS.any { folded.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
         // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
         val incoming = isIncoming(message.family, folded)
-        return if (isLarge(amount)) AutoReviewDecision.Quiet(QuietReason.LARGE_UNREADABLE, amount, incoming = incoming)
-        else AutoReviewDecision.Quiet(QuietReason.SMALL_UNREADABLE, amount, incoming = incoming)
+        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) }
+        return AutoReviewDecision.Quiet(if (isLarge(amount)) QuietReason.LARGE_UNREADABLE else QuietReason.SMALL_UNREADABLE,
+            amount, incoming = incoming, ownMove = ownMove)
     }
 
     /** Money in when the family says so, or the title line does; a message that only mentions such a word lower down is money out. */
@@ -202,6 +205,9 @@ object AutoReviewPolicy {
 
     private val NOT_EXECUTED = words("مرفوض", "مرفوضة", "رفض", "غير ناجحة", "غير ناجح", "لم تتم", "تعذر", "رصيد غير كاف",
         "declined", "rejected", "unsuccessful", "failed")
+
+    /** Title wording of money moved between the owner's own account and card. */
+    private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "بين حساباتك", "بين حساباتي", "between your accounts")
 
     private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
 

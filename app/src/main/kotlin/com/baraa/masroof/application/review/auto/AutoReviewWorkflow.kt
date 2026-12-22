@@ -128,7 +128,7 @@ class AutoReviewWorkflow(
         val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
             ?: return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis),
-            record.bankId, record.accountLast4)
+            record.bankId, record.accountLast4, record.ownMove)
     }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
@@ -221,7 +221,7 @@ class AutoReviewWorkflow(
                     decision !is AutoReviewDecision.Quiet && current != null -> reveal += current.id
                     // An older log line for the same message that does not say what the rules say now is replaced.
                     decision is AutoReviewDecision.Quiet && current != null &&
-                        (current.reason != decision.reason.name || current.incoming != decision.incoming) -> {
+                        (current.reason != decision.reason.name || current.incoming != decision.incoming || current.ownMove != decision.ownMove) -> {
                         replaced += current.id
                         added += quietRecord(review, decision, message?.receivedAt, account)
                     }
@@ -243,7 +243,7 @@ class AutoReviewWorkflow(
         reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
         amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
         incoming = decision.incoming.takeIf { decision.amount != null }, messageAtEpochMillis = receivedAt?.toEpochMilli(),
-        accountLast4 = account?.takeIf { decision.incoming != null },
+        accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove,
     )
 
     private data class Precedent(val counted: Set<String>, val ignored: Set<String>)
