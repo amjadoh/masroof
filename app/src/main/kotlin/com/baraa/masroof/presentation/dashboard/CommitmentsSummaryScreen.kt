@@ -61,7 +61,9 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                     MasroofText(stringResource(R.string.commitments_all_clear), Modifier.padding(top = MasroofSpacing.smallGap),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    val shapes = coming.map { dueShape(it) }
+                    // A due from the next cycle has no row on this page yet: it is shown, but it is not a button.
+                    val known = overview.rows.map { it.key }.toSet()
+                    val shapes = coming.map { dueShape(it).copy(canOpen = it.key in known) }
                     GlanceDueRuler(shapes, stringResource(R.string.home_due_today), stringResource(R.string.home_upcoming_day30))
                     HorizontalDivider(Modifier.padding(vertical = MasroofGlance.innerGap), color = colors.cardBorder)
                     GlanceDueTimeline(shapes, onOpen = { due -> overview.rows.firstOrNull { it.key == due.key }?.let(onOpenCommitment) })

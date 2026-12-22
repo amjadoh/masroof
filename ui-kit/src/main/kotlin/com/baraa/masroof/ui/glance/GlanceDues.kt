@@ -54,6 +54,8 @@ data class GlanceDue(
     val note: String? = null,
     val position: Float? = null,
     val stateNeedsLook: Boolean = false,
+    /** False when the row has nowhere to lead; it is then plain text, not a button. */
+    val canOpen: Boolean = true,
 )
 
 @Composable
@@ -114,7 +116,7 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
             val first = index == 0
             val last = index == dues.lastIndex
             Row(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget)
-                .then(if (onOpen != null) Modifier.clickable { onOpen(due) } else Modifier)
+                .then(if (onOpen != null && due.canOpen) Modifier.clickable { onOpen(due) } else Modifier)
                 .drawBehind {
                     val x = if (rtl) size.width - MasroofGlance.dateBadge.toPx() / 2 else MasroofGlance.dateBadge.toPx() / 2
                     val middle = MasroofGlance.timelineRowGap.toPx() + MasroofGlance.dateBadge.toPx() / 2
