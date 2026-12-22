@@ -131,8 +131,12 @@ class AutoReviewWorkflow(
         if (record.rawSmsId?.let { transactions.isRawSmsLinked(it) } == true) return@mapNotNull null
         val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
             ?: return@mapNotNull null
-        DoubtfulMovement(record.id, amount, incoming, Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis),
-            record.bankId, record.accountLast4, record.ownMove)
+        val at = Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis)
+        // Another message of the same operation was read completely and posted (the code message and the purchase,
+        // or a bank's two notices): the posted one counts, so this copy must not count beside it.
+        if (transactions.listOccurredBetween(at.minus(SAME_OPERATION), at.plus(SAME_OPERATION).plusMillis(1))
+                .any { it.amount == amount }) return@mapNotNull null
+        DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove)
     }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
@@ -296,6 +300,8 @@ class AutoReviewWorkflow(
     )
 
     companion object {
+        /** Two messages about one operation arrive within minutes of each other. */
+        private val SAME_OPERATION: java.time.Duration = java.time.Duration.ofMinutes(10)
         private const val BATCH = 200
         /** Matching human answers needed before one becomes a rule for its siblings. */
         const val IGNORE_RULE_MIN = 2

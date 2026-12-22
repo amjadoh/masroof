@@ -706,4 +706,16 @@ class TransactionAssemblerTest {
         confidence = Confidence(1.0),
         parseStatus = status,
     )
+
+    /** Invented ids. A credit card's refund never lands on the current account the format happens to be bound to. */
+    @Test
+    fun aCreditCardRefundGoesBackToTheCard() {
+        val account = "account:BANK_TEST:1234"
+        val card = "card:BANK_TEST:5678"
+        assertEquals(card, TransactionAssembler.refundDestination(account, card, com.baraa.masroof.domain.model.CardType.CREDIT))
+        assertEquals(account, TransactionAssembler.refundDestination(account, card, com.baraa.masroof.domain.model.CardType.DEBIT))
+        assertEquals(account, TransactionAssembler.refundDestination(account, card, null))
+        assertEquals(card, TransactionAssembler.refundDestination(null, card, null))
+        assertEquals(account, TransactionAssembler.refundDestination(account, null, com.baraa.masroof.domain.model.CardType.CREDIT))
+    }
 }

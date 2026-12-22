@@ -15,6 +15,7 @@ internal object DateGrammar {
     val timestamp = Regex("(?<![0-9])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}[t ]$CLOCK|$DAY_FIRST +$CLOCK|$CLOCK +$DAY_FIRST)(?![0-9:])")
     fun date(value: String): LocalDate? = dates.firstNotNullOfOrNull { runCatching { LocalDate.parse(value, it) }.getOrNull() }
     private const val NEAR_DAYS = 2L
+    private const val FAR_DAYS = 7L
     private val monthFirst = listOf("MM/dd/uuuu", "MM-dd-uuuu").map {
         DateTimeFormatter.ofPattern(it).withResolverStyle(ResolverStyle.STRICT)
     }
@@ -32,7 +33,10 @@ internal object DateGrammar {
         val dayGap = kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(near, dayFirst))
         val monthGap = kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(near, monthFirstDate))
         // Month first only when it lands within two days of arrival and day first does not: an SMS reports today.
-        return if (monthGap <= NEAR_DAYS && monthGap < dayGap) monthFirstDate else dayFirst
+        if (monthGap <= NEAR_DAYS && monthGap < dayGap) return monthFirstDate
+        // A message that arrived late still reports its own week: a day-first reading more than a week from arrival
+        // is refused when the month-first one is inside that week. With both that far, the rule (day first) stands.
+        return if (dayGap > FAR_DAYS && monthGap <= FAR_DAYS) monthFirstDate else dayFirst
     }
 
     fun time(value: String, near: LocalDate? = null): LocalDateTime? = runCatching {
