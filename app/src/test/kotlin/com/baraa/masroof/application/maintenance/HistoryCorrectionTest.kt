@@ -3,6 +3,7 @@ package com.baraa.masroof.application.maintenance
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.baraa.masroof.application.AppContainer
+import com.baraa.masroof.data.preferences.SharedPrefsOnboardingPreferencesRepository
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.ReviewResolutionKind
@@ -261,6 +262,9 @@ class HistoryCorrectionTest {
         UpgradeLedger.open(prepare = ::storedLedger, inbox = inbox, configure = { it.autoReviewEnabled = false }, block = block)
 
     private fun storedLedger(context: Context) {
+        // The owner had set the older version up, so the update starts with a correction to do.
+        SharedPrefsOnboardingPreferencesRepository(context.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
+            .setOnboardingCompleted(true)
         fun resource(name: String) = requireNotNull(javaClass.getResourceAsStream("/upgrade/0.3.33/$name")) { name }.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val file = context.getDatabasePath("masroof.db").apply { parentFile?.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db -> resource("ledger.sql").split(";\n").filter { it.isNotBlank() }.forEach { db.execSQL(it) } }

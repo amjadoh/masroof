@@ -23,8 +23,8 @@ import com.baraa.masroof.ui.components.masroofWideWindow
 typealias MasroofNavigationItem = com.baraa.masroof.ui.components.MasroofNavigationItem
 
 @Composable
-fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit, insets: WindowInsets = WindowInsets(0, 0, 0, 0)) =
-    com.baraa.masroof.ui.components.MasroofBottomNavigation(items, onSelect, insets = insets, displayText = AppDigits::display)
+fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit) =
+    com.baraa.masroof.ui.components.MasroofBottomNavigation(items, onSelect, displayText = AppDigits::display)
 
 /**
  * The frame around every screen: the header, the tabs, and the page. In a narrow window the tabs are along the bottom;
@@ -47,7 +47,8 @@ fun MasroofFrame(tabs: List<MasroofNavigationItem>, onSelectTab: (Int) -> Unit, 
             Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(safe.only(WindowInsetsSides.Top +
                 if (rail) WindowInsetsSides.Start else WindowInsetsSides.Bottom))
                 .windowInsetsPadding(safe.only(if (rail || tabs.isEmpty()) besideRail + WindowInsetsSides.Bottom else besideRail))) { page() }
-            if (!rail && tabs.isNotEmpty()) MasroofBottomNavigation(tabs, onSelectTab, safe.only(WindowInsetsSides.Horizontal))
+            if (!rail && tabs.isNotEmpty()) com.baraa.masroof.ui.components.MasroofBottomNavigation(tabs, onSelectTab,
+                insets = safe.only(WindowInsetsSides.Horizontal), displayText = AppDigits::display)
         }
     }
 }

@@ -25,6 +25,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -147,8 +152,9 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
             Row(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget)
                 .then(if (onOpen != null && due.canOpen) Modifier.clickable { onOpen(due) } else Modifier)
                 .drawBehind {
-                    val x = if (rtl) size.width - MasroofGlance.dateBadge.toPx() / 2 else MasroofGlance.dateBadge.toPx() / 2
-                    val middle = MasroofGlance.timelineRowGap.toPx() + MasroofGlance.dateBadge.toPx() / 2
+                    val half = MasroofGlance.dateBadge.toPx() * fontScale.coerceAtLeast(1f) / 2
+                    val x = if (rtl) size.width - half else half
+                    val middle = MasroofGlance.timelineRowGap.toPx() + half
                     val from = if (first) middle else 0f
                     val to = if (last) middle else size.height
                     if (to > from) drawLine(rail, Offset(x, from), Offset(x, to), MasroofGlance.railWidth.toPx())
@@ -157,17 +163,47 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
                 .testTag("due-row-${due.key}"),
                 verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
                 DateBadge(due)
-                Column(Modifier.weight(1f).padding(top = MasroofGlance.hairGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
-                    Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        Text(due.meta, Modifier.weight(1f, fill = false), style = MasroofGlance.caption, color = toneColor(due.tone))
-                        StatePill(due.state, due.stateNeedsLook)
+                BesideOrUnder(MasroofGlance.dueTextMin, Modifier.weight(1f).padding(top = MasroofGlance.hairGap), first = {
+                    Column(verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                        Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
+                            verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                            Text(due.meta, style = MasroofGlance.caption, color = toneColor(due.tone))
+                            StatePill(due.state, due.stateNeedsLook)
+                        }
+                        due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
-                    Modifier.padding(top = MasroofGlance.hairGap), style = MasroofGlance.figure,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                }, second = {
+                    Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
+                        style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                })
+            }
+        }
+    }
+}
+
+/**
+ * [second] at its full width at the end of the line, and [first] in what is left. When that is less than [firstMin]
+ * (a narrow phone, a large font), [second] goes under [first], so neither is squeezed or cut.
+ */
+@Composable
+private fun BesideOrUnder(firstMin: Dp, modifier: Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    Layout(content = { Box { first() }; Box { second() } }, modifier = modifier) { (text, figure), constraints ->
+        val width = constraints.maxWidth
+        val gap = MasroofGlance.innerGap.roundToPx()
+        val end = figure.measure(Constraints(maxWidth = width))
+        val left = width - end.width - gap
+        if (left >= firstMin.toPx() * fontScale.coerceAtLeast(1f)) {
+            val start = text.measure(Constraints(maxWidth = left))
+            layout(width, maxOf(start.height, end.height)) {
+                start.placeRelative(0, 0)
+                end.placeRelative(width - end.width, 0)
+            }
+        } else {
+            val start = text.measure(Constraints(maxWidth = width))
+            layout(width, start.height + end.height) {
+                start.placeRelative(0, 0)
+                end.placeRelative(0, start.height)
             }
         }
     }
@@ -189,7 +225,8 @@ private fun DateBadge(due: GlanceDue) {
         GlanceTone.Calm -> MaterialTheme.colorScheme.onSurface
     }
     val shape = RoundedCornerShape(MasroofGlance.dateBadgeRadius)
-    Box(Modifier.size(MasroofGlance.dateBadge).background(fill, shape).drawBehind {
+    // Grows with the font, so the month is never cut.
+    Box(Modifier.size(MasroofGlance.dateBadge * LocalDensity.current.fontScale.coerceAtLeast(1f)).background(fill, shape).drawBehind {
         if (!due.confirmed) {
             val stroke = MasroofGlance.railWidth.toPx()
             val dash = MasroofGlance.railDash.toPx()
@@ -216,16 +253,25 @@ private fun StatePill(text: String, needsLook: Boolean) {
     }
 }
 
-/** Two figures side by side under a small label each (this week, the next 30 days). */
+/** Two figures side by side under a small label each (the next 7 days, the next 30); under each other when one needs more than its half. */
 @Composable
 fun GlanceStatPair(firstLabel: String, firstValue: String, secondLabel: String, secondValue: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+    Layout(modifier = modifier.fillMaxWidth(), content = {
         listOf(firstLabel to firstValue, secondLabel to secondValue).forEach { (label, value) ->
-            Column(Modifier.weight(1f)) {
+            Column {
                 Text(label, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(glanceMoney(value, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
                     style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             }
+        }
+    }) { sides, constraints ->
+        val gap = MasroofSpacing.sectionGap.roundToPx()
+        val half = (constraints.maxWidth - gap) / 2
+        val beside = sides.all { it.maxIntrinsicWidth(Constraints.Infinity) <= half }
+        val placed = sides.map { it.measure(Constraints(maxWidth = if (beside) half else constraints.maxWidth)) }
+        layout(constraints.maxWidth, if (beside) placed.maxOf { it.height } else placed.sumOf { it.height } + MasroofGlance.tightGap.roundToPx()) {
+            placed[0].placeRelative(0, 0)
+            if (beside) placed[1].placeRelative(half + gap, 0) else placed[1].placeRelative(0, placed[0].height + MasroofGlance.tightGap.roundToPx())
         }
     }
 }

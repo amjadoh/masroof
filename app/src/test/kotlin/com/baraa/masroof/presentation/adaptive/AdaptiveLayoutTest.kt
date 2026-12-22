@@ -27,11 +27,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import com.baraa.masroof.application.maintenance.LedgerWork
+import com.baraa.masroof.presentation.common.AmountPrivacyIconButton
 import com.baraa.masroof.presentation.common.MasroofAppBar
 import com.baraa.masroof.presentation.common.MasroofFrame
 import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.common.MasroofNavigationItem
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
+import com.baraa.masroof.presentation.common.ReviewNotificationIconButton
 import com.baraa.masroof.presentation.dashboard.DashboardScreen
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
@@ -60,25 +62,26 @@ class AdaptiveLayoutTest {
     private var dark = true
     private val folded = Window(353, 792)
     private val open = Window(784, 724, cutoutLeft = 35)
-    private val windows = listOf(folded, folded.copy(font = 1.3f), folded.copy(font = 1.6f), Window(411, 891), open, open.copy(font = 1.3f), Window(724, 784))
+    private val windows = listOf(folded, folded.copy(font = 1.3f), folded.copy(font = 1.6f), folded.copy(font = 2f), Window(411, 891),
+        open, open.copy(font = 1.3f), open.copy(font = 1.6f), Window(724, 784))
 
-    private fun show(window: Window, work: LedgerWork = LedgerWork.NONE, body: (ActivityScenario<ComponentActivity>) -> Unit) {
+    private fun show(window: Window, work: LedgerWork = LedgerWork.NONE, count: Int = 0, body: (ActivityScenario<ComponentActivity>) -> Unit) {
         RuntimeEnvironment.setQualifiers("ar-ldrtl-w${window.width}dp-h${window.height}dp-${if (window.width > window.height) "land" else "port"}-xxhdpi")
         RuntimeEnvironment.setFontScale(window.font)
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-            fill(scenario, window, work)
+            fill(scenario, window, work, count)
             body(scenario)
         }
     }
 
-    private fun fill(scenario: ActivityScenario<ComponentActivity>, window: Window, work: LedgerWork = LedgerWork.NONE) {
+    private fun fill(scenario: ActivityScenario<ComponentActivity>, window: Window, work: LedgerWork = LedgerWork.NONE, count: Int = 0) {
         scenario.onActivity { activity ->
             WindowCompat.setDecorFitsSystemWindows(activity.window, false)
             activity.setContent {
                 val arabic = AppLocaleContext.wrap(LocalContext.current, "ar")
                 CompositionLocalProvider(LocalContext provides arabic, LocalConfiguration provides arabic.resources.configuration,
                     LocalSettingsBankNames provides InventedHome.names) {
-                    MasroofTheme(darkTheme = dark) { Home(work) }
+                    MasroofTheme(darkTheme = dark) { Home(work, count) }
                 }
             }
         }
@@ -93,9 +96,14 @@ class AdaptiveLayoutTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun Home(work: LedgerWork) = MasroofScreenBackground(edgeToEdge = true) {
-        MasroofFrame(listOf(MasroofNavigationItem("الرئيسية", MasroofIcons.dashboard, true), MasroofNavigationItem("الحركات", MasroofIcons.recentTransactions, false, badge = 36),
-            MasroofNavigationItem("الإعدادات", MasroofIcons.settings, false)), {}, { MasroofAppBar("مصروف", Modifier.testTag("header"), insets = it) }) {
+    private fun Home(work: LedgerWork, count: Int) = MasroofScreenBackground(edgeToEdge = true) {
+        MasroofFrame(listOf(MasroofNavigationItem("الرئيسية", MasroofIcons.dashboard, true), MasroofNavigationItem("الحركات", MasroofIcons.recentTransactions, false, badge = count),
+            MasroofNavigationItem("الإعدادات", MasroofIcons.settings, false)), {}, { insets ->
+                MasroofAppBar("مصروف", Modifier.testTag("header"), insets = insets) {
+                    AmountPrivacyIconButton(Modifier.testTag("header-eye"))
+                    ReviewNotificationIconButton(3, {}, Modifier.testTag("header-bell"))
+                }
+            }) {
             Box(Modifier.fillMaxSize().testTag("page")) {
                 DashboardScreen(state = InventedHome.state(), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
                     onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenCardsSummary = {},
@@ -150,9 +158,19 @@ class AdaptiveLayoutTest {
     }
 
     @Test fun theCountStandsBesideTheTabIconAndNeverOverIt() = windows.forEach { window ->
-        show(window) {
+        show(window, count = 36) {
             val count = bounds("tab-count")
             all("tab-icon").forEach { assertTrue("$window $it $count", !it.overlaps(count)) }
+        }
+    }
+
+    @Test fun theHeaderKeepsTheEyeTheBellAndTheNameApart() = windows.forEach { window ->
+        show(window) {
+            val header = bounds("header")
+            val name = compose.onNodeWithText("مصروف").fetchSemanticsNode().boundsInRoot
+            val parts = listOf(bounds("header-eye"), bounds("header-bell"), name)
+            parts.forEach { assertTrue("$window $it in $header", it.width > 0f && it.left >= header.left && it.right <= header.right) }
+            for (a in parts.indices) for (b in a + 1 until parts.size) assertTrue("$window ${parts[a]} ${parts[b]}", !parts[a].overlaps(parts[b]))
         }
     }
 
@@ -165,6 +183,13 @@ class AdaptiveLayoutTest {
                 val results = mutableListOf<TextLayoutResult>()
                 node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
                 results.forEach { text ->
+                    // Squeezed text goes down letter by letter: a line that ends inside a word.
+                    val written = text.layoutInput.text.text
+                    for (line in 0 until text.lineCount - 1) {
+                        val next = text.getLineEnd(line)
+                        assertTrue("$window broken inside a word: $written", next !in 1 until written.length ||
+                            !(written[next - 1].isLetterOrDigit() && written[next].isLetterOrDigit()))
+                    }
                     assertTrue("$window cut in height: ${text.layoutInput.text}", !text.didOverflowHeight)
                     if (text.layoutInput.text.any(Char::isDigit)) assertTrue("$window shortened: ${text.layoutInput.text}",
                         (0 until text.lineCount).none(text::isLineEllipsized))
@@ -232,9 +257,11 @@ class AdaptiveLayoutTest {
                 picture(1)
                 val scroll = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
                 val nodes = compose.onAllNodes(scroll)
-                nodes[nodes.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, (window.height - 220f) * DENSITY) }
-                compose.waitForIdle()
-                picture(2)
+                for (part in 2..3) {
+                    nodes[nodes.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, (window.height - 220f) * DENSITY) }
+                    compose.waitForIdle()
+                    picture(part)
+                }
             }
         }
         dark = true

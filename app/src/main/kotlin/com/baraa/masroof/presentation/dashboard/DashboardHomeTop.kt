@@ -248,7 +248,7 @@ private fun cashDetail(banks: List<BankCash>): String? {
 private fun bankTile(bank: BankCash, whole: Float?): GlanceBank {
     val label = AppDigits.display(settingsBankLabel(bank.bank))
     val amount = bank.total?.amount ?: BigDecimal.ZERO
-    // The last movement when there is one. The reference balance's day is only told as what it is.
+    // The last movement. When nothing moved since the reference balance, that is what is said, never "updated then".
     val moved = bank.lastMovement
     val age = (moved ?: bank.referenceAsOf)?.let { java.time.temporal.ChronoUnit.DAYS.between(it, LocalDate.now()).toInt() }
     return GlanceBank(
@@ -257,8 +257,10 @@ private fun bankTile(bank: BankCash, whole: Float?): GlanceBank {
         name = label,
         amount = bank.total?.let { AppDigits.display(formatLocalizedMoney(it)) },
         note = age?.let {
-            val day = if (it <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, it, it)
-            AppDigits.display(stringResource(if (moved != null) R.string.home_bank_moved else R.string.home_bank_balance_from, day))
+            AppDigits.display(when {
+                moved == null -> if (it <= 0) stringResource(R.string.home_bank_balance_today) else pluralStringResource(R.plurals.home_bank_still, it, it)
+                else -> stringResource(R.string.home_bank_moved, if (it <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, it, it))
+            })
         },
         share = if (whole != null && amount.signum() > 0) amount.toFloat() / whole else 0f,
         doubtful = bank.doubts.isNotEmpty(),
@@ -351,7 +353,9 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
         day = due.dueDate?.dayOfMonth?.toString() ?: "—",
         month = due.dueDate?.let { AppDigits.display(formatLocalizedTransactionDate(it, "MMM")) }.orEmpty(),
         title = AppDigits.display(if (due.installmentNumber != null && due.installmentCount != null)
-            stringResource(R.string.commitment_schedule_label, due.name, due.installmentNumber, due.installmentCount) else due.name),
+            stringResource(R.string.commitment_schedule_label, due.name, due.installmentNumber, due.installmentCount) else due.name)
+            // A card's dots and digits stay on one line.
+            .replace("•• ", "••\u00A0"),
         meta = AppDigits.display(whenText),
         state = stringResource(when (due.certainty) {
             DueCertainty.CONFIRMED -> R.string.data_state_confirmed

@@ -119,10 +119,17 @@
     <string name="home_cash_detail">%1$s · آخر تحديث %2$s</string>
     <string name="home_owed_until">المستحق لين %1$s</string>
     <string name="home_bank_moved">آخر حركة %1$s</string>
-    <string name="home_bank_balance_from">رصيد %1$s</string>
     <string name="balance_doubt_no_balance">ما نعرف رصيد الحساب %1$s، فهو مو داخل في المبلغ. حدّد رصيده مرة وحدة.</string>
     <string name="balance_doubt_below_zero">الرصيد المحسوب طلع بالسالب، والأغلب فيه رسالة ما وصلت. قارنه برصيدك في تطبيق البنك.</string>
     <string name="balance_doubt_unread">فيه حركة داخلة في المبلغ ورسالتها ما انقرت كاملة.</string>
     <string name="balance_doubt_open_accounts">افتح الحسابات</string>
     <string name="balance_doubt_open_movements">شوف الحركات</string>
+    <string name="home_bank_balance_today">رصيد اليوم</string>
+    <plurals name="home_bank_still">
+        <item quantity="one">بدون حركة من يوم</item>
+        <item quantity="two">بدون حركة من يومين</item>
+        <item quantity="few">بدون حركة من %d أيام</item>
+        <item quantity="many">بدون حركة من %d يوم</item>
+        <item quantity="other">بدون حركة من %d يوم</item>
+    </plurals>
 </resources>

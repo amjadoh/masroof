@@ -350,9 +350,10 @@ private fun DashboardCustomizableSections(
                 DashboardSectionId.ACCOUNTS -> {
                     // What is coming, then the cards, then one-tap doors to accounts, cards, loans and commitments.
                     HomeUpcoming(state.glance, onOpenCommitments)
-                    Spacer(Modifier.height(MasroofGlance.blockGap))
+                    val cards = state.followedCreditFacilities()?.facilities.orEmpty().flatMap { it.allCards }
+                    if (cards.isNotEmpty()) Spacer(Modifier.height(MasroofGlance.blockGap))
                     HomeCardsStrip(
-                        cards = state.followedCreditFacilities()?.facilities.orEmpty().flatMap { it.allCards },
+                        cards = cards,
                         glance = state.glance?.cards.orEmpty(),
                         onOpenCard = onOpenCardDetail,
                         onOpenAll = onOpenCardsSummary,

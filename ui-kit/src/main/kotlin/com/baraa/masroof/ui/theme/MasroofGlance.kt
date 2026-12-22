@@ -63,7 +63,8 @@ object MasroofGlance {
     val hairGap = 2.dp
     val avatar = 32.dp
     val avatarSmall = 26.dp
-    val bankTileWidth = 164.dp
+    /** Two tiles and the edge of a third on a narrow phone: the strip shows that it goes on. */
+    val bankTileWidth = 150.dp
     /** The least a tile gets when all of them are in view on a wide page. */
     val bankTileMin = 136.dp
     /** Room the doubt mark takes at the end of a tile's last line. */
@@ -92,6 +93,8 @@ object MasroofGlance {
     val railWidth = 2.dp
     val railDash = 4.dp
     val timelineRowGap = 4.dp
+    /** The least width for a due's name beside its amount; with less, the amount goes under it. */
+    val dueTextMin = 100.dp
     val statePillHorizontal = 8.dp
     val statePillVertical = 2.dp
     val cardFaceWidth = 272.dp

@@ -6,7 +6,8 @@ import androidx.compose.ui.unit.dp
 object MasroofAdaptiveTokens {
     /** From here the tabs move from the bottom to a rail at the side (Material's compact limit). */
     val railFrom = 600.dp
-    val railWidth = 80.dp
+    /** Room for a tab's count beside its icon. */
+    val railWidth = 92.dp
     val railItemGap = 8.dp
     /** A second column appears only when both get at least this much; it grows with the font. */
     val columnMin = 280.dp

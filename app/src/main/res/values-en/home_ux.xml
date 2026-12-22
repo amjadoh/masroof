@@ -102,10 +102,14 @@
     <string name="home_cash_detail">%1$s · updated %2$s</string>
     <string name="home_owed_until">Due by %1$s</string>
     <string name="home_bank_moved">Last movement %1$s</string>
-    <string name="home_bank_balance_from">Balance from %1$s</string>
     <string name="balance_doubt_no_balance">The balance of account %1$s is not known, so it is not in this figure. Set it once.</string>
     <string name="balance_doubt_below_zero">The worked-out balance is below zero, so a message is probably missing. Compare it with your bank app.</string>
     <string name="balance_doubt_unread">A movement in this figure has a message that was not read completely.</string>
     <string name="balance_doubt_open_accounts">Open accounts</string>
     <string name="balance_doubt_open_movements">See movements</string>
+    <string name="home_bank_balance_today">Balance as of today</string>
+    <plurals name="home_bank_still">
+        <item quantity="one">No movement for %d day</item>
+        <item quantity="other">No movement for %d days</item>
+    </plurals>
 </resources>
