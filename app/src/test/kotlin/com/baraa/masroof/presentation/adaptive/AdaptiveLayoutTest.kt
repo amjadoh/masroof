@@ -217,7 +217,7 @@ class AdaptiveLayoutTest {
 
     /** Pictures of every size for a person to look at, in the test reports. Invented data only. */
     @Test fun picturesForReview() {
-        val folder = java.io.File("build/reports/adaptive").apply { mkdirs() }
+        val folder = java.io.File("build/reports/tests/adaptive").apply { mkdirs() }
         for (window in windows) for (dark in listOf(true, false)) {
             this.dark = dark
             show(window) { scenario ->
