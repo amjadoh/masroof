@@ -51,7 +51,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED, UNSEEN_MOVEMENT }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED, UNSEEN_MOVEMENT, STATEMENT_LINE_COVERED }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -67,6 +67,9 @@ data class NeedsYouSummary(
     val doubtfulAmount: Money? = null,
 ) {
     val total: Int get() = messages + patterns.size
+
+    /** The formats that ask, as `bank|format`. */
+    val askingFormats: Set<String> get() = patterns.mapTo(linkedSetOf()) { "${it.bankId}|${it.patternId}" }
 }
 
 /** The read and undo surface for screens. ViewModels call this; they never read the log file. */
@@ -168,7 +171,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
             AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED,
             AutoDecisionRecord.KIND_MESSAGES_JOINED, AutoDecisionRecord.KIND_LOAN_CLOSED,
-            AutoDecisionRecord.KIND_UNSEEN_MOVEMENT -> undoProof(record)
+            AutoDecisionRecord.KIND_UNSEEN_MOVEMENT, AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED -> undoProof(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -318,6 +321,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_MESSAGES_JOINED -> AutoDecisionKind.MESSAGES_JOINED
             AutoDecisionRecord.KIND_LOAN_CLOSED -> AutoDecisionKind.LOAN_CLOSED
             AutoDecisionRecord.KIND_UNSEEN_MOVEMENT -> AutoDecisionKind.UNSEEN_MOVEMENT
+            AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED -> AutoDecisionKind.STATEMENT_LINE_COVERED
             else -> AutoDecisionKind.MESSAGE_QUIETED
         },
         at = Instant.ofEpochMilli(atEpochMillis),

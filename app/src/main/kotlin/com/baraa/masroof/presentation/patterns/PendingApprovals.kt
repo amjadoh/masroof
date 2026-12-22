@@ -11,15 +11,15 @@ internal data class PendingApprovalItem(val bankId: String, val bankName: String
  * The single place the app asks "how many patterns wait for my approval, and which".
  * Home, Settings (top row and tab badge) and the approvals list all read it.
  *
- * TODO(auto-decision-log): the auto-approval work adds a log of decisions the app took by itself. When it lands,
- * this is the hook: subtract auto-approved patterns here, and add the log entries (with a "تراجع" action that
- * calls the log's undo) to [PendingApprovalsScreen] as a second section. Nothing else needs to change.
+ * A pattern asks only while a message waits for it and the automatic approval could not settle it (its key is in
+ * `asking`, see [com.baraa.masroof.application.review.auto.NeedsYouSummary.askingFormats]). One that no message uses
+ * is not a question: when its first message comes, the automatic approval handles it.
  */
 internal object PendingApprovals {
-    fun items(catalog: PatternCatalog?): List<PendingApprovalItem> = catalog?.banks.orEmpty().flatMap { bank ->
-        bank.currentPatterns.filter { it.status == PatternApprovalStatus.PREVIEW_ONLY }
+    fun items(catalog: PatternCatalog?, asking: Set<String>): List<PendingApprovalItem> = catalog?.banks.orEmpty().flatMap { bank ->
+        bank.currentPatterns.filter { it.status == PatternApprovalStatus.PREVIEW_ONLY && "${bank.bankId}|${it.id}" in asking }
             .map { PendingApprovalItem(bank.bankId, bank.displayName, it) }
     }
 
-    fun count(catalog: PatternCatalog?): Int = items(catalog).size
+    fun count(catalog: PatternCatalog?, asking: Set<String>): Int = items(catalog, asking).size
 }

@@ -81,8 +81,8 @@ import java.util.TreeMap
  *
  * With `MASROOF_PRIVATE_LEDGER` naming a folder that holds a ledger an older version built from the same messages
  * (`masroof.db` and `definitions.json`), nothing is imported: that ledger is opened as after an update, the correction
- * pass runs, then the automatic passes, then the owner says whose the newly read cards are, and the same report is
- * written of what it became.
+ * pass runs, then the automatic passes, and the same report is written of what it became. Nothing is ticked or answered
+ * for the owner there: what still asks him, on any screen, is counted under `asks`.
  *
  * The report says, for each bank and month, what came in, what went out, what moved between the owner's own
  * containers, what paid a commitment, what is doubtful, and what was read but reached no movement; then what still
@@ -144,7 +144,7 @@ class FiveBankPrivateMeasureTest {
             // The passes run here, at the points the phone runs them, so the result does not depend on timing.
             container.autoReviewEnabled = false
             runBlocking {
-                if (older != null) measureUpdated(container, messages, OwnerSetUp(accounts, notMine, cardTypes), target)
+                if (older != null) measureUpdated(container, messages, target)
                 else measure(container, messages, OwnerSetUp(accounts, notMine, cardTypes), liveDays, target)
             }
         } finally {
@@ -189,22 +189,46 @@ class FiveBankPrivateMeasureTest {
         return "accounts=${found.accounts.size} cards=${found.cards.size} card_types_suggested=$suggestedTypes card_types_assumed_debit=$assumedDebit"
     }
 
-    private suspend fun measureUpdated(container: AppContainer, messages: List<ProviderSmsRecord>, owner: OwnerSetUp, target: File) {
+    private suspend fun measureUpdated(container: AppContainer, messages: List<ProviderSmsRecord>, target: File) {
         container.runStartupMaintenance()
         assertEquals(StartupMaintenanceOutcome.READY, withTimeout(120_000) { container.awaitStartupMaintenance() })
         container.onboardingPreferencesRepository.setOnboardingCompleted(true)
         val steps = TreeMap<String, String>()
+        suspend fun posted() = container.financialTransactionRepository.let { all -> all.listRawSmsIdsForTransactions(all.listAll().map { it.id }) }
+        val before = posted()
+        steps["1_older_statement_lines"] = container.financialTransactionRepository.listAll().count { it.id.startsWith("statement:") }.toString()
         steps["1_older_movements"] = container.financialTransactionRepository.listAll().size.toString()
         val started = System.nanoTime()
         steps["2_correction"] = container.correctHistoryAfterUpdateBestEffort().toString() + " seconds=" + (System.nanoTime() - started) / 1_000_000_000
         steps["3_refresh"] = refresh(container)
         steps["4_auto_review"] = autoReview(container)
-        // Cards the older version could not read at all are new to him: he says once whose they are.
-        steps["5_asks_before_new_cards_are_ticked"] = container.autoReviewWorkflow.needsYou().total.toString()
-        steps["6_ownership"] = tickOwnership(container, owner)
-        steps["6_refresh"] = refresh(container)
-        steps["6_auto_review"] = autoReview(container)
+        steps["2_log"] = container.appLogService.readAll().map { it.message }.filter { "istory" in it }.joinToString("; ")
+        steps["5_asks"] = asks(container)
+        val gone = before - posted()
+        val reviews = container.reviewRepository.listAll().associateBy { it.rawSmsId }
+        val set = container.autoDecisionStore.load().records.filter { it.activeQuiet }.associate { it.rawSmsId to it.reason }
+        steps["5_posted_before_not_after"] = "${gone.size}: " + container.parsedEventRepository.listByRawSmsIds(gone)
+            .groupingBy { "${it.event.bank.id}/${it.event.messageFamily}/${it.event.parseStatus}/${reviews[it.event.rawSmsId]?.reasons?.joinToString("+")}/${set[it.event.rawSmsId]}" }.eachCount()
+        steps["5_posted_after_not_before"] = (posted() - before).size.toString()
         report(container, messages, steps, emptyList(), target)
+    }
+
+    /** Everything a screen or a notification would ask him, by where it shows. */
+    private suspend fun asks(container: AppContainer): String {
+        val needs = container.autoReviewWorkflow.needsYou()
+        val metrics = container.notificationCenterMetricsWorkflow
+        val overview = container.dashboardService.loadCurrentOverview()
+        val alerts = com.baraa.masroof.application.credit.CommitmentPaymentAlerts.alerts(overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
+            overview.accountBalances, java.time.LocalDate.now(ZONE)).groupingBy { it.kind.name }.eachCount()
+        return listOf("needs_you" to needs.total,
+            "home_formats" to com.baraa.masroof.presentation.patterns.PendingApprovals.count(container.messagePatternsWorkflow.catalog(), needs.askingFormats),
+            "home_review" to overview.summary.reviewRequiredCount, "review_list" to container.reviewWorkflowService.listRequiredReviews().size,
+            "bell_review" to metrics.requiredReviewCount(), "bell_cards" to metrics.unregisteredCardCount(), "bell_accounts" to metrics.unregisteredAccountCount(),
+            "home_cards" to container.dashboardRegistryWorkflow.listUnknownCards().size,
+            "settings_loans" to container.loanRegistryRepository.listAll().count { it.ownership == OwnershipStatus.UNKNOWN },
+            "foreign_left_out" to overview.summary.excludedOtherCurrencyCount, "alerts" to alerts,
+            "loans_late" to overview.loansOverview?.loans.orEmpty().sumOf { loan -> loan.dues.orEmpty().count { it.late } },
+            "doubtful_counted" to container.autoReviewWorkflow.standing().size).joinToString(" ") { "${it.first}=${it.second}" }
     }
 
     private suspend fun measure(container: AppContainer, messages: List<ProviderSmsRecord>, owner: OwnerSetUp,

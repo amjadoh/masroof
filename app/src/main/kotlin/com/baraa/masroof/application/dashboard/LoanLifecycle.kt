@@ -233,6 +233,11 @@ object LoanClosingWords {
         "|(?:loan|financ\\w*)\\b.{0,40}\\b(?:fully paid|paid off|settled|closed|paid in full)" +
         "|(?:fully paid|paid off|settled|closed|early settlement of)\\b.{0,30}\\b(?:loan|financ)")
 
+    /** A step or an amount due that was finished, not the financing: «إنهاء إجراءات التمويل», «تسوية المبلغ المستحق من التمويل». */
+    private val ONLY_A_PART = Regex("(?:اقفال|اغلاق|انهاء|تسويه|سداد|تسديد|انتهي|انتهت|اكتمل|اكتملت)\\s+(?:\\S+\\s+)?" +
+        "(?:(?:ال)?(?:اجراء|معامل|طلب)\\S*|(?:ال)?(?:مبلغ|مبالغ)\\s+(?:ال)?(?:مستحق|متاخر)\\S*|(?:ال)?(?:مستحقات|متاخرات|رسوم))" +
+        "|(?:due|overdue|past due)\\s+amount|amount\\s+(?:due|overdue)|arrears")
+
     fun closes(body: String): Boolean {
         val text = fold(body)
         val title = text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
@@ -240,7 +245,7 @@ object LoanClosingWords {
             // What was closed: named in the line itself, or in the title over it.
             val about = if (SUBJECT.containsMatchIn(line)) line else "$title $line"
             val said = (CLOSED.containsMatchIn(line) || PAID_IN_FULL.containsMatchIn(line)) && SUBJECT.containsMatchIn(about) &&
-                (!INSTALLMENT.containsMatchIn(about) || LAST_INSTALLMENT.containsMatchIn(about)) && !SOMETHING_ELSE.containsMatchIn(about)
+                !ONLY_A_PART.containsMatchIn(line) && (!INSTALLMENT.containsMatchIn(about) || LAST_INSTALLMENT.containsMatchIn(about)) && !SOMETHING_ELSE.containsMatchIn(about)
             said && line.split(Regex("[^\\p{L}\\p{N}]+")).none { it in NOT_DONE || it.startsWith("طلب") }
         }
     }

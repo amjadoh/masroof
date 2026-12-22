@@ -64,6 +64,7 @@ class SettingsViewModel(
     private val bankSmsImportWorkflow: com.baraa.masroof.application.sms.BankSmsImportWorkflow? = null,
     private val confirmedLoanPaymentsWorkflow: com.baraa.masroof.application.transaction.ConfirmedLoanPaymentsWorkflow? = null,
     private val accountBalanceSettingsWorkflow: com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow? = null,
+    private val askingPatterns: suspend () -> Set<String> = { emptySet() },
 ) : ViewModel() {
     private var updatableCorrectionIds: List<String> = emptyList()
     private val _uiState = MutableStateFlow(
@@ -159,7 +160,8 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val catalog = messagePatternsWorkflow?.catalog() ?: return@launch
-                _uiState.update { if (it.bankCatalog == null) it.copy(bankCatalog = catalog) else it }
+                val asking = askingPatterns()
+                _uiState.update { if (it.bankCatalog == null) it.copy(bankCatalog = catalog, askingPatterns = asking) else it }
             } catch (ce: CancellationException) { throw ce } catch (caught: Exception) { appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings loadBankCatalog", caught); }
         }
     }
@@ -185,7 +187,8 @@ class SettingsViewModel(
             }
             try {
                 val catalog = messagePatternsWorkflow?.catalog()
-                _uiState.update { it.copy(bankCatalog = catalog) }
+                val asking = askingPatterns()
+                _uiState.update { it.copy(bankCatalog = catalog, askingPatterns = asking) }
                 val snapshot = settingsRegistryWorkflow.loadSnapshot()
                 val commitments = settingsCommitmentsWorkflow.listAll()
                 applyRegistries(

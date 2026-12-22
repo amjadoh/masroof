@@ -13,6 +13,9 @@ import com.baraa.masroof.domain.repository.RawSmsRepository
 import com.baraa.masroof.domain.repository.ReviewRepository
 import com.baraa.masroof.sms.time.InstantClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 
 /**
@@ -65,6 +68,16 @@ class LiveSmsIntake(
     }
 
     /**
+     * [ingest] for the receiver, whose time is short. The store can be held longer than that (the correction after an
+     * update replaces old movements in one transaction): the capture then goes on in [scope], and an inbox re-read is
+     * scheduled too, so the message is stored even if the process ends first. A message stored by both is stored once.
+     */
+    suspend fun ingestWithin(rawSms: RawSms, scope: CoroutineScope, limit: Duration = RECEIVER_LIMIT) {
+        val capture = scope.launch { ingest(rawSms) }
+        if (withTimeoutOrNull(limit.toMillis()) { capture.join(); true } == null) scheduleCaptureRecovery(rawSms)
+    }
+
+    /**
      * Nothing was stored, so the inbox copy is the only evidence left. The window starts before both
      * the service-center time and the device arrival time, which the provider query filters on.
      */
@@ -73,7 +86,7 @@ class LiveSmsIntake(
         val receivedAfter = minOf(rawSms.receivedAt, clock.now()).minus(CAPTURE_RECOVERY_LOOKBACK)
         try {
             scheduler.schedule(receivedAfter)
-            appLogService.warn(AppLogCategories.SMS, "Live capture failed; scheduled an inbox re-read")
+            appLogService.warn(AppLogCategories.SMS, "Live capture did not finish; scheduled an inbox re-read")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -179,6 +192,8 @@ class LiveSmsIntake(
         }
 
     private companion object {
+        /** Android stops a receiver that takes about ten seconds. */
+        val RECEIVER_LIMIT: Duration = Duration.ofSeconds(6)
         val CAPTURE_RECOVERY_LOOKBACK: Duration = Duration.ofMinutes(10)
 
         /** Covers carrier clocks hours off the device; stored rows come back as duplicates. shortcut: a clock days ahead can still hide SMS; widen toward the 7-day accepted skew if that shows up. */

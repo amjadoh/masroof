@@ -202,6 +202,24 @@ class PayLaterSmsReaderTest {
     }
 
     @Test
+    fun aLatePaymentTheServiceReceivedIsPaid() {
+        val plan = tamara("تأكيد دفعة مقسمة إلى 3\nالمتجر: Test Store\nالطلب: 900.00 SAR\nالتاريخ: 14/04/2026", "2026-03-14")
+        fun apply(schedules: List<PaymentSchedule>, body: String, day: String) =
+            PayLaterSchedules.apply(schedules, requireNotNull(PayLaterSmsReader.read("Tamara", body, LocalDate.parse(day))) { body })
+        val late = apply(listOf(plan), "لم نتمكن من خصم دفعتك بقيمة 300.00 SAR", "2026-04-17")
+        assertEquals(LocalDate.parse("2026-04-17"), late.single().payments[1].saidLateOn)
+        for (body in listOf("تلقينا سداد دفعتك المتأخرة", "تلقينا سداد دفعتك المتأخرة بمقدار 300.00 SAR", "We received your overdue payment of SAR 300.00")) {
+            val paid = apply(late, body, "2026-04-20")
+            assertEquals(body, listOf(LocalDate.parse("2026-03-14"), LocalDate.parse("2026-04-20"), null), paid.single().payments.map { it.markedPaidOn })
+            assertEquals(body, paid, apply(paid, body, "2026-04-20"))
+        }
+        // Not received, or only what would happen: still late.
+        for (body in listOf("لم يتم سداد دفعتك المتأخرة", "ما تلقينا سداد دفعتك المتأخرة"))
+            assertTrue(body, PayLaterSmsReader.read("Tamara", body, LocalDate.parse("2026-04-20")) is PayLaterMessage.Late)
+        assertNull(PayLaterSmsReader.read("Tamara", "إذا تم سداد دفعتك المتأخرة تجاهل الرسالة", LocalDate.parse("2026-04-20")))
+    }
+
+    @Test
     fun otherSendersAndOtherMessagesAreNotPayments() {
         val day = LocalDate.parse("2026-05-10")
         assertNull(PayLaterSmsReader.read("TestBank", "تأكيد دفعة مقسمة إلى 3\nالمتجر: X\nالطلب: 900.00 SAR\nالتاريخ: 14/04/2026", day))

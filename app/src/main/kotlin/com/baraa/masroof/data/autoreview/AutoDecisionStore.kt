@@ -1,6 +1,10 @@
 package com.baraa.masroof.data.autoreview
 
 import android.content.Context
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.model.FinancialTransaction
+import com.baraa.masroof.domain.model.FinancialTransactionType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -40,6 +44,8 @@ data class AutoDecisionRecord(
     val messageAtEpochMillis: Long? = null,
     /** A counted move between the owner's own account and card: it moves the balance only. */
     val ownMove: Boolean = false,
+    /** For [KIND_STATEMENT_LINE_COVERED]: the line as the owner added it, to put it back. */
+    val removedLine: RemovedStatementLine? = null,
 ) {
     /** A set-aside that still hides a waiting message. */
     val activeQuiet: Boolean get() = kind == KIND_MESSAGE_QUIETED && undoneAtEpochMillis == null && settledAtEpochMillis == null
@@ -59,6 +65,8 @@ data class AutoDecisionRecord(
         const val KIND_LOAN_CLOSED = "LOAN_CLOSED"
         /** Card spending no message told of, shown by the balance the bank wrote around it. [patternId] holds the movement's id. */
         const val KIND_UNSEEN_MOVEMENT = "UNSEEN_MOVEMENT"
+        /** A line the owner added from a statement whose message was read since: the message's movement counts. [patternId] holds the line's id. */
+        const val KIND_STATEMENT_LINE_COVERED = "STATEMENT_LINE_COVERED"
         const val REASON_CARD_BALANCE = "CARD_BALANCE"
         const val REASON_SAME_OPERATION = "SAME_OPERATION"
         const val REASON_CARD_LIMIT = "CARD_LIMIT"
@@ -67,6 +75,20 @@ data class AutoDecisionRecord(
         const val REASON_OWN_REFERENCE = "OWN_REFERENCE"
         const val REASON_OWNER_NAME = "OWNER_NAME"
         const val REASON_KNOWN_FORMAT = "KNOWN_FORMAT"
+    }
+}
+
+/** A line the owner added from a statement, kept whole on this device only. */
+@Serializable
+data class RemovedStatementLine(val type: String, val amount: String, val currency: String, val atEpochMillis: Long, val zone: String?,
+    val source: String?, val destination: String?, val merchant: String?, val counterparty: String?, val category: String?) {
+    fun toTransaction(id: String) = FinancialTransaction(id = id, type = FinancialTransactionType.valueOf(type), amount = Money.of(amount, Currency.valueOf(currency)),
+        occurredAt = java.time.Instant.ofEpochMilli(atEpochMillis), sourceContainerId = source, destinationContainerId = destination, merchant = merchant,
+        counterparty = counterparty, categoryId = category, linkedParsedEventIds = emptyList(), occurredAtZone = zone)
+
+    companion object {
+        fun of(line: FinancialTransaction) = RemovedStatementLine(line.type.name, line.amount.amount.toPlainString(), line.amount.currency.name,
+            line.occurredAt.toEpochMilli(), line.occurredAtZone, line.sourceContainerId, line.destinationContainerId, line.merchant, line.counterparty, line.categoryId)
     }
 }
 

@@ -14,6 +14,7 @@ fun settingsViewModelFactory(
     initializer {
         SettingsViewModel(
             messagePatternsWorkflow = container.messagePatternsWorkflow,
+            askingPatterns = { container.autoReviewReader.needsYou().askingFormats },
             confirmedLoanPaymentsWorkflow = container.confirmedLoanPaymentsWorkflow,
             bankSmsImportWorkflow = container.bankSmsImportWorkflow,
             settingsRegistryWorkflow = container.settingsRegistryWorkflow,

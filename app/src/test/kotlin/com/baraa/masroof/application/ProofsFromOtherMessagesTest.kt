@@ -15,6 +15,7 @@ import com.baraa.masroof.domain.model.CardRole
 import com.baraa.masroof.domain.model.CardType
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
+import com.baraa.masroof.domain.model.OwnershipStatus
 import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import com.baraa.masroof.sms.datasource.InboxRow
 import com.baraa.masroof.sms.datasource.SmsDataSource
@@ -559,6 +560,98 @@ class ProofsFromOtherMessagesTest {
         assertNull(c.posted(alone).sourceContainerId)
     }
 
+    private fun mada(amount: String, card: String = "4545", day: String = "12") = "شراء mada (Atheer)\nعبر:*$card\nبـ:$amount SAR\nمن: متجر الاختبار\nفي: $day/10/26 18:06"
+    private suspend fun card(c: AppContainer, bank: String, last4: String) = c.cardRegistryRepository.get(CardReference(Bank(bank), last4))
+
+    @Test
+    fun aDebitCardOfABankWhereTheOwnerHasTheOnlyAccountIsHisWithoutAQuestion() = fixture { c ->
+        // The card spends before the owner said anything about the bank: nothing is known, so nothing is taken.
+        val first = c.send("first", STC_SENDER, mada("37", day = "11"), at("2026-10-11T15:06:00Z"))
+        assertEquals(OwnershipStatus.UNKNOWN, card(c, STC, "4545")?.ownership)
+        setUp(c, STC, "7123", null)
+        // The next message settles it, and the ones that waited for the same answer.
+        val second = c.send("second", STC_SENDER, mada("12"), at("2026-10-12T15:06:00Z"))
+        c.processLive(second)
+        for (id in listOf(first, second)) {
+            assertEquals(FinancialTransactionType.EXPENSE, c.posted(id).type)
+            assertEquals("card:$STC:4545", c.posted(id).sourceContainerId)
+        }
+        settle(c)
+        val card = card(c, STC, "4545")!!
+        assertEquals(OwnershipStatus.OWNED, card.ownership)
+        assertEquals(CardType.DEBIT, card.cardType)
+        assertEquals("7123", card.linkedAccountMaskedNumber)
+        assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+        assertEquals(0, c.notificationCenterMetricsWorkflow.unregisteredCardCount())
+        assertEquals(2, c.financialTransactionRepository.listAll().size)
+    }
+
+    @Test
+    fun aCardTheOwnerSaidIsNotHisStaysSoAndItsBankProvesNothingAboutTheNextOne() = fixture { c ->
+        setUp(c, STC, "7123", null)
+        c.onboardingOwnershipWorkflow.markCardExternal(CardReference(Bank(STC), "4646"))
+        val relative = c.send("relative", STC_SENDER, mada("37", "4646"), at("2026-10-11T15:06:00Z"))
+        val next = c.send("next", STC_SENDER, mada("12", "4747"), at("2026-10-12T15:06:00Z"))
+        settle(c)
+        assertEquals(OwnershipStatus.EXTERNAL, card(c, STC, "4646")?.ownership)
+        assertEquals(OwnershipStatus.UNKNOWN, card(c, STC, "4747")?.ownership)
+        for (id in listOf(relative, next)) assertNull(c.financialTransactionRepository.findByRawSmsId(id))
+    }
+
+    @Test
+    fun aCreditCardWithItsOwnLimitIsNeverTakenAsTheAccountsCard() = fixture { c ->
+        setUp(c, SNB, "2345", null)
+        val bought = c.send("credit", SNB_SENDER, purchase("60", "09/05/26 12:00", "240.00"), at("2026-05-09T09:00:00Z"))
+        settle(c)
+        assertEquals(OwnershipStatus.UNKNOWN, card(c, SNB, "8765")?.ownership)
+        assertNull(c.financialTransactionRepository.findByRawSmsId(bought))
+    }
+
+    @Test
+    fun aFormatNoMessageUsesIsNotSomethingThatWaitsForTheOwner() = fixture { c ->
+        setUp(c, STC, "7123", null)
+        settle(c)
+        val catalog = c.messagePatternsWorkflow.catalog()
+        val asking = c.autoReviewWorkflow.needsYou().askingFormats
+        assertTrue(catalog.banks.flatMap { it.currentPatterns }.any { it.status == com.baraa.masroof.application.patterns.PatternApprovalStatus.PREVIEW_ONLY })
+        assertEquals(0, com.baraa.masroof.presentation.patterns.PendingApprovals.count(catalog, asking))
+        // One a message waits for still shows.
+        assertEquals(1, com.baraa.masroof.presentation.patterns.PendingApprovals.count(catalog, setOf("$STC|stc-qattah")))
+    }
+
+    private suspend fun line(c: AppContainer, id: String, amount: String, at: String): String {
+        c.financialTransactionRepository.saveWithoutSms(FinancialTransaction(id = "statement:$id", type = FinancialTransactionType.EXPENSE,
+            amount = com.baraa.masroof.core.money.Money.of(amount, com.baraa.masroof.core.money.Currency.SAR), occurredAt = at(at), sourceContainerId = "account:$STC:7123",
+            destinationContainerId = null, merchant = "Line $id", counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id))
+        return "statement:$id"
+    }
+
+    @Test
+    fun aStatementLineGivesWayOnlyToTheOneMovementThatCameAfterIt() = fixture { c ->
+        setUp(c, STC, "7123", null)
+        // An equal purchase he already saw beside the line: two purchases, both count.
+        val seen = c.send("seen", STC_SENDER, mada("37", day = "02"), at("2026-10-02T15:06:00Z"))
+        val beside = line(c, "beside", "37.00", "2026-10-02T09:00:00Z")
+        val waiting = line(c, "waiting", "12.00", "2026-10-11T09:00:00Z")
+        val far = line(c, "far", "12.00", "2026-10-20T09:00:00Z")
+        val twin = line(c, "twin", "50.00", "2026-10-15T09:00:00Z")
+        settle(c)
+        // The statement prints the account; the message names the card that debits it, a day later.
+        val late = c.send("late", STC_SENDER, mada("12"), at("2026-10-12T15:06:00Z"))
+        // Two movements fit one line: nothing is guessed.
+        c.send("twin-1", STC_SENDER, mada("50", day = "15"), at("2026-10-15T15:06:00Z"))
+        c.send("twin-2", STC_SENDER, mada("50", day = "16"), at("2026-10-16T15:06:00Z"))
+        settle(c)
+        suspend fun there(id: String) = c.financialTransactionRepository.getById(id) != null
+        assertEquals(listOf(true, false, true, true), listOf(beside, waiting, far, twin).map { there(it) })
+        c.posted(seen); c.posted(late)
+        val covered = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.STATEMENT_LINE_COVERED }
+        assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(covered.id))
+        settle(c)
+        assertEquals("Line waiting", c.financialTransactionRepository.getById(waiting)?.merchant)
+        assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+    }
+
     private fun at(value: String) = Instant.parse(value)
     private fun code(amount: String) = "لا تشارك رمز التفعيل 0000\nسداد بطاقة إئتمانية\nمبلغ SAR $amount"
     private fun purchase(amount: String, time: String, left: String) =
@@ -577,6 +670,10 @@ class ProofsFromOtherMessagesTest {
         processRawSmsUseCase.ingest(sms, logOutcome = false)
         checkNotNull(rawSmsRepository.getById(sms.id)) { "not stored: $id" }
         return sms.id
+    }
+
+    private suspend fun AppContainer.processLive(id: String) {
+        transactionReconciliationService.reconcileAffectedRawSmsIds(listOf(id))
     }
 
     private suspend fun AppContainer.posted(id: String): FinancialTransaction =

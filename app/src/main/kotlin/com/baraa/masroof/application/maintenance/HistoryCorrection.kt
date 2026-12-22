@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.maintenance
 
 import com.baraa.masroof.application.ingestion.SmsIngestionResult
+import com.baraa.masroof.application.transaction.ReconciliationCompletionPolicy
 import com.baraa.masroof.application.transaction.ReconciliationIncompleteException
 import com.baraa.masroof.application.transaction.ReconciliationReport
 import com.baraa.masroof.domain.assembly.TransactionTiming
@@ -20,7 +21,9 @@ import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
 
 /** [reread] messages were read again, [rebuilt] movements were made again, and [kept] messages stayed as the owner left them. */
-data class HistoryCorrectionResult(val reread: Int, val rebuilt: Int, val kept: Int)
+data class HistoryCorrectionResult(val reread: Int, val rebuilt: Int, val kept: Int,
+    /** How long the ledger was held for writing: nothing else can store anything in that time. */
+    val heldMillis: Long = 0)
 
 /**
  * Once after an update whose reading or posting rules changed: movements an older version posted by itself are made
@@ -64,19 +67,28 @@ class HistoryCorrection(
         discoverOwnership()
         val leftAsPosted = hashSetOf<String>()
         while (true) {
-            var rebuilt = 0
+            var made: Rebuilt? = null
+            val started = System.nanoTime()
             try {
-                inTransaction { rebuilt = rebuild(leftAsPosted) }
+                inTransaction { made = rebuild(leftAsPosted) }
             } catch (stopped: PostedMessagesFailed) {
                 // Their movements stay as they were, and the rest is made again without them.
                 if (!leftAsPosted.addAll(stopped.rawSmsIds)) throw stopped
                 continue
             }
+            val rebuilt = checkNotNull(made)
+            val heldMillis = (System.nanoTime() - started) / 1_000_000
+            // A write that failed inside the transaction undoes all of it without a word: then nothing was corrected.
+            val stored = transactions.listAll().associateBy { it.id }
+            check(rebuilt.ledger.all { stored[it.id] == it }) { "The corrected movements were not stored" }
             val open = retries.listRetryableRawSmsIds(ProcessingRetryMode.HISTORICAL_BATCH).toSet()
-            retries.clear(reread.filter { it in open })
-            return HistoryCorrectionResult(reread.size, rebuilt, decided.size)
+            retries.clear(reread.filter { it in open && it !in rebuilt.failed })
+            return HistoryCorrectionResult(reread.size, rebuilt.count, decided.size, heldMillis)
         }
     }
+
+    /** [failed] messages were not posted and wait for their retry; [ledger] is every movement as the transaction left it. */
+    private class Rebuilt(val count: Int, val failed: Set<String>, val ledger: List<FinancialTransaction>)
 
     private class PostedMessagesFailed(val rawSmsIds: Set<String>) : Exception("Posted messages could not be made again")
 
@@ -89,7 +101,7 @@ class HistoryCorrection(
         return own + shared.chunked(BATCH).flatMap { transactions.listRawSmsIdsForTransactions(it) }
     }
 
-    private suspend fun rebuild(leftAsPosted: Set<String>): Int {
+    private suspend fun rebuild(leftAsPosted: Set<String>): Rebuilt {
         // Read here again: a decision made while messages were being read counts.
         val decided = decidedMessages()
         val before = linkedMapOf<String, FinancialTransaction>()
@@ -121,10 +133,13 @@ class HistoryCorrection(
             updateReviews(report)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: ReconciliationIncompleteException) {
+        } catch (stopped: ReconciliationIncompleteException) {
             // Only messages that were not posted before failed: they wait for their own retry, as after any pass.
+            // Anything else that stopped (the review queue itself) means the pass is not whole.
+            if (report.failedRawSmsIds.isEmpty() || stopped.stage != ReconciliationCompletionPolicy.STAGE_RECONCILIATION) throw stopped
         }
-        return before.values.distinctBy { it.id }.size
+        return Rebuilt(before.values.distinctBy { it.id }.size, report.failedRawSmsIds,
+            transactions.listAll())
     }
 
     /** The rate already applied to a foreign amount and the zone its time was read in are facts of that day, not of this one. */

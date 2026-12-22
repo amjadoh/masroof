@@ -734,6 +734,28 @@ class DatabaseBackupService(
         }
     }
 
+    /**
+     * Keeps the ledger as it is now in [directory], with [files] beside it, for a way back from a change to old movements.
+     * Written once: a copy that is there already is the older ledger and is never replaced. Nothing leaves the app's own storage.
+     * Throws when the copy is not whole.
+     */
+    suspend fun keepLedgerCopy(directory: File, files: List<File>): Unit = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            databaseAccessGate.withAccess {
+                if (directory.isDirectory) return@withAccess
+                val making = File(directory.path + ".making")
+                SensitiveFileCleanup.delete(making)
+                check(making.mkdirs()) { "Cannot create the ledger copy" }
+                val copy = File(making, MasroofDatabase.NAME)
+                writeConsistentSnapshot(copy)
+                verifyIsolatedSnapshot(copy)
+                for (file in files) if (file.isFile) file.copyTo(File(making, file.name))
+                // The name appears only on a whole copy, so one that was interrupted is made again.
+                check(making.renameTo(directory)) { "Cannot finish the ledger copy" }
+            }
+        }
+    }
+
     private fun wipeFile(file: File) = SensitiveFileCleanup.wipe(file)
 
     private fun createOwnerOnlyFile(directory: File, name: String): File {

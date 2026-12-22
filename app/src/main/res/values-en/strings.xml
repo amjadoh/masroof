@@ -640,7 +640,7 @@
     <string name="loan_installment_action">I paid the installment</string>
     <string name="loan_write_balance">Write what is left</string>
     <string name="loan_write_balance_hint">The whole amount still owed, profit included. Every payment then takes it down by itself.</string>
-    <string name="loan_balance_unknown">What is left is not known. Write it once from the three dots, and it goes down by itself.</string>
+    <string name="loan_balance_unknown">The bank\'s messages do not say what is left.</string>
     <string name="owed_edit">Change amount or date</string>
     <string name="owed_stop">Stop following</string>
     <string name="loan_reopen">Back to loans</string>

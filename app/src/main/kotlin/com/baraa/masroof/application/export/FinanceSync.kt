@@ -115,6 +115,15 @@ object FinanceSync {
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build())
     }
 
+    /** What [work] gives, or null when it failed: a failure is not «there are none». */
+    internal suspend fun workedOut(work: suspend () -> FinanceExport.Extras): FinanceExport.Extras? = try {
+        work()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     /** One send. [recent] = only the last [RECENT_DAYS] days of transactions (the lists are always complete). */
     suspend fun sendNow(ctx: Context, recent: Boolean = false): Result<Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val result = runCatching {
@@ -125,7 +134,7 @@ object FinanceSync {
             val db = container.database
             val now = Instant.now()
             // Card limits, what is due and when, loans and installments come from what the dashboard already works out.
-            val extras = runCatching {
+            val extras = workedOut {
                 val today = java.time.LocalDate.now(java.time.ZoneId.systemDefault())
                 val overview = container.dashboardService.loadOverview(
                     com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(today))
@@ -133,7 +142,7 @@ object FinanceSync {
                     container.cardCompanionProfileRepository.get(
                         com.baraa.masroof.application.credit.CardCompanionWorkflow.cardKey(bank, last4)).limitHalalas
                 }
-            }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else FinanceExport.Extras() }
+            }
             val batches = container.databaseAccessGate.withAccess {
                 val txs = if (recent) db.financialTransactionDao().listOccurredBetween(now.minusSeconds(RECENT_DAYS * 86400).toEpochMilli(), now.toEpochMilli() + 1)
                 else db.financialTransactionDao().listAll()

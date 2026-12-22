@@ -100,7 +100,7 @@
     <string name="home_card_amount_due">المستحق</string>
     <string name="home_card_estimate">تقديري</string>
     <string name="home_doubt_line">فيه %1$s قراءتها مشكوكة</string>
-    <string name="home_doubt_open">راجعها</string>
+    <string name="home_doubt_open">التفاصيل</string>
     <string name="home_flow_last_month">الشهر الماضي</string>
     <string name="home_upcoming_day30">بعد 30 يوم</string>
     <string name="commitments_next_30_title">مواعيد السداد خلال 30 يوم</string>

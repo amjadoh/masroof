@@ -245,7 +245,8 @@ class LoanArchiveTest {
         val before = Installment("2026-04-05", "500", "7000")
         fun reason(body: String) = build("2026-05-10", listOf(before, Installment("2026-05-05", "500", null, body = body))).loans.single().end?.reason
         for (body in listOf("تم تسوية قسط التمويل بنجاح", "اكتمل سداد قسط التمويل لشهر مايو", "Your loan installment has been settled", "تم إغلاق الشكوى\nبخصوص التمويل الشخصي",
-            "التمويل الشخصي\nتم إغلاق الشكوى", "تم إغلاق البلاغ الخاص بالتمويل", "تم تسوية المبلغ\nقسط التمويل", "قسط التمويل الشخصي\nتمت التسوية بنجاح", "تم سداد دفعتك من التمويل بالكامل"))
+            "التمويل الشخصي\nتم إغلاق الشكوى", "تم إغلاق البلاغ الخاص بالتمويل", "تم تسوية المبلغ\nقسط التمويل", "قسط التمويل الشخصي\nتمت التسوية بنجاح", "تم سداد دفعتك من التمويل بالكامل",
+            "تم إنهاء إجراءات التمويل", "انتهت إجراءات التمويل بنجاح", "تم تسوية المبلغ المستحق من التمويل", "تم سداد المبلغ المستحق بالكامل من التمويل", "The due amount of your loan has been settled"))
             assertNull(body, reason(body))
         for (body in listOf("اكتمل سداد القسط الأخير من التمويل", "تم تسوية آخر قسط من التمويل", "Your final loan installment has been settled", "التمويل الشخصي\nتم الإقفال"))
             assertEquals(body, LoanEndReason.BANK_SAID_CLOSED, reason(body))

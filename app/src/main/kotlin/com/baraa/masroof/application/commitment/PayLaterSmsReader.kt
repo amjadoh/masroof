@@ -11,8 +11,11 @@ sealed interface PayLaterMessage {
     /** A new order split into payments. */
     data class Plan(val schedule: PaymentSchedule) : PayLaterMessage
 
-    /** The service received a payment of [amount] on [day]. */
-    data class Received(val origin: PaymentScheduleOrigin, val amount: Money, val day: LocalDate) : PayLaterMessage
+    /**
+     * The service received a payment of [amount] on [day]. A [late] one was past its date; without an amount it is the
+     * only payment the service said is late.
+     */
+    data class Received(val origin: PaymentScheduleOrigin, val amount: Money?, val day: LocalDate, val late: Boolean = false) : PayLaterMessage
 
     /**
      * The service itself says a payment whose date passed is still not paid. [store] and [amount] when it names them.
@@ -59,6 +62,8 @@ object PayLaterSmsReader {
     private val AHEAD = Regex("قادم|القادم|خلال|غدا|غدًا|ستخصم|سيتم|upcoming|will be|tomorrow", RegexOption.IGNORE_CASE)
     /** What would happen if it were late, or that nothing is. */
     private val NOT_LATE = Regex("تجنب|لتفادي|لتجنب|في حال|إذا|اذا|بدون تأخير|بدون رسوم|avoid|\\bif\\b|no late|without", RegexOption.IGNORE_CASE)
+    /** The payment came: whatever the sentence calls it («دفعتك المتأخرة»), it is not late any more. */
+    private val PAID = Regex("(?<!ما )(?<!لم )(?<!\\p{L})(?:تلقينا|استلمنا|تم استلام|تم سداد|تم دفع|تم خصم (?:دفعت|قسط))|(?<!not )(?<!n.t )(?:we received|we have received|payment received|received your)|successfully (?:paid|collected)", RegexOption.IGNORE_CASE)
     private val LATE_AMOUNT = Regex("(?:SAR|ر\\.س\\.?|ريال)\\s*$NUMBER|$NUMBER\\s*(?:SAR|ر\\.س|ريال)", RegexOption.IGNORE_CASE)
     private val LATE_STORE = Regex("(?:لطلبك من|طلبك من|لدى|order (?:from|at))\\s+([^\\n.،,]+)", RegexOption.IGNORE_CASE)
 
@@ -83,11 +88,15 @@ object PayLaterSmsReader {
     private fun late(origin: PaymentScheduleOrigin, text: String, receivedOn: LocalDate): PayLaterMessage? {
         // A dot inside a number or «ر.س» does not end a sentence.
         val sentences = text.split(Regex("[\\n!؟?]|\\.\\s")).filterNot(NOT_LATE::containsMatchIn)
+        if (sentences.any { PAID.containsMatchIn(it) && LATE_NOTICE.containsMatchIn(it) }) return PayLaterMessage.Received(origin, amountIn(text), receivedOn, late = true)
         val said = sentences.any(LATE_NOTICE::containsMatchIn)
         if (!said && sentences.none { REMINDER.containsMatchIn(it) && !AHEAD.containsMatchIn(it) }) return null
-        val amount = LATE_AMOUNT.findAll(text).toList().singleOrNull()?.groupValues?.let { it[1].ifEmpty { it[2] } }?.let(::money)
+        val amount = amountIn(text)
         return PayLaterMessage.Late(origin, LATE_STORE.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }, amount, receivedOn, reminder = !said)
     }
+
+    private fun amountIn(text: String): Money? =
+        LATE_AMOUNT.findAll(text).toList().singleOrNull()?.groupValues?.let { it[1].ifEmpty { it[2] } }?.let(::money)
 
     private fun tamara(text: String, receivedOn: LocalDate): PayLaterMessage? {
         TAMARA_PLAN.find(text)?.let { plan ->
@@ -189,12 +198,15 @@ object PayLaterSchedules {
         is PayLaterMessage.Received -> {
             // The same message read again (a history scan) finds the payment it already closed.
             val seen = schedules.any { schedule -> schedule.origin == message.origin && schedule.payments.any {
-                it.markedPaidOn == message.day && it.amount.amount.subtract(message.amount.amount).abs() <= SAME
+                it.markedPaidOn == message.day && (message.amount == null || it.amount.amount.subtract(message.amount.amount).abs() <= SAME)
             } }
+            val window = if (message.late) LATE_WINDOW_DAYS else RECEIVED_WINDOW_DAYS
             val target = if (seen) null else schedules.filter { it.origin == message.origin }
                 .flatMap { schedule -> schedule.payments.filter { it.markedPaidOn == null }.map { schedule to it } }
-                .filter { (_, payment) -> payment.amount.amount.subtract(message.amount.amount).abs() <= SAME }
-                .filter { (_, payment) -> kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(payment.dueDate, message.day)) <= RECEIVED_WINDOW_DAYS }
+                .filter { (_, payment) -> if (message.amount == null) payment.saidLateOn != null else payment.amount.amount.subtract(message.amount.amount).abs() <= SAME }
+                .filter { (_, payment) -> !message.late || !payment.dueDate.isAfter(message.day) }
+                .let { fitting -> if (message.amount == null) listOfNotNull(fitting.singleOrNull()) else fitting }
+                .filter { (_, payment) -> kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(payment.dueDate, message.day)) <= window }
                 .minByOrNull { (_, payment) -> kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(payment.dueDate, message.day)) }
             if (target == null) schedules else schedules.map { schedule ->
                 if (schedule.id != target.first.id) schedule else schedule.copy(payments = schedule.payments.map {

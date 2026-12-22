@@ -98,7 +98,7 @@ internal fun SettingsHubScreen(
         }
         var query by rememberSaveable { mutableStateOf("") }
         val context = LocalContext.current
-        val pending = PendingApprovals.count(state.bankCatalog)
+        val pending = PendingApprovals.count(state.bankCatalog, state.askingPatterns)
         val entries = listOf(
             HubEntry(0, stringResource(R.string.settings_banks_title), stringResource(R.string.settings_banks_subtitle), MasroofIcons.moneyMovement,
                 "bank account card حساب بطاقة بنك قرض", onOpenBanks),

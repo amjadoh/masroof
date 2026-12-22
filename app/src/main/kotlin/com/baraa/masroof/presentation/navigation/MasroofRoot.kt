@@ -97,7 +97,7 @@ fun MasroofRoot(
         ) { fromSummary, fromReview -> fromReview ?: fromSummary }.distinctUntilChanged()
     }.collectAsState(initial = 0)
     val pendingApprovals by remember(settingsViewModel) {
-        settingsViewModel.uiState.map { com.baraa.masroof.presentation.patterns.PendingApprovals.count(it.bankCatalog) }.distinctUntilChanged()
+        settingsViewModel.uiState.map { com.baraa.masroof.presentation.patterns.PendingApprovals.count(it.bankCatalog, it.askingPatterns) }.distinctUntilChanged()
     }.collectAsState(initial = 0)
     val tourTargets = remember { com.baraa.masroof.ui.components.MasroofCoachMarkTargets() }
     val dashboardLoading by remember(dashboardViewModel) {
@@ -340,10 +340,10 @@ private fun MasroofContent(
                 onOpenDebitDetail = { debit -> openCards(debit = CardOwnershipKey.of(debit)) },
                 onRequestSmsPermission = onRequestPermissions,
                 onOpenAppSettings = onOpenAppSettings,
-                pendingApprovals = com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog) + reviewCount,
+                pendingApprovals = com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog, settingsState.askingPatterns) + reviewCount,
                 onOpenPendingApprovals = {
                     // The strip counts patterns and review items; open whichever one actually has something.
-                    if (com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog) > 0)
+                    if (com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog, settingsState.askingPatterns) > 0)
                         openSettings(launch = SettingsLaunchRequest(SettingsDestination.PendingApprovals))
                     else onStackChange(replaceTopHome(stack, HomeDestination.Review))
                 },

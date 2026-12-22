@@ -1,5 +1,6 @@
 package com.baraa.masroof.application.export
 
+import com.baraa.masroof.application.dashboard.CardGlance
 import com.baraa.masroof.application.dashboard.CommitmentDashboardRow
 import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
 import com.baraa.masroof.application.dashboard.CommitmentPaymentStatus
@@ -14,11 +15,7 @@ object FinanceExportExtras {
     fun from(overview: DashboardOverview, limitOf: (Bank, String) -> Long?): FinanceExport.Extras {
         val facilities = overview.creditFacilities.facilities.associateBy { it.bank.id to it.primaryLast4 }
         val cards = MoneyAtAGlance.cards(overview.creditFacilities).map { card ->
-            FinanceExport.Card(
-                bankId = card.bank.id, last4 = card.last4, limit = limitOf(card.bank, card.last4),
-                due = card.dueAmount?.takeIf { it.currency == Currency.SAR }?.amount?.let(::halalas),
-                dueDate = card.dueDate ?: facilities[card.bank.id to card.last4]?.companionDue?.payBy,
-            )
+            card(card, limitOf(card.bank, card.last4), facilities[card.bank.id to card.last4]?.companionDue?.payBy)
         }
         val loans = overview.loansOverview?.loans.orEmpty().map { loan ->
             FinanceExport.Loan(
@@ -46,6 +43,13 @@ object FinanceExportExtras {
             }
         return FinanceExport.Extras(cards, loans, installments)
     }
+
+    /** What is due is a statement's own figure; before one, the glance shows all that is owed, which is not due yet. */
+    internal fun card(card: CardGlance, limit: Long?, payBy: java.time.LocalDate?) = FinanceExport.Card(
+        bankId = card.bank.id, last4 = card.last4, limit = limit,
+        due = card.dueAmount?.takeIf { card.dueConfirmed && it.currency == Currency.SAR }?.amount?.let(::halalas),
+        dueDate = card.dueDate ?: payBy,
+    )
 
     private fun halalas(amount: BigDecimal): Long = amount.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
 }

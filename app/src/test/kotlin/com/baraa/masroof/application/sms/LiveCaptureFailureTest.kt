@@ -138,6 +138,25 @@ class LiveCaptureFailureTest {
         assertTrue(recoveryScheduled.isEmpty())
     }
 
+    @Test
+    fun aStoreHeldLongerThanTheReceiverMayWait_isReReadFromTheInboxAndStillStoredOnce() = runBlocking {
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = object : RawSmsRepository by rawRepo {
+            override suspend fun insertIfAbsent(rawSms: RawSms): RawSmsInsertResult { held.await(); return rawRepo.insertIfAbsent(rawSms) }
+        }
+        val raw = live()
+        intake(CaptureBankSmsUseCase(slow, BankSmsRegistry(listOf(engineFixtureAdapter())))).ingestWithin(raw, this, Duration.ofMillis(50))
+        // The receiver may end here: the message is not stored yet and has its way back.
+        assertEquals(0, db.rawSmsDao().count())
+        assertEquals(1, recoveryScheduled.size)
+        held.complete(Unit)
+        while (processingScheduled.isEmpty()) kotlinx.coroutines.delay(10)
+        assertEquals(1, db.rawSmsDao().count())
+        // In ordinary time nothing extra is scheduled.
+        intake(CaptureBankSmsUseCase(rawRepo, BankSmsRegistry(listOf(engineFixtureAdapter())))).ingestWithin(raw, this)
+        assertEquals(1, recoveryScheduled.size)
+    }
+
     private fun intake(capture: CaptureBankSmsUseCase) = LiveSmsIntake(
         captureBankSms = capture,
         scheduler = { processingScheduled += it },

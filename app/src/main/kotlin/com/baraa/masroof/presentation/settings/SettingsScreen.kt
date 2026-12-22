@@ -143,7 +143,7 @@ fun SettingsRoute(
         )
 
         SettingsDestination.PendingApprovals -> com.baraa.masroof.presentation.patterns.PendingApprovalsScreen(
-            items = com.baraa.masroof.presentation.patterns.PendingApprovals.items(state.bankCatalog),
+            items = com.baraa.masroof.presentation.patterns.PendingApprovals.items(state.bankCatalog, state.askingPatterns),
             onBack = { popOrExit() },
             onOpenBank = { bankId -> navigateTo(SettingsDestination.MessagePatterns(bankId)) },
         )

@@ -103,11 +103,12 @@ object FinanceExport {
 
     /**
      * The latest SMS-reported balance per card or account (SAR only). A card also carries its limit and what is due on
-     * it and when ([cards]); a card known only from there is listed with those alone, stamped [now].
+     * it and when ([cards]); a card known only from there is listed with those alone, stamped [now]. With null [cards] those
+     * could not be worked out: their fields are left out, so the receiver keeps what it has.
      */
-    fun balances(facts: List<ParsedEventEntity>, labels: Map<String, String> = emptyMap(), cards: List<Card> = emptyList(),
+    fun balances(facts: List<ParsedEventEntity>, labels: Map<String, String> = emptyMap(), cards: List<Card>? = emptyList(),
         now: Instant? = null): List<JsonObject> {
-        val extras = cards.associateBy { "card:${bankKey(it.bankId)}:${it.last4}" }
+        val extras = cards.orEmpty().associateBy { "card:${bankKey(it.bankId)}:${it.last4}" }
         val latest = linkedMapOf<String, Pair<ParsedEventEntity, String?>>()
         facts.filter { it.occurredAtEpochMillis != null && (sarAvailable(it) != null || sarOutstanding(it) != null) }
             .sortedBy { it.occurredAtEpochMillis }.forEach { f ->
@@ -129,7 +130,8 @@ object FinanceExport {
             val card = extras[key]
             JsonObject(linkedMapOf("key" to JsonPrimitive(key), "label" to s(clean(labels[key] ?: "$bank ••$l4", 60)), "last4" to s(l4),
                 "available" to n(available), "limit" to n(card?.limit), "outstanding" to n(outstanding),
-                "due" to n(card?.due), "due_date" to s(card?.dueDate?.toString()), "at" to JsonPrimitive(stamp(f.occurredAtEpochMillis!!))))
+                "due" to n(card?.due), "due_date" to s(card?.dueDate?.toString()), "at" to JsonPrimitive(stamp(f.occurredAtEpochMillis!!)))
+                .filterKeys { cards != null || it !in CARD_EXTRAS })
         }
         val unseen = if (now == null) emptyList() else extras.filter { (key, card) ->
             key !in latest && last4(card.last4) != null && (card.limit != null || card.due != null)
@@ -157,9 +159,14 @@ object FinanceExport {
             "active" to JsonPrimitive(c.active)))
     }
 
-    /** Batches of at most [BATCH] transactions; the first also carries the complete balance and commitment lists. */
+    private val CARD_EXTRAS = setOf("limit", "due", "due_date")
+
+    /**
+     * Batches of at most [BATCH] transactions; the first also carries the complete balance and commitment lists. Null
+     * [extras] means the dashboard could not be worked out: an empty list would say there are no loans, so none is sent.
+     */
     fun batches(transactions: List<FinancialTransactionEntity>, balanceFacts: List<ParsedEventEntity>, commitments: List<CommitmentEntity>,
-                now: Instant, labels: Map<String, String> = emptyMap(), extras: Extras = Extras()): List<String> {
+                now: Instant, labels: Map<String, String> = emptyMap(), extras: Extras? = Extras()): List<String> {
         val rows = transactions.mapNotNull(::transaction)
         val chunks = if (rows.isEmpty()) listOf(emptyList()) else rows.chunked(BATCH)
         return chunks.mapIndexed { i, chunk ->
@@ -167,9 +174,11 @@ object FinanceExport {
                 "transactions" to JsonArray(chunk))
             if (i == 0) {
                 body["snapshot"] = JsonPrimitive(true)
-                body["balances"] = JsonArray(balances(balanceFacts, labels, extras.cards, now))
-                body["loans"] = JsonArray(extras.loans.map(::loan))
-                body["installments"] = JsonArray(extras.installments.map(::installment))
+                body["balances"] = JsonArray(balances(balanceFacts, labels, extras?.cards, now))
+                extras?.let {
+                    body["loans"] = JsonArray(it.loans.map(::loan))
+                    body["installments"] = JsonArray(it.installments.map(::installment))
+                }
                 body["commitments"] = JsonArray(commitments.mapNotNull(::commitment))
             }
             JsonObject(body).toString()

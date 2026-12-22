@@ -181,6 +181,8 @@ data class SettingsUiState(
     val bankTrees: List<SettingsBankTreeUi> = emptyList(),
     val bankSummaries: List<SettingsBankSummaryUi> = emptyList(),
     val bankCatalog: com.baraa.masroof.application.patterns.PatternCatalog? = null,
+    /** Patterns a waiting message needs the user for, as `bank|pattern`; only these are shown as waiting for approval. */
+    val askingPatterns: Set<String> = emptySet(),
     val scopedSmsImportResult: com.baraa.masroof.application.onboarding.HistoricalImportResult? = null,
     val scopedSmsImportFailed: Boolean = false,
     val appVersion: String = "",

@@ -51,6 +51,14 @@ class HistoryCorrectionTest {
             assertEquals(c.financialTransactionRepository.findByRawSmsId(raw("wallet-card"))?.id, commitment.sourceTransactionId)
             assertEquals(c.financialTransactionRepository.findByRawSmsId(raw("wallet-fill"))?.id, commitment.sourceTransactionId)
 
+            // The line he added for a message 0.3.33 could not read: its message counts now, once, and the line can come back.
+            assertNull(c.financialTransactionRepository.getById(UpgradeLedger.ADDED_UNREAD))
+            assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_OUT, c.financialTransactionRepository.findByRawSmsId(raw("wallet-out"))?.type)
+            val covered = c.autoReviewWorkflow.decisions(1_000).single { it.kind == com.baraa.masroof.application.review.auto.AutoDecisionKind.STATEMENT_LINE_COVERED }
+            assertEquals(com.baraa.masroof.application.review.auto.AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(covered.id))
+            settle(c)
+            assertEquals("Added from a statement too", c.financialTransactionRepository.getById(UpgradeLedger.ADDED_UNREAD)?.merchant)
+
             // Once per ledger, and again it would change nothing.
             assertFalse(c.correctHistoryAfterUpdateBestEffort())
             assertTrue(c.processingRetryRepository.listRetryableRawSmsIds(com.baraa.masroof.domain.model.ProcessingRetryMode.HISTORICAL_BATCH).isEmpty())
@@ -90,14 +98,115 @@ class HistoryCorrectionTest {
         }
     }
 
+    @Test
+    fun theOlderLedgerIsKeptOnceBeforeAnythingChangesAndWithoutItNothingStarts() {
+        older { c ->
+            val before = all(c)
+            val formats = File(c.applicationContext.filesDir, "message-patterns/definitions.json")
+            // No room for the copy: nothing starts, and it does not count as a start.
+            c.ledgerCopies.parentFile!!.mkdirs()
+            c.ledgerCopies.writeText("in the way")
+            repeat(4) { assertFalse(c.correctHistoryAfterUpdateBestEffort()) }
+            assertEquals(before, all(c))
+            assertTrue(c.ledgerCopies.delete())
+
+            val formatsBefore = formats.readText()
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            assertTrue(formats.readText() != formatsBefore)
+            val copy = c.ledgerCopies.listFiles().orEmpty().single()
+            assertEquals(setOf("masroof.db", "definitions.json"), copy.list().orEmpty().toSet())
+            assertEquals(formatsBefore, File(copy, "definitions.json").readText())
+            SQLiteDatabase.openDatabase(File(copy, "masroof.db").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT COUNT(*) FROM financial_transaction", null).use { it.moveToFirst(); assertEquals(before.size, it.getInt(0)) }
+            }
+            // Asked again, the same copy stays.
+            val stamp = File(copy, "masroof.db").lastModified()
+            c.databaseBackupService.keepLedgerCopy(copy, emptyList())
+            assertEquals(stamp, File(copy, "masroof.db").lastModified())
+        }
+    }
+
+    @Test
+    fun afterThreeStartsThatDidNotFinishTheOldMovementsStay() {
+        older { c ->
+            val before = all(c)
+            val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
+            preferences.edit().putString("history_correction_attempts", "1:3").commit()
+            assertFalse(c.correctHistoryAfterUpdateBestEffort())
+            assertEquals(before, all(c))
+            assertTrue(c.appLogService.readAll().any { "did not finish in 3 starts" in it.message })
+            preferences.edit().putString("history_correction_attempts", "1:2").commit()
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            assertNull(preferences.getString("history_correction_attempts", null))
+        }
+    }
+
+    @Test
+    fun aReviewUpdateThatStopsOrATransactionUndoneInSilenceIsNotDone() {
+        older { c ->
+            val before = all(c)
+            val stopped = { throw com.baraa.masroof.application.transaction.ReconciliationIncompleteException(1, "masked",
+                com.baraa.masroof.application.transaction.ReconciliationCompletionPolicy.STAGE_REVIEW_UPDATE) }
+            assertTrue(runCatching { HistoryCorrectionParts(c).correction(updateReviews = { stopped() }).run() }.isFailure)
+            assertEquals(before, all(c))
+            // What was written inside is gone when the transaction ends, and nothing threw: it must not count as done.
+            var inside = 0
+            val silent = HistoryCorrectionParts(c).correction(inTransaction = { work ->
+                runCatching { c.withDatabaseTransaction { work(); inside = all(c).count { it !in before }; error("undone") } }
+            })
+            assertTrue(runCatching { silent.run() }.isFailure)
+            assertTrue(inside > 0)
+            assertEquals(before, all(c))
+        }
+    }
+
+    @Test
+    fun aMessageThatWasNotPostedKeepsItsRetry() {
+        older { c ->
+            val failed = raw("card-fee")
+            c.processingRetryRepository.markRequired(listOf(failed, raw("bought")), Instant.parse("2026-10-20T09:00:00Z"), com.baraa.masroof.domain.model.ProcessingRetryMode.HISTORICAL_BATCH)
+            HistoryCorrectionParts(c).correction(report = { it.copy(summary = it.summary.copy(failed = 1), failedRawSmsIds = setOf(failed)) }).run()
+            assertEquals(listOf(failed), c.processingRetryRepository.listRetryableRawSmsIds(com.baraa.masroof.domain.model.ProcessingRetryMode.HISTORICAL_BATCH))
+        }
+    }
+
+    @Test
+    fun payLaterOrdersAreReadOnceTheInboxOpens() {
+        val order = ProviderSmsRecord(null, "Tamara", "تأكيد دفعة مقسمة إلى 3\nالمتجر: Test Store\nالطلب: 900.00 SAR\nالتاريخ: 14/04/2026", Instant.parse("2026-03-14T09:00:00Z"))
+        var closed = true
+        UpgradeLedger.open(prepare = ::storedLedger, inbox = listOf(order), beforeInbox = { if (closed) throw SecurityException("no permission") },
+            configure = { it.autoReviewEnabled = false }) { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            assertTrue(c.paymentScheduleStore.all().isEmpty())
+            closed = false
+            assertFalse("the ledger is corrected already", c.correctHistoryAfterUpdateBestEffort())
+            assertEquals(1, c.paymentScheduleStore.all().size)
+        }
+    }
+
+    @Test
+    fun aCardTheOlderVersionNeverReadIsTheOwnersFromHisOnlyAccountAndNothingAsks() {
+        older { c ->
+            c.cardRegistryRepository.delete(com.baraa.masroof.domain.model.CardReference(com.baraa.masroof.domain.model.Bank(UpgradeLedger.STC), "4545"))
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            settle(c)
+            assertEquals("card:${UpgradeLedger.STC}:4545", c.financialTransactionRepository.findByRawSmsId(raw("wallet-buy"))?.sourceContainerId)
+            assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+            assertEquals(0, c.notificationCenterMetricsWorkflow.unregisteredCardCount())
+        }
+    }
+
     private class HistoryCorrectionParts(private val c: AppContainer) {
         fun correction(readAgain: suspend (Int, com.baraa.masroof.domain.model.RawSms) -> com.baraa.masroof.application.ingestion.SmsIngestionResult =
-            { _, raw -> c.processStoredSmsUseCase.rereadForCorrection(raw) }, afterReconcile: () -> Unit = {}): HistoryCorrection {
+            { _, raw -> c.processStoredSmsUseCase.rereadForCorrection(raw) }, afterReconcile: suspend () -> Unit = {},
+            report: (com.baraa.masroof.application.transaction.ReconciliationReport) -> com.baraa.masroof.application.transaction.ReconciliationReport = { it },
+            updateReviews: suspend (com.baraa.masroof.application.transaction.ReconciliationReport) -> Unit = { c.reviewWorkflowService.completeReconciliation(it) },
+            inTransaction: suspend (suspend () -> Unit) -> Unit = { work -> c.withDatabaseTransaction(work) }): HistoryCorrection {
             var read = 0
             return HistoryCorrection(c.rawSmsRepository, c.parsedEventRepository, c.reviewRepository, c.userCorrectionRepository, c.financialTransactionRepository,
                 c.commitmentRepository, c.processingRetryRepository, upgradeRules = {}, readAgain = { readAgain(read++, it) }, discoverOwnership = { c.discoverFromStoredEvents() },
-                reconcileAll = { c.transactionReconciliationService.reconcileStoredEventsDetailed().also { afterReconcile() } },
-                updateReviews = { c.reviewWorkflowService.completeReconciliation(it) }, inTransaction = { work -> c.withDatabaseTransaction(work) })
+                reconcileAll = { c.transactionReconciliationService.reconcileStoredEventsDetailed().also { afterReconcile() }.let(report) },
+                updateReviews = updateReviews, inTransaction = inTransaction)
         }
     }
 
@@ -129,7 +238,7 @@ class HistoryCorrectionTest {
         val names = UpgradeLedger.messages.associate { it.raw.id to it.id }
         return c.financialTransactionRepository.listAll().mapNotNull { tx ->
             val messages = c.financialTransactionRepository.listRawSmsIds(tx.id).map { names.getValue(it) }.sorted()
-            if (tx.id == UpgradeLedger.ADDED || messages.any { it in UpgradeLedger.decided }) null else "$messages ${line(tx)}"
+            if (tx.id == UpgradeLedger.ADDED || tx.id == UpgradeLedger.ADDED_UNREAD || messages.any { it in UpgradeLedger.decided }) null else "$messages ${line(tx)}"
         }.sorted()
     }
 

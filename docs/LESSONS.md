@@ -306,6 +306,30 @@
    - القاعدة: «الرسالة تسمي حساب» يعني أرقامه مكتوبة فيها، مو إن الإعداد عبّاه.
    - الاختبار: `ProofsFromOtherMessagesTest.anAwarenessNoticeCountsNowhereWhenTheBankHasItsAccountSetUp`.
 
+67. **بطاقة تخصم من حساب المالك نفسه كانت تنتظره يقول «لي»، ومشترياتها واقفة.**
+   - السبب: ملكية البطاقة ما كانت تنعرف إلا من كلامه، حتى لو الدليل موجود في الرسايل.
+   - القاعدة: بطاقة ما قرر عنها شي تنحسب له بواحد من دليلين: رصيدها المكتوب يكمل سلسلة رصيد حسابه بالهللة، أو البنك نفسه يسميها بطاقة خصم وحسابه هو الحساب الوحيد المعروف هناك. اللي لها حد أو كشف أو سداد أو تعبئة لحالها ما يثبت عنها شي. ولو حدد بطاقة ثانية في نفس البنك لغيره، يبقى دليل الرصيد بس.
+   - الاختبارات: `OwnCardFromDebitsTest` و`ProofsFromOtherMessagesTest.aDebitCardOfABankWhereTheOwnerHasTheOnlyAccountIsHisWithoutAQuestion` و`HistoryCorrectionTest.aCardTheOlderVersionNeverReadIsTheOwnersFromHisOnlyAccountAndNothingAsks`.
+68. **صيغ ما جت عليها ولا رسالة كانت تنعد «شي ينتظرك» في الرئيسية والإعدادات.**
+   - كيف انلقت: عدّ الأسئلة شاشة شاشة بعد الترقية، مو من عدّاد المراجعة لحاله.
+   - القاعدة: الصيغة تسأل بس لو فيه رسالة تنتظرها وما قدر الاعتماد التلقائي يقررها. والنص اللي يوصف نقص ما يطلب فعل.
+   - الاختبار: `ProofsFromOtherMessagesTest.aFormatNoMessageUsesIsNotSomethingThatWaitsForTheOwner`.
+69. **التصحيح بعد التحديث كان يبدأ بدون طريق رجوع.**
+   - القاعدة: قبل أي تغيير تنحفظ مرة وحدة نسخة متسقة من القاعدة وصيغ الرسايل داخل ملفات التطبيق. لو ما انحفظت ما يبدأ. وثلاث بدايات ما كملت توقفه وينكتب في السجل.
+   - الاختبارات: `HistoryCorrectionTest.theOlderLedgerIsKeptOnceBeforeAnythingChangesAndWithoutItNothingStarts` و`afterThreeStartsThatDidNotFinishTheOldMovementsStay`.
+70. **سطر أضافه المالك من كشف، ثم انقرت رسالته بعد التحديث: نفس الفلوس مرتين.**
+   - القاعدة: السطر يترك مكانه لحركة الرسالة لما يكون التطابق وحيد من الجهتين (نفس الحساب والاتجاه والمبلغ، ويوم واحد بالكثير بينهم)، والحركة جت بعد السطر. حركة كانت جنبه من أول عملية ثانية يعرفها المالك، فما ينلمس. وكله ينرجع من سجل القرارات.
+   - الاختبارات: `ProofsFromOtherMessagesTest.aStatementLineGivesWayOnlyToTheOneMovementThatCameAfterIt` و`HistoryCorrectionTest.aLedgerOfAnOlderVersionEndsAsANewOneFromTheSameMessagesAndTheOwnersDecisionsStay`.
+71. **معاملة قاعدة البيانات ترجع بصمت لو كتابة داخلها فشلت وانمسك خطأها.**
+   - القاعدة: بعد المعاملة نتأكد إن اللي كتبناه موجود فعلاً قبل علامة «تم». ونتجاهل بس فشل رسايل معروفة بأرقامها، وهذي تبقى لها إعادة المحاولة.
+   - الاختبارات: `HistoryCorrectionTest.aReviewUpdateThatStopsOrATransactionUndoneInSilenceIsNotDone` و`aMessageThatWasNotPostedKeepsItsRetry`.
+72. **إقفال إجراء أو تسوية مبلغ مستحق مو إقفال تمويل، و«تلقينا دفعتك المتأخرة» مو تأخر.**
+   - القاعدة: نشوف وش اللي انتهى بعد الفعل مباشرة. ورسالة استلام الدفعة مدفوعة مهما وصفتها.
+   - الاختبارات: `LoanArchiveTest.oneInstallmentSettledOrSomethingElseClosedLeavesTheLoanRunning` و`PayLaterSmsReaderTest.aLatePaymentTheServiceReceivedIsPaid`.
+73. **الرسالة اللي توصل والقاعدة ممسوكة ما تنتظر أكثر من وقت المستقبِل.**
+   - القاعدة: لو الحفظ طول، المستقبِل يجدول قراءة ثانية من صندوق الرسايل ويقفل، والرسالة تنحفظ مرة وحدة من أي طريق. وتاريخ تابي وتمارا له علامة لحاله، ما تنحط لو الصلاحية مقفولة.
+   - الاختبارات: `LiveCaptureFailureTest.aStoreHeldLongerThanTheReceiverMayWait_isReReadFromTheInboxAndStillStoredOnce` و`HistoryCorrectionTest.payLaterOrdersAreReadOnceTheInboxOpens`.
+
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 
 كل واحد منها يحتاج إصلاح واختبار رجوع قبل ما يتشال من هنا.

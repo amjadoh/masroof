@@ -652,7 +652,7 @@
     <string name="loan_installment_action">دفعت القسط</string>
     <string name="loan_write_balance">اكتب المتبقي</string>
     <string name="loan_write_balance_hint">المبلغ الكامل الباقي عليك بالأرباح. بعدها ينقص لحاله مع كل سداد.</string>
-    <string name="loan_balance_unknown">المتبقي مو معروف. اكتبه مرة من النقاط الثلاث، وبعدها ينقص لحاله.</string>
+    <string name="loan_balance_unknown">المتبقي ما ينكتب في رسايل البنك.</string>
     <string name="owed_edit">تعديل المبلغ أو الموعد</string>
     <string name="owed_stop">إيقاف المتابعة</string>
     <string name="loan_reopen">رجّعه للقروض</string>

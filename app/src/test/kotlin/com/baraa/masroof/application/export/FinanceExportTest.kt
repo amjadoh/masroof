@@ -124,6 +124,34 @@ class FinanceExportTest {
         assertEquals("2026-12-21T10:00:00Z", b[1]["at"]!!.jsonPrimitive.content)
     }
 
+    @Test fun whenTheDashboardFailsNothingSaysThereAreNoLoansOrLimits() {
+        val failed = kotlinx.coroutines.runBlocking { FinanceSync.workedOut { error("dashboard") } }
+        assertNull(failed)
+        val body = Json.parseToJsonElement(FinanceExport.batches(listOf(tx("t1")), listOf(fact("1", "2026-12-05T10:00:00Z", "80.25", card = "4321")),
+            emptyList(), now, extras = failed).single()).jsonObject
+        assertFalse(body.containsKey("loans"))
+        assertFalse(body.containsKey("installments"))
+        val card = body["balances"]!!.jsonArray.single().jsonObject
+        assertEquals(8025L, card["available"]!!.jsonPrimitive.long)
+        for (field in listOf("limit", "due", "due_date")) assertFalse(field, card.containsKey(field))
+        // Worked out and empty is a fact, and is sent as one.
+        val none = Json.parseToJsonElement(FinanceExport.batches(emptyList(), emptyList(), emptyList(), now).single()).jsonObject
+        assertEquals(0, none["loans"]!!.jsonArray.size)
+        assertEquals(0, none["installments"]!!.jsonArray.size)
+    }
+
+    @Test fun onlyAStatementsFigureIsSentAsDue() {
+        fun money(value: String) = com.baraa.masroof.core.money.Money.of(value, com.baraa.masroof.core.money.Currency.SAR)
+        val payBy = java.time.LocalDate.parse("2026-12-25")
+        fun glance(confirmed: Boolean) = com.baraa.masroof.application.dashboard.CardGlance(bank = com.baraa.masroof.domain.model.Bank("BANK_TEST"), last4 = "4321",
+            cycleSpending = com.baraa.masroof.application.dashboard.SignedMoneyAmount.difference(money("9"), money("5")), owedNow = null, dueAmount = money("2300.50"), dueDate = null, dueConfirmed = confirmed)
+        assertEquals(230050L, FinanceExportExtras.card(glance(true), 1500000L, payBy).due)
+        val estimate = FinanceExportExtras.card(glance(false), 1500000L, payBy)
+        assertNull(estimate.due)
+        assertEquals(1500000L, estimate.limit)
+        assertEquals(payBy, estimate.dueDate)
+    }
+
     @Test fun theFirstBatchCarriesLoansAndInstallmentsWithTheirNumberAndWhatIsLeft() {
         val extras = FinanceExport.Extras(
             loans = listOf(FinanceExport.Loan("BANK_TEST", "PERSONAL", "Test loan", 5200000L, 150000L, null)),

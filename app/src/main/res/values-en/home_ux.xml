@@ -86,7 +86,7 @@
     <string name="home_card_amount_due">Amount due</string>
     <string name="home_card_estimate">estimate</string>
     <string name="home_doubt_line">%1$s was read with doubt</string>
-    <string name="home_doubt_open">Review</string>
+    <string name="home_doubt_open">Details</string>
     <string name="home_flow_last_month">Last month</string>
     <string name="home_upcoming_day30">In 30 days</string>
     <string name="commitments_next_30_title">Due in the next 30 days</string>

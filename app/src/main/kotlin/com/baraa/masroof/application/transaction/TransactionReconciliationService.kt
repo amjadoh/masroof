@@ -76,6 +76,8 @@ class TransactionReconciliationService(
     private val cardRegistry: com.baraa.masroof.domain.repository.CardRegistryRepository? = null,
     /** Finds the owner's own account behind an incoming transfer no other message pairs with. */
     private val ownAccountFromHolder: OwnAccountFromHolder? = null,
+    /** Knows the owner's card from the account it debits, before anything asks whose it is. */
+    private val ownCardFromDebits: OwnCardFromDebits? = null,
     /** Two messages joined as one movement: written down before the join, and never repeated once the user undid it. */
     private val joins: MessageJoinLog = MessageJoinLog.NONE,
     /**
@@ -148,11 +150,19 @@ class TransactionReconciliationService(
                 settledRawSmsIds = emptySet(),
             )
         }
-        return afterStaleRefresh(reconcileAffected(ids)) { reconcileAffected(ids) }
+        var all = ids
+        suspend fun pass(): ReconciliationReport {
+            val affected = loadByRawSmsIds(all)
+            // A card known as the owner's from now on: its older messages waited for the same answer, and stay in both passes.
+            val answered = claimOwnCards(affected).flatMap { parsedEventRepository.listRawSmsIdsReferencingCard(it) } - all.toSet()
+            if (answered.isEmpty()) return reconcileAffected(all, affected)
+            all = all + answered
+            return reconcileAffected(all, loadByRawSmsIds(all))
+        }
+        return afterStaleRefresh(pass()) { pass() }
     }
 
-    private suspend fun reconcileAffected(ids: List<String>): ReconciliationReport {
-        val affected = loadByRawSmsIds(ids)
+    private suspend fun reconcileAffected(ids: List<String>, affected: List<ParsedEventRecord>): ReconciliationReport {
         val transfers = affected.filter { it.event.messageFamily.isTransferFamily() }
         val windows = transferCandidateWindows(transfers)
         val records = if (windows.receipt.isEmpty() && windows.local.isEmpty()) {
@@ -165,6 +175,12 @@ class TransactionReconciliationService(
             scope = AffectedScope(rawSmsIds = ids.toSet(), transferWindows = windows.receipt),
         )
     }
+
+    private suspend fun claimOwnCards(seen: List<ParsedEventRecord>): List<com.baraa.masroof.domain.model.CardReference> =
+        ownCardFromDebits?.claim(seen) { card, account ->
+            loadByRawSmsIds(card?.let { parsedEventRepository.listRawSmsIdsReferencingCard(it) }
+                ?: account?.let { parsedEventRepository.listRawSmsIdsReferencingAccount(it) }.orEmpty())
+        }.orEmpty()
 
     private fun recordsInCallerOrder(
         records: List<ParsedEventRecord>,
@@ -336,6 +352,7 @@ class TransactionReconciliationService(
         records: List<ParsedEventRecord>,
         scope: AffectedScope? = null,
     ): ReconciliationReport {
+        if (scope == null) claimOwnCards(records)
         val evidence = records.associateBy { it.event.rawSmsId }
         val ownAccountsBefore = ownAccountFromHolder?.addedCount ?: 0
         var assembledSingle = 0

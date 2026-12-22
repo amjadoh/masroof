@@ -95,6 +95,8 @@ object UpgradeLedger {
     /** Movements the owner decided about: each stays as it was, whatever the current rules would make of it. */
     val decided = listOf("retyped", "renamed")
     const val ADDED = "statement:invented-line"
+    /** A line he added because 0.3.33 could not read the message of the same money ("wallet-out"). */
+    const val ADDED_UNREAD = "statement:invented-unread"
 
     suspend fun build(c: AppContainer, settle: suspend (AppContainer) -> Unit) {
         val patterns = c.messagePatternsWorkflow
@@ -120,11 +122,14 @@ object UpgradeLedger {
         c.financialTransactionRepository.saveWithoutSms(FinancialTransaction(id = ADDED, type = FinancialTransactionType.EXPENSE, amount = Money.of("19.75", Currency.SAR),
             occurredAt = Instant.parse("2026-05-14T09:00:00Z"), sourceContainerId = "account:$SNB:2345", destinationContainerId = null, merchant = "Added from a statement",
             counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id))
+        c.financialTransactionRepository.saveWithoutSms(FinancialTransaction(id = ADDED_UNREAD, type = FinancialTransactionType.EXPENSE, amount = Money.of("133.40", Currency.SAR),
+            occurredAt = Instant.parse("2026-10-14T09:00:00Z"), sourceContainerId = "account:$STC:7123", destinationContainerId = null, merchant = "Added from a statement too",
+            counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id))
         c.commitmentFromTransactionService.createFromTransaction(posted("wallet-card").id, fallbackName = "Invented commitment")
     }
 
     /** Runs [block] on a container in its own storage; [prepare] may put files there before the database opens. */
-    fun open(prepare: (Context) -> Unit = {}, inbox: List<ProviderSmsRecord> = emptyList(),
+    fun open(prepare: (Context) -> Unit = {}, inbox: List<ProviderSmsRecord> = emptyList(), beforeInbox: () -> Unit = {},
         configure: (AppContainer) -> Unit = {}, block: suspend (AppContainer) -> Unit) = runBlocking<Unit> {
         val host = ApplicationProvider.getApplicationContext<Context>()
         val storage = "upgrade-${java.util.UUID.randomUUID()}"
@@ -133,7 +138,7 @@ object UpgradeLedger {
         val context = TestStorageContext(host, storage)
         prepare(context)
         val source = object : SmsDataSource {
-            override fun queryInbox(receivedAfter: Instant?): Sequence<InboxRow> = inbox.asSequence().map { InboxRow.Valid(it) }
+            override fun queryInbox(receivedAfter: Instant?): Sequence<InboxRow> = beforeInbox().let { inbox }.asSequence().map { InboxRow.Valid(it) }
         }
         val container = AppContainer(context, smsDataSourceOverride = source)
         try {
