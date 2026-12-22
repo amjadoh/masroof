@@ -263,7 +263,9 @@ fun GlanceSwipePages(
     val offset = remember { Animatable(0f) }
     val measured = remember { IntArray(1) }
     fun settle(page: Int) { scope.launch { offset.animateTo(page * measured[0].toFloat(), tween(MasroofGlance.motionMillis / 2)) } }
-    val onSecond = measured[0] > 0 && offset.value > measured[0] / 2f
+    // Read the offset first: it is the state that redraws the dots when the page moves.
+    val moved = offset.value
+    val onSecond = moved > 0f && moved > measured[0] / 2f
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Layout(content = { Box(propagateMinConstraints = true) { first() }; Box(propagateMinConstraints = true) { second() } },
