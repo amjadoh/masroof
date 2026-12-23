@@ -62,16 +62,18 @@ fun GlanceCardFace(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
                     GlanceBankMark(bankId, initial)
-                    Text(if (glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
+                    Text(if (colours.noon || glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall, color = colours.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Column(horizontalAlignment = Alignment.End) {
-                        colours.product?.let { Text(it, style = MasroofGlance.figure, color = colours.ink, maxLines = 1) }
-                        Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
-                    }
+                    if (colours.noon) GlanceNoonWord(colours.ink)
+                    else Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
                 }
                 Column {
-                    Text(headlineLabel, style = MasroofGlance.caption, color = colours.inkMuted)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
+                        Text(headlineLabel, Modifier.weight(1f), style = MasroofGlance.caption, color = colours.inkMuted)
+                        if (colours.noon) Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
+                    }
                     MasroofFitText(glanceMoney(headline, MasroofGlance.caption, colours.inkMuted), MasroofGlance.figureLarge,
                         Modifier.fillMaxWidth(), colours.ink)
                 }

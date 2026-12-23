@@ -99,6 +99,7 @@ object MasroofGlance {
     val statePillVertical = 2.dp
     val cardFaceWidth = 272.dp
     val cardFacePadding = 18.dp
+    val noonWidth = 120.dp
     val cardFaceRadius = 22.dp
     val meterHeight = 6.dp
     val periodChevron = 40.dp
@@ -160,13 +161,13 @@ object MasroofGlance {
 
     /** The colours a credit card is drawn in: its face, the text on it, and its line or stripe on a light page. */
     class CardColours(val face: Color, val ink: Color, val inkMuted: Color, val accent: Color, val markOnLight: Color,
-        /** The name written on the plastic, to tell the card apart; plain text, not a logo. */
-        val product: String? = null)
+        /** The card carries the word "noon" as its plastic does, in the place of the bank's long name. */
+        val noon: Boolean = false)
 
     /** Credit cards whose plastic does not have their bank's colour. Accounts and debit cards of the bank keep the bank's own. */
     private val creditCards = mapOf(
         "CREDIT:BANK_SAB" to CardColours(face = Color(0xFFFFF100), ink = Color(0xFF231F20), inkMuted = Color(0xFF45401A),
-            accent = Color(0xFF231F20), markOnLight = Color(0xFF7F7400), product = "Noon"),
+            accent = Color(0xFF231F20), markOnLight = Color(0xFF7F7400), noon = true),
     )
 
     /** What to hand to [bankMark] or a chart for a credit card of [bankId]. */
