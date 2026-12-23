@@ -6,9 +6,17 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,10 +24,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.baraa.masroof.application.dashboard.CompanionPosition
+import com.baraa.masroof.application.dashboard.CreditCardBalanceSnapshot
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.CreditFacilitiesOverview
 import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.SignedMoneyAmount
+import com.baraa.masroof.application.dashboard.StatementDueSnapshot
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Bank
@@ -28,8 +38,8 @@ import com.baraa.masroof.presentation.dashboard.AccountsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.CardsSummaryPages
-import com.baraa.masroof.presentation.dashboard.CreditCardDetailFace
 import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.HomeCardsStrip
 import com.baraa.masroof.presentation.dashboard.HomeCashCard
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
 import com.baraa.masroof.presentation.dashboard.OwnedCardUi
@@ -39,10 +49,12 @@ import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
 import com.baraa.masroof.ui.theme.MasroofTheme
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,21 +79,43 @@ class OneFaceAndBankTapTest {
 
     @Test fun theCardPageHasOneFace() {
         show { CardDetailScreen(card, InventedHome.state(), {}, {}) }
-        compose.onAllNodesWithTag("companion-card-face", useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithTag("credit-card-face", useUnmergedTree = true).assertCountEquals(1)
         picture("one-face-page")
     }
 
-    @Test fun theFaceSaysWhatIsLeft_andATapSaysWhatIsUsed() {
-        show { Column { CreditCardDetailFace(card, position = position); CreditCardDetailSummaryCard(card, ZoneId.of("Asia/Riyadh")) } }
-        compose.onAllNodesWithText("متاح من", substring = true, useUnmergedTree = true).assertCountEquals(1)
-        compose.onAllNodesWithText("4,000", substring = true, useUnmergedTree = true).assertCountEquals(1)
-        picture("one-face-left")
-        compose.onNodeWithTag("companion-card-face").performClick()
+    /** The owner's words: the card said one thing outside, another inside, and a third after a tap. */
+    @Test fun theCardSaysTheSameOutsideAndInside_andATapGoesIn() {
+        val opened = mutableListOf<String>()
+        val full = card.copy(snapshot = CreditCardBalanceSnapshot(money("4000"), null, null, null, Instant.EPOCH))
+        val facility = CreditFacilityOverview(sab, full, emptyList(), StatementDueSnapshot(money("700"), Instant.EPOCH, LocalDate.of(2026, 1, 20)), spent, spent, null, null, Currency.SAR,
+            currentOwed = SignedMoneyAmount.of(money("900")))
+        val state = InventedHome.state().copy(ownedCards = listOf(OwnedCardUi(sab, "0000")),
+            creditFacilities = CreditFacilitiesOverview(listOf(facility), emptyList(), Currency.SAR))
+        var inside by mutableStateOf(false)
+        show { if (inside) CardDetailScreen(full, state, {}, {}) else Column { HomeCardsStrip(listOf(facility), { opened += it.last4 }, {}) } }
+        val outside = said()
+        picture("same-card-outside")
+        listOf("1,250", "4,000", "700").forEach { figure -> assertTrue("$figure in $outside", outside.any { figure in it }) }
+        compose.onNodeWithTag("credit-card-face").performClick()
+        assertEquals(listOf("0000"), opened)
+        inside = true
         compose.waitForIdle()
-        compose.onAllNodesWithText("مستخدم من", substring = true, useUnmergedTree = true).assertCountEquals(1)
-        compose.onAllNodesWithText("6,000", substring = true, useUnmergedTree = true).assertCountEquals(1)
-        picture("one-face-used")
+        picture("same-card-inside")
+        assertEquals(outside, said())
+        compose.onNodeWithTag("credit-card-face").assertHasNoClickAction()
+        compose.onAllNodesWithText("900", substring = true, useUnmergedTree = true).assertCountEquals(1)
     }
+
+    @Test fun whatWasOnlyOnTheOldFaceIsInTheDetails() {
+        show { CreditCardDetailSummaryCard(card, ZoneId.of("Asia/Riyadh"), position = position) }
+        listOf("مستخدم من", "6,000", "متاح من", "4,000").forEach { compose.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(1) }
+    }
+
+    /** Every text on the face, in order. */
+    private fun said(): List<String> = compose.onAllNodes(hasAnyAncestor(hasTestTag("credit-card-face")), useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+
+    private fun money(value: String) = Money.of(value, Currency.SAR)
 
     @Test fun aBankTileOpensItsOwnBank() {
         val opened = mutableListOf<String>()
@@ -109,7 +143,7 @@ class OneFaceAndBankTapTest {
         val state = InventedHome.state().copy(ownedCards = listOf(OwnedCardUi(sab, "0000")),
             creditFacilities = CreditFacilitiesOverview(listOf(facility), emptyList(), Currency.SAR))
         compose.setContent { MasroofTheme { CardsSummaryPages(state, CardOwnershipKey.of(card), null, true, {}, {}, {}, {}) } }
-        compose.onAllNodesWithTag("companion-card-face", useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithTag("credit-card-face", useUnmergedTree = true).assertCountEquals(1)
     }
 
     private fun show(content: @Composable () -> Unit) {

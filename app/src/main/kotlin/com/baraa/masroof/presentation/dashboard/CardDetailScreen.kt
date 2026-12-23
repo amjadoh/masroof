@@ -31,11 +31,12 @@ fun CardDetailScreen(
         onBack = onBack,
         showPeriod = false,
     ) {
-        CreditCardDetailFace(row = row, facility = facility, position = companionPosition(row))
+        CreditCardFace(row = row, facility = facility, modifier = Modifier.fillMaxWidth())
         CardCompanionSection(row = row, modifier = Modifier.fillMaxWidth())
         CreditCardDetailSummaryCard(
             row = row,
             facility = facility,
+            position = companionPosition(row),
             zoneId = ZoneId.systemDefault(),
             ownedCards = state.ownedCards,
             modifier = Modifier.fillMaxWidth(),

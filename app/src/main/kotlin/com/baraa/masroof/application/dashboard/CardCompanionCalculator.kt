@@ -108,14 +108,6 @@ data class CompanionPosition(
 ) {
     val used: Long? get() = if (limit != null && available != null) limit - available else null
 
-    /** Share of the limit in use, 0..1, for the card face. */
-    val usedShare: Float
-        get() {
-            val l = limit ?: return 0f
-            val u = used ?: return 0f
-            return (u.toDouble() / l).toFloat().coerceIn(0f, 1f)
-        }
-
     val verified: Boolean get() = latestBill != null
 }
 

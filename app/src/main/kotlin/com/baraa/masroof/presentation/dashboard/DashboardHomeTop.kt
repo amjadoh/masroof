@@ -2,7 +2,6 @@ package com.baraa.masroof.presentation.dashboard
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,9 +34,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.BalanceDoubt
 import com.baraa.masroof.application.dashboard.BankCash
-import com.baraa.masroof.application.dashboard.CardGlance
 import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
+import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.DueCertainty
 import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
@@ -49,7 +48,6 @@ import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.common.MasroofSectionHeader
 import com.baraa.masroof.presentation.common.MasroofText as Text
-import com.baraa.masroof.presentation.common.formatCardLast4
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
 import com.baraa.masroof.presentation.settings.settingsBankLabel
@@ -57,8 +55,6 @@ import com.baraa.masroof.ui.components.MasroofOutlineIcons
 import com.baraa.masroof.ui.components.masroofWideWindow
 import com.baraa.masroof.ui.glance.GlanceBank
 import com.baraa.masroof.ui.glance.GlanceBankStrip
-import com.baraa.masroof.ui.glance.GlanceCardFace
-import com.baraa.masroof.ui.glance.GlanceCardStat
 import com.baraa.masroof.ui.glance.GlanceDoubtLine
 import com.baraa.masroof.ui.glance.GlanceDue
 import com.baraa.masroof.ui.glance.GlanceDueRuler
@@ -374,48 +370,19 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
 
 /** Credit cards side by side, each drawn as a card in its bank's colour: spent this cycle, what is left, what is due and when. */
 @Composable
-internal fun HomeCardsStrip(cards: List<CreditCardDashboardRow>, glance: List<CardGlance>, onOpenCard: (CreditCardDashboardRow) -> Unit, onOpenAll: () -> Unit) {
-    if (cards.isEmpty()) return
+internal fun HomeCardsStrip(facilities: List<CreditFacilityOverview>, onOpenCard: (CreditCardDashboardRow) -> Unit, onOpenAll: () -> Unit) {
+    if (facilities.isEmpty()) return
     MasroofSectionHeader(title = stringResource(R.string.home_cards_title), icon = MasroofIcons.cardPayment,
         onViewAll = onOpenAll, viewAllLabel = stringResource(R.string.dashboard_view_all))
     val starts = remember { GlanceStripStarts() }
     val wide = masroofWideWindow()
     GlanceStrip(starts, if (wide) MasroofSpacing.none else MasroofSpacing.screenHorizontal, Modifier.testTag("home-cards-strip"), fade = wide) {
         GlanceEqualHeightRow(MasroofSpacing.carouselGap, starts = starts) {
-            cards.forEach { card ->
-                HomeCardFace(card, glance.firstOrNull { it.bank == card.bank && it.last4 == card.last4 },
-                    Modifier.width(MasroofGlance.cardFaceWidth)) { onOpenCard(card) }
+            facilities.forEach { facility ->
+                facility.allCards.forEach { card ->
+                    CreditCardFace(card, facility, Modifier.width(MasroofGlance.cardFaceWidth)) { onOpenCard(card) }
+                }
             }
         }
     }
-}
-
-/** One card face. [glance] carries the amount due for the card that owns the statement; other cards show spending and what is left. */
-@Composable
-internal fun HomeCardFace(card: CreditCardDashboardRow, glance: CardGlance?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val snapshot = card.snapshot
-    val bankName = AppDigits.display(settingsBankLabel(card.bank))
-    val unavailable = stringResource(R.string.dashboard_value_unavailable)
-    val dueDate = glance?.dueDate ?: snapshot?.dueDate
-    val dueAmount = glance?.dueAmount ?: snapshot?.dueAmount
-    val dueHint = listOfNotNull(dueDate?.let { formatLocalizedTransactionDate(it) },
-        stringResource(R.string.home_card_estimate).takeIf { glance != null && glance.dueAmount != null && !glance.dueConfirmed })
-        .joinToString(" · ").takeIf { it.isNotEmpty() }
-    GlanceCardFace(
-        bankId = card.bank.id,
-        initial = bankInitial(bankName),
-        bankName = bankName,
-        cardNumber = "•• " + formatCardLast4(card.last4),
-        headlineLabel = stringResource(R.string.home_card_spent_cycle),
-        headline = AppDigits.display(formatLocalizedMoney(card.statementSpendingNet)),
-        stats = listOf(
-            GlanceCardStat(stringResource(R.string.home_card_available),
-                snapshot?.availableBalance?.let { AppDigits.display(formatLocalizedMoney(it)) } ?: unavailable),
-            GlanceCardStat(stringResource(R.string.home_card_amount_due),
-                dueAmount?.let { AppDigits.display(formatLocalizedMoney(it)) } ?: unavailable, dueHint?.let(AppDigits::display)),
-        ),
-        modifier = modifier,
-        footnote = stringResource(R.string.home_card_no_data).takeIf { snapshot == null },
-        onClick = onClick,
-    )
 }

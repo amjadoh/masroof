@@ -16,13 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.ui.components.MasroofFitText
-import com.baraa.masroof.ui.theme.MasroofCardFace
 import com.baraa.masroof.ui.theme.MasroofCardShape
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofSpacing
@@ -45,8 +43,6 @@ fun GlanceCardFace(
     stats: List<GlanceCardStat>,
     modifier: Modifier = Modifier,
     footnote: String? = null,
-    /** Share of the card limit in use, 0..1: a darker band from the trailing edge, so the card is its own chart. */
-    usedShare: Float? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -54,16 +50,6 @@ fun GlanceCardFace(
     val face = colours.face
     val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().drawBehind {
-            usedShare?.takeIf { it > 0f }?.coerceAtMost(1f)?.let { share ->
-                val band = size.width * share
-                val left = if (rtl) 0f else size.width - band
-                drawRect(MasroofCardFace.usedShade, Offset(left, 0f), Size(band, size.height))
-                // A dark bank colour hides the shade; the hairline still shows where the used share ends.
-                if (share < 1f) {
-                    val edge = if (rtl) band else left
-                    drawLine(colours.ink.copy(alpha = MasroofCardFace.usedEdgeAlpha), Offset(edge, 0f), Offset(edge, size.height), MasroofSpacing.borderWidth.toPx())
-                }
-            }
             val center = Offset(if (rtl) 0f else size.width, 0f)
             repeat(MasroofGlance.vaultRippleCount) { index ->
                 drawCircle(colours.ink.copy(alpha = MasroofGlance.faceRippleAlpha),

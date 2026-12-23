@@ -106,7 +106,6 @@
     <string name="commitments_all_clear">ما فيه مستحقات خلال 30 يوم</string>
     <string name="detail_decided_auto">النوع محدد تلقائياً</string>
     <string name="detail_decided_you">النوع من اختيارك</string>
-    <string name="card_face_owed_now">المستحق الآن</string>
     <string name="home_month_flow_title">حركة الفترة</string>
     <plurals name="home_upcoming_more">
         <item quantity="one">وموعد ثاني، عرض الكل</item>

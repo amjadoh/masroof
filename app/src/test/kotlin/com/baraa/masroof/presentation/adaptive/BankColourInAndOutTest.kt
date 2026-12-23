@@ -42,10 +42,9 @@ import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
 import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
-import com.baraa.masroof.presentation.dashboard.CreditCardDetailFace
+import com.baraa.masroof.presentation.dashboard.CreditCardFace
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailScreen
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
-import com.baraa.masroof.presentation.dashboard.HomeCardFace
 import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanSummaryTile
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
@@ -91,8 +90,8 @@ class BankColourInAndOutTest {
             val account = CurrentAccountSummary(AccountInflow(Currency.SAR, zero, zero, zero, zero),
                 AccountOutflow(Currency.SAR, zero, zero, zero, zero, zero, zero, zero, zero))
             val pages = listOf<Pair<String, @Composable () -> Unit>>(
-                "home" to { HomeCardFace(card, null) },
-                "visa" to { CreditCardDetailFace(card, position = position) },
+                "home" to { CreditCardFace(card, null) {} },
+                "visa" to { CreditCardFace(card, null) },
                 "debit" to { DebitCardDetailSummaryCard(debit, null) },
                 "loan" to { LoanDetailSummaryCard(loan) },
                 "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },
@@ -149,9 +148,6 @@ class BankColourInAndOutTest {
 
     @Composable private fun Tagged(tag: String, content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().testTag(tag)) { content() }
 
-    private val position = CompanionPosition(limit = 1_000_000, available = 1_000_000, availableEstimated = false, availableAt = null, installmentDue = 0,
-        installmentBy = null, purchasesDue = 0, credit = 0, toPay = 0, payBy = LocalDate.of(2026, 1, 20), purchaseGoal = LocalDate.of(2026, 1, 10),
-        plans = emptyList(), latestBill = null)
 
     /** The colour most of the first [BAND] dp under the top edge has: the face, whatever text or pattern lies on it. */
     private fun top(picture: Bitmap, tag: String): Int {
