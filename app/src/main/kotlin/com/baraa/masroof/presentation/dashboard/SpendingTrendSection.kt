@@ -39,7 +39,8 @@ fun SpendingTrendSection(trend: DailySpendingTrend?, title: String, modifier: Mo
     explanation: String = stringResource(R.string.approved_card_expense_basis),
     role: MasroofHeroRole = MasroofHeroRole.Brand, onDaySelected: ((java.time.LocalDate) -> Unit)? = null,
     selectedDate: java.time.LocalDate? = null, showAverage: Boolean = false,
-    controls: (@Composable () -> Unit)? = null, chartKey: String = "home:overall", scopeLabel: String = title) {
+    controls: (@Composable () -> Unit)? = null, chartKey: String = "home:overall", scopeLabel: String = title,
+    bankId: String? = null) {
     if (trend == null) return
     val workflow = LocalChartDataWorkflow.current
     val preferences by workflow.preferences.collectAsState()
@@ -53,14 +54,14 @@ fun SpendingTrendSection(trend: DailySpendingTrend?, title: String, modifier: Mo
     SpendingTrendCard(selectedChartTrend(trend, chartKey), title, modifier, guidance, role,
         onDaySelected, selectedDate, showAverage, controls,
         if (trend.categoryTrends.isEmpty()) null else ({ sheetOpen = true }),
-        if (custom) stringResource(R.string.chart_custom_selection, selected.size) else null)
+        if (custom) stringResource(R.string.chart_custom_selection, selected.size) else null, bankId)
 }
 
 @Composable
 private fun SpendingTrendCard(trend: DailySpendingTrend?, title: String, modifier: Modifier,
     explanation: String, role: MasroofHeroRole, onDaySelected: ((java.time.LocalDate) -> Unit)?,
     selectedDate: java.time.LocalDate?, showAverage: Boolean, controls: (@Composable () -> Unit)?,
-    onCustomize: (() -> Unit)?, customLabel: String?) {
+    onCustomize: (() -> Unit)?, customLabel: String?, bankId: String?) {
     if (trend == null) return
     if (trend.points.isEmpty()) {
         MasroofCard(modifier) {
@@ -95,7 +96,7 @@ private fun SpendingTrendCard(trend: DailySpendingTrend?, title: String, modifie
             Modifier.testTag("daily-expenses-chart"), index,
             onPointSelected = { selected = it; onDaySelected?.invoke(trend.points[it].date) },
             pointLabel = { labels[it] }, role = role, axisLabel = { tick.format(trend.points[it].date) },
-            currencyLabel = currency, showAverage = showAverage)
+            currencyLabel = currency, showAverage = showAverage, bankId = bankId)
     }
 }
 

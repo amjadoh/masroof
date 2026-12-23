@@ -12,7 +12,7 @@ fun MasroofInteractiveLineChart(values: List<BigDecimal>, referenceValue: BigDec
     modifier: Modifier = Modifier, selectedPointIndex: Int? = null,
     onPointSelected: ((Int) -> Unit)? = null, pointLabel: (Int) -> String = { "" },
     role: MasroofHeroRole = MasroofHeroRole.Brand,
-    axisLabel: (Int) -> String = { "" }, currencyLabel: String = "", showAverage: Boolean = false, expectedFromIndex: Int? = null) {
+    axisLabel: (Int) -> String = { "" }, currencyLabel: String = "", showAverage: Boolean = false, expectedFromIndex: Int? = null, bankId: String? = null) {
     com.baraa.masroof.ui.components.MasroofInteractiveLineChart(values, referenceValue,
         com.baraa.masroof.ui.components.LineChartLabels(
             stringResource(R.string.reference_axis_day), stringResource(R.string.chart_previous_point),
@@ -20,5 +20,5 @@ fun MasroofInteractiveLineChart(values: List<BigDecimal>, referenceValue: BigDec
                 com.baraa.masroof.application.locale.AppDigits.display(
                     "${if (com.baraa.masroof.ui.components.MasroofAmountPrivacy.hidden) com.baraa.masroof.ui.components.MasroofAmountPrivacy.MASK else referenceValue.toPlainString()} $currencyLabel"))),
         modifier, selectedPointIndex, onPointSelected, pointLabel, role, axisLabel, currencyLabel, showAverage,
-        com.baraa.masroof.application.locale.AppDigits::display, expectedFromIndex)
+        com.baraa.masroof.application.locale.AppDigits::display, expectedFromIndex, bankId)
 }

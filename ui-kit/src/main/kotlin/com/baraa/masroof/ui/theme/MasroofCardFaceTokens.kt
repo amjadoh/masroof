@@ -11,8 +11,9 @@ object MasroofCardFace {
     val gold = Color(0xFFE8BB72)
     val onInk = MasroofGlance.onFace
     val onInkMuted = MasroofGlance.onFaceMuted
-    val onInkFaint = Color(0x40FFFFFF)
+    val onInkFaint = Color(0x26FFFFFF)
     /** Darkens the used share: a lighter band would take the text under 4.5:1 on the brighter bank colours. */
+    val usedEdge = Color(0x66FFFFFF)
     val usedShade = Color(0x33000000)
 
     const val aspectRatio = 1.586f

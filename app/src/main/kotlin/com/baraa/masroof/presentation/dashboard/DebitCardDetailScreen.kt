@@ -47,7 +47,7 @@ fun DebitCardDetailScreen(
         SpendingTrendSection(trend, androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.approved_card_daily),
             role = com.baraa.masroof.ui.theme.MasroofHeroRole.Card,
             explanation = androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.dashboard_mada_trend_basis),
-            chartKey = "card:${CardOwnershipKey.of(debit)}", scopeLabel = title)
+            chartKey = "card:${CardOwnershipKey.of(debit)}", scopeLabel = title, bankId = debit.bank.id)
         DashboardSummaryTransactionsSection(
             transactions = cardTransactions,
             onOpenTransaction = onOpenTransaction,

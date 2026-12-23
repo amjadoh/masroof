@@ -39,7 +39,7 @@ fun AccountPeriodSummaryCard(summary: CurrentAccountSummary, modifier: Modifier 
         }
         SpendingTrendSection(trend, stringResource(R.string.approved_account_daily),
             explanation = stringResource(R.string.reference_account_detail_scope), role = MasroofHeroRole.Account,
-            chartKey = chartKey, scopeLabel = title)
+            chartKey = chartKey, scopeLabel = title, bankId = bankId)
         AccountReferenceGroup(R.string.reference_inflow_external, listOf(
             R.string.dashboard_salary to summary.inflow.salary,
             R.string.dashboard_external_in_short to summary.inflow.externalTransfersIn,

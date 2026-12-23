@@ -41,6 +41,7 @@ import com.baraa.masroof.ui.theme.MasroofThemeExtras
 import java.math.BigDecimal
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofReference
 import com.baraa.masroof.ui.theme.MasroofHeroRole
 import kotlin.math.roundToInt
@@ -147,11 +148,13 @@ fun MasroofInteractiveLineChart(values: List<BigDecimal>, referenceValue: BigDec
     modifier: Modifier = Modifier, selectedPointIndex: Int? = null,
     onPointSelected: ((Int) -> Unit)? = null, pointLabel: (Int) -> String = { "" },
     role: MasroofHeroRole = MasroofHeroRole.Brand,
-    axisLabel: (Int) -> String = { "" }, currencyLabel: String = "", showAverage: Boolean = false, displayText: (String) -> String = { it }, expectedFromIndex: Int? = null) {
+    axisLabel: (Int) -> String = { "" }, currencyLabel: String = "", showAverage: Boolean = false, displayText: (String) -> String = { it }, expectedFromIndex: Int? = null,
+    /** On the page of one bank's account or card the line has that bank's colour. */
+    bankId: String? = null) {
     if (values.isEmpty()) return
     val selected = MasroofLineChartLayout.coerceSelectedIndex(selectedPointIndex, values.size)
     val mirror = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val line = MasroofReference.chartColor(role)
+    val line = bankId?.let { MasroofGlance.bankMark(it) } ?: MasroofReference.chartColor(role)
     val grid = MasroofThemeExtras.extendedColors.cardBorder
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surface

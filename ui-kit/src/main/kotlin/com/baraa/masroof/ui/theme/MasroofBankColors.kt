@@ -5,8 +5,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * One recognisable color per bank, used as a thin stripe and icon tint on account and card tiles
- * so the user can tell banks apart at a glance. Approximations of each bank's own color; the same
- * in light and dark themes. Keyed by the bank id (`BANK_SNB`, ...).
+ * so the user can tell banks apart at a glance. Approximations of each bank's own color. Draw with
+ * [MasroofGlance.bankFace] or [MasroofGlance.bankMark], which keep it readable in both themes. Keyed by the bank id (`BANK_SNB`, ...).
  */
 object MasroofBankColors {
     private val byBank = mapOf(

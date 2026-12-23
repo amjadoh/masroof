@@ -26,7 +26,9 @@ numeric dp/sp or color literals in feature screens. `ApprovedDesignBoundaryTest`
 enforces this boundary. Cards use radius 20, controls 12, screen padding 16 and card padding 16 plus its 1-unit border inset,
 flat elevation, and IBM Plex Sans Arabic. Filled light-mode buttons use onPrimary
 white text. Account blue, card purple and liability amber each have paired
-readable foregrounds in both modes.
+readable foregrounds in both modes. A page about one bank's account, card or loan uses that bank's colour instead
+(`MasroofGlance.bankFace` for the face, `bankMark` for the stripe, icon and chart line), so nothing changes colour
+when it is opened. `BankColourInAndOutTest` holds this.
 
 ## Shared screen behavior
 

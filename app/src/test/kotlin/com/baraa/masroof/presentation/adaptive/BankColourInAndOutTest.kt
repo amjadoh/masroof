@@ -27,6 +27,9 @@ import com.baraa.masroof.application.dashboard.AccountOutflow
 import com.baraa.masroof.application.dashboard.CompanionPosition
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.CurrentAccountSummary
+import com.baraa.masroof.application.dashboard.DailySpendingPoint
+import com.baraa.masroof.application.dashboard.DailySpendingTrend
+import com.baraa.masroof.application.dashboard.DashboardSpendingTrends
 import com.baraa.masroof.application.dashboard.DebitCardOverview
 import com.baraa.masroof.application.dashboard.LoanOverview
 import com.baraa.masroof.core.money.Currency
@@ -35,20 +38,30 @@ import com.baraa.masroof.application.dashboard.SignedMoneyAmount
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
+import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
 import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
+import com.baraa.masroof.presentation.dashboard.CardDetailScreen
+import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.CompanionCardFace
 import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.DebitCardDetailScreen
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.HomeCardFace
 import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.LoanSummaryTile
+import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
 import com.baraa.masroof.ui.theme.MasroofGlance
+import com.baraa.masroof.ui.theme.MasroofHeroRole
+import com.baraa.masroof.ui.theme.MasroofReference
 import com.baraa.masroof.ui.theme.MasroofTheme
+import com.baraa.masroof.ui.theme.approvedHeroColors
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,6 +107,42 @@ class BankColourInAndOutTest {
         }
     }
 
+    /** The real pages, so a page that forgets to hand its bank on fails here: the fixed account and card colours are nowhere on it. */
+    @Test fun noPageOfOneBankHasAFixedColour() {
+        val today = LocalDate.now()
+        val trend = DailySpendingTrend((0L..9L).map { DailySpendingPoint(today.minusDays(9 - it), SignedMoneyAmount.of(Money.of("${40 + it * it * 5}", Currency.SAR))) }, spent)
+        for (dark in listOf(true, false)) for (bank in listOf("SAB", "SNB", "D360").map { Bank("BANK_$it") }) {
+            val card = CreditCardDashboardRow(bank, "0000", spent, spent, null, null)
+            val debit = DebitCardOverview(bank, "0000", "•• 0000", null, null, null, spent, null)
+            val state = InventedHome.state()
+            val account = OwnedAccountUi(bank, "1000", periodSummary = state.currentAccount)
+            val trends = DashboardSpendingTrends(overall = trend, accounts = trend, creditCards = trend, byAccount = mapOf("${bank.id}:1000" to trend),
+                byCard = mapOf(CardOwnershipKey.of(card) to trend, CardOwnershipKey.of(debit) to trend), purchases = trend)
+            val full = state.copy(spendingTrends = trends)
+            val loan = LoanOverview(bank, LoanType.PERSONAL, "", null, null, salaryPeriodPayment = spent, salaryPeriodLabel = null)
+            val pages = listOf<Triple<String, Boolean, @Composable () -> Unit>>(
+                Triple("card", true) { CardDetailScreen(card, full, {}, {}) },
+                Triple("debit", true) { DebitCardDetailScreen(debit, full, {}, {}) },
+                Triple("account", true) { AccountDetailScreen(account, full, {}, {}) },
+                Triple("loan-row", false) { LoanSummaryTile(loan) },
+            )
+            pages.forEach { (name, chart, page) ->
+                var fixed = emptyList<Int>()
+                show(dark, "page-$name-${bank.id}", {
+                    fixed = listOf(MasroofHeroRole.Account, MasroofHeroRole.Card).flatMap { listOf(approvedHeroColors(it).first, MasroofReference.chartColor(it)) }.map { it.toArgb() }
+                    page()
+                }, scroll = false) { picture ->
+                    val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+                    val count = pixels.toList().groupingBy { it }.eachCount()
+                    fixed.forEach { assertEquals("${bank.id} $name dark=$dark still has ${hex(it)}", 0, count[it] ?: 0) }
+                    val mark = MasroofGlance.bankMark(bank.id, dark).toArgb()
+                    assertTrue("${bank.id} $name dark=$dark has no line or stripe in the bank's colour", (count[mark] ?: 0) > 100)
+                    if (chart) assertTrue("${bank.id} $name dark=$dark has no face", (count[MasroofGlance.bankFace(bank.id).toArgb()] ?: 0) > 50_000)
+                }
+            }
+        }
+    }
+
     @Composable private fun Tagged(tag: String, content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().testTag(tag)) { content() }
 
     private val position = CompanionPosition(limit = 1_000_000, available = 1_000_000, availableEstimated = false, availableAt = null, installmentDue = 0,
@@ -113,7 +162,7 @@ class BankColourInAndOutTest {
 
     private fun hex(argb: Int) = Integer.toHexString(argb)
 
-    private fun show(dark: Boolean, name: String, content: @Composable () -> Unit, check: (Bitmap) -> Unit) {
+    private fun show(dark: Boolean, name: String, content: @Composable () -> Unit, scroll: Boolean = true, check: (Bitmap) -> Unit) {
         RuntimeEnvironment.setQualifiers("ar-ldrtl-w353dp-h2600dp-port-xxhdpi")
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -123,7 +172,7 @@ class BankColourInAndOutTest {
                         LocalSettingsBankNames provides InventedHome.names) {
                         MasroofTheme(darkTheme = dark) {
                             MasroofScreenBackground {
-                                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) { content() }
+                                if (!scroll) content() else Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) { content() }
                             }
                         }
                     }

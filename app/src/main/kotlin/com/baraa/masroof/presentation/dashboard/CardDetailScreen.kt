@@ -53,7 +53,7 @@ fun CardDetailScreen(
         trend?.let { CardReferenceAverage(it) }
         SpendingTrendSection(trend, androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.approved_card_daily),
             role = com.baraa.masroof.ui.theme.MasroofHeroRole.Card, showAverage = true,
-            chartKey = "card:${CardOwnershipKey.of(row)}", scopeLabel = row.displayLabel(state.ownedCards))
+            chartKey = "card:${CardOwnershipKey.of(row)}", scopeLabel = row.displayLabel(state.ownedCards), bankId = row.bank.id)
         DashboardSummaryTransactionsSection(
             transactions = cardTransactions,
             onOpenTransaction = onOpenTransaction,

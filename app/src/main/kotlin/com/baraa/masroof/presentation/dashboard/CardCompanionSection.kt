@@ -153,7 +153,11 @@ internal fun CompanionCardFace(row: CreditCardDashboardRow, position: CompanionP
                 .fillMaxWidth(shade)
                 .align(Alignment.CenterEnd)
                 .background(MasroofCardFace.usedShade),
-        )
+        ) {
+            // A dark bank colour hides the shade; the hairline still shows where the used share ends.
+            if (shade > 0f && shade < 1f) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(MasroofSpacing.borderWidth)
+                .background(MasroofCardFace.usedEdge))
+        }
         Column(
             Modifier.fillMaxSize().padding(MasroofCardFace.padding),
             verticalArrangement = Arrangement.SpaceBetween,
