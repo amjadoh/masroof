@@ -113,7 +113,8 @@ class ReplicaMachineLearningTest {
             service.synchronizeFeedback()
             assertEquals(com.baraa.masroof.application.interpretation.LearningFeedbackState.PENDING,service.feedbackStatus("pending-evidence")!!.state)
             c.processStoredSmsUseCase.process("pending-evidence")
-            await { service.feedbackStatus("pending-evidence")?.state == com.baraa.masroof.application.interpretation.LearningFeedbackState.LEARNED }
+            // Training alone takes about 15 s on a laptop emulator, so the default limit sits on the edge.
+            await(timeoutMillis = 45_000) { service.feedbackStatus("pending-evidence")?.state == com.baraa.masroof.application.interpretation.LearningFeedbackState.LEARNED }
             assertNotNull(c.financialTransactionRepository.findByRawSmsId("pending-evidence"))
         } finally { TestRuntime.reset(host) }
     }

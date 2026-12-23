@@ -201,8 +201,11 @@ class AnalyticsJourneyTest {
             compose.onNodeWithText(text(R.string.lab_analysis_review_candidate, "en")).performScrollTo().performClick()
             compose.onNodeWithText(text(R.string.settings_commitment_save, "en")).performScrollTo().performClick()
             compose.waitUntil(30_000) { runBlocking { container.commitmentRepository.listAll().size == originalCommitments.size + 1 } }
-            // The Save click's coroutine runs on the v2 test dispatcher; let it finish and release the workflow lock.
-            compose.waitForIdle()
+            // The commitment row appears while Save still holds the workflow lock, and its coroutine resumes only while this
+            // thread pumps the v2 test dispatcher. The editor closes after the lock is released; blocking earlier deadlocks.
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText(text(R.string.lab_analysis_spending_tab, "en"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
             runBlocking {
                 // Repeating a Save after a crash cannot insert a second financial commitment.
                 workflow.acceptCandidate(candidate.key, workflow.editorDraft(candidate))
