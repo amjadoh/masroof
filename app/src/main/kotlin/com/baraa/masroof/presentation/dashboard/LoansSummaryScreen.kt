@@ -30,7 +30,8 @@ fun LoansSummaryRoute(
     onOpenTransaction: (String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
-    var selectedLoanKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Chosen from the first frame, so the list never shows before the loan that was tapped.
+    var selectedLoanKey by rememberSaveable { mutableStateOf(initialSelectedLoanKey) }
     val followedLoans = state.followedLoansOverview()
 
     androidx.compose.runtime.LaunchedEffect(initialSelectedLoanKey) {

@@ -137,6 +137,7 @@ object MasroofGlance {
 
     /** Bank colour for small marks (avatar, bar segment); lifted toward white on dark surfaces so it stays visible. */
     fun bankMark(bankId: String, dark: Boolean): Color {
+        creditCards[bankId]?.let { return if (dark) it.face else it.markOnLight }
         val base = MasroofBankColors.of(bankId) ?: faceNeutral
         return if (dark) lerp(base, Color.White, darkModeLift) else base
     }
@@ -156,6 +157,21 @@ object MasroofGlance {
         "BANK_ALBILAD" to "البلاد", "BANK_BARQ" to "barq", "BANK_STC" to "stc bank", "BANK_D360" to "D360",
         "BANK_EMIRATES_NBD" to "ENBD",
     )
+
+    /** The colours a credit card is drawn in: its face, the text on it, and its line or stripe on a light page. */
+    class CardColours(val face: Color, val ink: Color, val inkMuted: Color, val accent: Color, val markOnLight: Color)
+
+    /** Credit cards whose plastic does not have their bank's colour. Accounts and debit cards of the bank keep the bank's own. */
+    private val creditCards = mapOf(
+        "CREDIT:BANK_SAB" to CardColours(face = Color(0xFFFFF100), ink = Color(0xFF231F20), inkMuted = Color(0xFF45401A),
+            accent = Color(0xFF8F1015), markOnLight = Color(0xFF7F7400)),
+    )
+
+    /** What to hand to [bankMark] or a chart for a credit card of [bankId]. */
+    fun creditKey(bankId: String): String = "CREDIT:$bankId".takeIf { it in creditCards } ?: bankId
+
+    fun creditFace(bankId: String): CardColours = creditCards[creditKey(bankId)]
+        ?: CardColours(bankFace(bankId), onFace, onFaceMuted, vaultAccent, MasroofBankColors.of(bankId) ?: faceNeutral)
 
     /** Card face behind sand text: the bank colour mixed with ink. */
     fun bankFace(bankId: String): Color =

@@ -77,7 +77,7 @@ fun CreditFacilityCard(facility: CreditFacilityOverview, cardNetworksByLast4: Ma
                 R.string.dashboard_credit_facility_primary else R.string.dashboard_credit_facility_additional),
                 MasroofIcons.cardPayment, MasroofThemeExtras.extendedColors.card, onClick = onOpenCard?.let { open -> { open(row) } },
                 actionLabel = stringResource(R.string.reference_card_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank),
-                bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(row.bank.id)) {
+                bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(com.baraa.masroof.ui.theme.MasroofGlance.creditKey(row.bank.id))) {
                 val unavailable = stringResource(R.string.dashboard_value_unavailable)
                 com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_salary_spending), formatLocalizedMoney(row.salaryPeriodSpendingNet), dense = true)
                 com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_statement_spending), formatLocalizedMoney(row.statementSpendingNet), dense = true)

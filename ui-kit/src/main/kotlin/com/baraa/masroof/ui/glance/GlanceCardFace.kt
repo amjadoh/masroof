@@ -31,8 +31,8 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 data class GlanceCardStat(val label: String, val value: String, val hint: String? = null)
 
 /**
- * A credit card as a card: the bank's colour as the face, the bank's short written mark instead of a logo, the last four digits, one
- * headline figure, and up to three small figures under a hairline. Text is sand on every bank colour (checked 4.5:1).
+ * A credit card as a card: its own colour as the face ([MasroofGlance.creditFace]), the bank's short written mark instead of a logo, the last four digits, one
+ * headline figure, and up to three small figures under a hairline. Text is checked 4.5:1 on every face.
  */
 @Composable
 fun GlanceCardFace(
@@ -50,7 +50,8 @@ fun GlanceCardFace(
     onClick: (() -> Unit)? = null,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val face = MasroofGlance.bankFace(bankId)
+    val colours = MasroofGlance.creditFace(bankId)
+    val face = colours.face
     val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().drawBehind {
             usedShare?.takeIf { it > 0f }?.coerceAtMost(1f)?.let { share ->
@@ -60,12 +61,12 @@ fun GlanceCardFace(
                 // A dark bank colour hides the shade; the hairline still shows where the used share ends.
                 if (share < 1f) {
                     val edge = if (rtl) band else left
-                    drawLine(MasroofCardFace.usedEdge, Offset(edge, 0f), Offset(edge, size.height), MasroofSpacing.borderWidth.toPx())
+                    drawLine(colours.ink.copy(alpha = MasroofCardFace.usedEdgeAlpha), Offset(edge, 0f), Offset(edge, size.height), MasroofSpacing.borderWidth.toPx())
                 }
             }
             val center = Offset(if (rtl) 0f else size.width, 0f)
             repeat(MasroofGlance.vaultRippleCount) { index ->
-                drawCircle(MasroofGlance.onFace.copy(alpha = MasroofGlance.faceRippleAlpha),
+                drawCircle(colours.ink.copy(alpha = MasroofGlance.faceRippleAlpha),
                     radius = MasroofGlance.vaultRippleStep.toPx() * (index + 1), center = center,
                     style = Stroke(MasroofGlance.vaultRippleStroke.toPx()))
             }
@@ -76,41 +77,41 @@ fun GlanceCardFace(
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
                     GlanceBankMark(bankId, initial)
                     Text(if (glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall, color = MasroofGlance.onFace,
+                        style = MaterialTheme.typography.titleSmall, color = colours.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cardNumber, style = MasroofGlance.figureSmall, color = MasroofGlance.onFaceMuted, maxLines = 1)
+                    Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
                 }
                 Column {
-                    Text(headlineLabel, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted)
-                    MasroofFitText(glanceMoney(headline, MasroofGlance.caption, MasroofGlance.onFaceMuted), MasroofGlance.figureLarge,
-                        Modifier.fillMaxWidth(), MasroofGlance.onFace)
+                    Text(headlineLabel, style = MasroofGlance.caption, color = colours.inkMuted)
+                    MasroofFitText(glanceMoney(headline, MasroofGlance.caption, colours.inkMuted), MasroofGlance.figureLarge,
+                        Modifier.fillMaxWidth(), colours.ink)
                 }
                 if (stats.isNotEmpty()) {
                     Box(Modifier.fillMaxWidth().height(MasroofSpacing.borderWidth)
-                        .background(MasroofGlance.onFace.copy(alpha = MasroofGlance.faceDividerAlpha)))
+                        .background(colours.ink.copy(alpha = MasroofGlance.faceDividerAlpha)))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
                         stats.forEach { stat ->
                             Column(Modifier.weight(1f)) {
-                                Text(stat.label, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 1,
+                                Text(stat.label, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
-                                MasroofFitText(glanceMoney(stat.value, MasroofGlance.caption, MasroofGlance.onFaceMuted),
-                                    MasroofGlance.figureSmall, Modifier.fillMaxWidth(), MasroofGlance.onFace)
+                                MasroofFitText(glanceMoney(stat.value, MasroofGlance.caption, colours.inkMuted),
+                                    MasroofGlance.figureSmall, Modifier.fillMaxWidth(), colours.ink)
                                 stat.hint?.let {
-                                    Text(it, style = MasroofGlance.caption, color = MasroofGlance.vaultAccent, maxLines = 1,
+                                    Text(it, style = MasroofGlance.caption, color = colours.accent, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
                 }
-                footnote?.let { Text(it, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted) }
+                footnote?.let { Text(it, style = MasroofGlance.caption, color = colours.inkMuted) }
             }
         }
     }
     if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier, shape = MasroofCardShape, color = face,
-            contentColor = MasroofGlance.onFace, content = content)
+            contentColor = colours.ink, content = content)
     } else {
-        Surface(modifier = modifier, shape = MasroofCardShape, color = face, contentColor = MasroofGlance.onFace, content = content)
+        Surface(modifier = modifier, shape = MasroofCardShape, color = face, contentColor = colours.ink, content = content)
     }
 }

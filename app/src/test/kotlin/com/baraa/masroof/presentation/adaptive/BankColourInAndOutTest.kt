@@ -99,7 +99,8 @@ class BankColourInAndOutTest {
             )
             show(dark, bank.id, { pages.forEach { (tag, page) -> Tagged(tag, page) } }) { picture ->
                 val face = hex(MasroofGlance.bankFace(bank.id).toArgb())
-                pages.forEach { (tag, _) -> assertEquals("${bank.id} $tag dark=$dark", face, hex(top(picture, tag))) }
+                val credit = hex(MasroofGlance.creditFace(bank.id).face.toArgb())
+                pages.forEach { (tag, _) -> assertEquals("${bank.id} $tag dark=$dark", if (tag == "home" || tag == "visa") credit else face, hex(top(picture, tag))) }
             }
         }
     }
@@ -132,12 +133,18 @@ class BankColourInAndOutTest {
                     val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
                     val count = pixels.toList().groupingBy { it }.eachCount()
                     fixed.forEach { assertEquals("${bank.id} $name dark=$dark still has ${hex(it)}", 0, count[it] ?: 0) }
-                    val mark = MasroofGlance.bankMark(bank.id, dark).toArgb()
+                    val mark = MasroofGlance.bankMark(if (name == "card") MasroofGlance.creditKey(bank.id) else bank.id, dark).toArgb()
                     assertTrue("${bank.id} $name dark=$dark has no line or stripe in the bank's colour", (count[mark] ?: 0) > 100)
-                    if (chart) assertTrue("${bank.id} $name dark=$dark has no face", (count[MasroofGlance.bankFace(bank.id).toArgb()] ?: 0) > 50_000)
+                    if (chart) assertTrue("${bank.id} $name dark=$dark has no face", (count[(if (name == "card") MasroofGlance.creditFace(bank.id).face else MasroofGlance.bankFace(bank.id)).toArgb()] ?: 0) > 50_000)
                 }
             }
         }
+    }
+
+    @Test fun sabCreditCardIsYellowAsItsPlastic_andSabItselfIsNot() {
+        assertEquals("fffff100", hex(MasroofGlance.creditFace("BANK_SAB").face.toArgb()))
+        assertTrue(MasroofGlance.bankFace("BANK_SAB") != MasroofGlance.creditFace("BANK_SAB").face)
+        assertEquals(MasroofGlance.bankFace("BANK_SNB"), MasroofGlance.creditFace("BANK_SNB").face)
     }
 
     @Composable private fun Tagged(tag: String, content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().testTag(tag)) { content() }

@@ -39,8 +39,24 @@ fun CardsSummaryRoute(
     onManageCard: (com.baraa.masroof.domain.model.Bank) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
-    var selectedCardKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedDebitKey by rememberSaveable { mutableStateOf<String?>(null) }
+    CardsSummaryPages(state, initialSelectedCardKey, initialSelectedDebitKey, detailBackExitsSummary, onInitialSelectionConsumed,
+        onBack, onOpenTransaction, onManageCard)
+}
+
+@Composable
+internal fun CardsSummaryPages(
+    state: DashboardUiState,
+    initialSelectedCardKey: String?,
+    initialSelectedDebitKey: String?,
+    detailBackExitsSummary: Boolean,
+    onInitialSelectionConsumed: () -> Unit,
+    onBack: () -> Unit,
+    onOpenTransaction: (String) -> Unit,
+    onManageCard: (com.baraa.masroof.domain.model.Bank) -> Unit,
+) {
+    // The card that was tapped is chosen from the first frame: choosing it in an effect showed the list for a moment first.
+    var selectedCardKey by rememberSaveable { mutableStateOf(initialSelectedCardKey) }
+    var selectedDebitKey by rememberSaveable { mutableStateOf(initialSelectedDebitKey) }
     val followedFacilities = state.followedCreditFacilities()
     val cardNetworks = state.ownedCards.associate { CardOwnershipKey.of(it) to it.cardNetwork }
 

@@ -32,9 +32,11 @@ class GlanceContrastTest {
     @Test
     fun companionCardText_isReadable_onEveryBankColour_alsoUnderTheUsedShade() {
         banks.forEach { bank ->
-            val shaded = MasroofCardFace.usedShade.compositeOver(MasroofGlance.bankFace(bank))
-            listOf(MasroofGlance.onFace, MasroofGlance.onFaceMuted).forEach { ink ->
-                assertTrue("$bank companion card text must reach 4.5:1", contrast(shaded, ink) >= 4.5)
+            val card = MasroofGlance.creditFace(bank)
+            val shaded = MasroofCardFace.usedShade.compositeOver(card.face)
+            listOf(card.ink, card.inkMuted, card.accent).forEach { ink ->
+                assertTrue("$bank card text must reach 4.5:1", contrast(card.face, ink) >= 4.5)
+                assertTrue("$bank card text must reach 4.5:1 under the used shade", contrast(shaded, ink) >= 4.5)
             }
         }
     }

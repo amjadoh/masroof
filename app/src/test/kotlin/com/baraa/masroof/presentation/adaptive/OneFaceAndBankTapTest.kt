@@ -17,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.baraa.masroof.application.dashboard.CompanionPosition
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
+import com.baraa.masroof.application.dashboard.CreditFacilitiesOverview
+import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.SignedMoneyAmount
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
@@ -24,10 +26,13 @@ import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
 import com.baraa.masroof.presentation.dashboard.AccountsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
+import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
+import com.baraa.masroof.presentation.dashboard.CardsSummaryPages
 import com.baraa.masroof.presentation.dashboard.CreditCardDetailFace
 import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.HomeCashCard
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
+import com.baraa.masroof.presentation.dashboard.OwnedCardUi
 import com.baraa.masroof.presentation.dashboard.openedAccount
 import com.baraa.masroof.presentation.dashboard.ownedAccountKey
 import com.baraa.masroof.presentation.locale.AppLocaleContext
@@ -95,6 +100,16 @@ class OneFaceAndBankTapTest {
         compose.onAllNodesWithText("1008", substring = true, useUnmergedTree = true).assertCountEquals(1)
         compose.onAllNodesWithText("1002", substring = true, useUnmergedTree = true).assertCountEquals(0)
         picture("one-bank-accounts")
+    }
+
+    /** Before any effect has run: the list of cards used to be drawn first and swapped for the card a moment later. */
+    @Test fun theTappedCardIsThereFromTheFirstFrame() {
+        compose.mainClock.autoAdvance = false
+        val facility = CreditFacilityOverview(sab, card, emptyList(), null, spent, spent, null, null, Currency.SAR)
+        val state = InventedHome.state().copy(ownedCards = listOf(OwnedCardUi(sab, "0000")),
+            creditFacilities = CreditFacilitiesOverview(listOf(facility), emptyList(), Currency.SAR))
+        compose.setContent { MasroofTheme { CardsSummaryPages(state, CardOwnershipKey.of(card), null, true, {}, {}, {}, {}) } }
+        compose.onAllNodesWithTag("companion-card-face", useUnmergedTree = true).assertCountEquals(1)
     }
 
     private fun show(content: @Composable () -> Unit) {
