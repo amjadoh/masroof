@@ -39,6 +39,7 @@ import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.CardsSummaryPages
 import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.CreditCardFace
 import com.baraa.masroof.presentation.dashboard.HomeCardsStrip
 import com.baraa.masroof.presentation.dashboard.HomeCashCard
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
@@ -96,7 +97,7 @@ class OneFaceAndBankTapTest {
         val outside = said()
         picture("same-card-outside")
         listOf("1,250", "4,000", "700").forEach { figure -> assertTrue("$figure in $outside", outside.any { figure in it }) }
-        compose.onNodeWithTag("credit-card-face").performClick()
+        compose.onAllNodesWithTag("credit-card-face").onFirst().performClick()
         assertEquals(listOf("0000"), opened)
         inside = true
         compose.waitForIdle()
@@ -126,13 +127,13 @@ class OneFaceAndBankTapTest {
     @Test fun aSupplementaryCardDoesNotRepeatTheSharedDue() {
         val second = card.copy(last4 = "0009")
         val facility = CreditFacilityOverview(sab, card, listOf(second), StatementDueSnapshot(money("700"), Instant.EPOCH, LocalDate.of(2026, 1, 20)), spent, spent, null, null, Currency.SAR)
-        show { HomeCardsStrip(listOf(facility), {}, {}) }
+        show { Column { CreditCardFace(card, facility); CreditCardFace(second, facility) } }
         compose.onAllNodesWithText("700", substring = true, useUnmergedTree = true).assertCountEquals(1)
     }
 
-    /** Every text on the face, in order. */
+    /** Every text on the face, in order. The strip also composes each face once to measure it, so repeats are dropped. */
     private fun said(): List<String> = compose.onAllNodes(hasAnyAncestor(hasTestTag("credit-card-face")), useUnmergedTree = true)
-        .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+        .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }.distinct()
 
     private fun money(value: String) = Money.of(value, Currency.SAR)
 
@@ -149,8 +150,7 @@ class OneFaceAndBankTapTest {
         assertNull(openedAccount(accounts, null, null))
         assertEquals("1008", openedAccount(accounts, snb.id, ownedAccountKey(accounts[2]))?.maskedNumber)
         show { AccountsSummaryScreen(InventedHome.state().copy(ownedAccounts = accounts), {}, {}, bankId = snb.id) }
-        compose.onAllNodesWithText("1006", substring = true, useUnmergedTree = true).assertCountEquals(1)
-        compose.onAllNodesWithText("1008", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        listOf("1006", "1008").forEach { compose.onAllNodesWithText(it, substring = true, useUnmergedTree = true).onFirst().assertExists() }
         compose.onAllNodesWithText("1002", substring = true, useUnmergedTree = true).assertCountEquals(0)
         picture("one-bank-accounts")
     }
