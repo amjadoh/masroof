@@ -159,12 +159,14 @@ object MasroofGlance {
     )
 
     /** The colours a credit card is drawn in: its face, the text on it, and its line or stripe on a light page. */
-    class CardColours(val face: Color, val ink: Color, val inkMuted: Color, val accent: Color, val markOnLight: Color)
+    class CardColours(val face: Color, val ink: Color, val inkMuted: Color, val accent: Color, val markOnLight: Color,
+        /** The name written on the plastic, to tell the card apart; plain text, not a logo. */
+        val product: String? = null)
 
     /** Credit cards whose plastic does not have their bank's colour. Accounts and debit cards of the bank keep the bank's own. */
     private val creditCards = mapOf(
         "CREDIT:BANK_SAB" to CardColours(face = Color(0xFFFFF100), ink = Color(0xFF231F20), inkMuted = Color(0xFF45401A),
-            accent = Color(0xFF231F20), markOnLight = Color(0xFF7F7400)),
+            accent = Color(0xFF231F20), markOnLight = Color(0xFF7F7400), product = "Noon"),
     )
 
     /** What to hand to [bankMark] or a chart for a credit card of [bankId]. */

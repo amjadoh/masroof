@@ -65,7 +65,10 @@ fun GlanceCardFace(
                     Text(if (glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall, color = colours.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
+                    Column(horizontalAlignment = Alignment.End) {
+                        colours.product?.let { Text(it, style = MasroofGlance.figure, color = colours.ink, maxLines = 1) }
+                        Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
+                    }
                 }
                 Column {
                     Text(headlineLabel, style = MasroofGlance.caption, color = colours.inkMuted)

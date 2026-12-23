@@ -95,6 +95,7 @@ class OneFaceAndBankTapTest {
         var inside by mutableStateOf(false)
         show { if (inside) CardDetailScreen(full, state, {}, {}) else Column { HomeCardsStrip(listOf(facility), { opened += it.last4 }, {}) } }
         val outside = said()
+        assertTrue("Noon in $outside", "Noon" in outside)
         picture("same-card-outside")
         listOf("1,250", "4,000", "700").forEach { figure -> assertTrue("$figure in $outside", outside.any { figure in it }) }
         compose.onAllNodesWithTag("credit-card-face").onFirst().performClick()
