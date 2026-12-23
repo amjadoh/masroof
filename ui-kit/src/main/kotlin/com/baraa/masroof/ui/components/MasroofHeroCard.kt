@@ -39,9 +39,9 @@ fun MasroofHeroCard(
     modifier: Modifier = Modifier,
     icon: ImageVector,
     titleContent: (@Composable (Modifier, Color) -> Unit)? = null,
-    footer: (@Composable ColumnScope.() -> Unit)? = null,
     /** A page about one bank's account, card or loan wears that bank's face colour, the same one its tile had outside. */
     bankId: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val (background, foreground) = bankId?.let { MasroofGlance.bankFace(it) to MasroofGlance.onFace } ?: approvedHeroColors(role)
     Surface(modifier.fillMaxWidth(), shape = MasroofCardShape, color = background, contentColor = foreground) {

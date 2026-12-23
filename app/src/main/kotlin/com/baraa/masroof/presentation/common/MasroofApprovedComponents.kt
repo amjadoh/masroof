@@ -34,8 +34,8 @@ fun MasroofHeroCard(
     role: MasroofHeroRole = MasroofHeroRole.Brand,
     modifier: Modifier = Modifier,
     guidance: String? = null,
-    footer: (@Composable ColumnScope.() -> Unit)? = null,
     bankId: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     com.baraa.masroof.ui.components.MasroofHeroCard(
         title = com.baraa.masroof.application.locale.AppDigits.display(title),
