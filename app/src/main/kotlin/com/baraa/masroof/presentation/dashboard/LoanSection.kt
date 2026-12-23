@@ -27,7 +27,8 @@ fun LoanSummaryTile(loan: LoanOverview, modifier: Modifier = Modifier, onClick: 
     val date = DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0])
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     EntitySummaryCard(loan.label(), "", MasroofIcons.moneyMovement,
-        MasroofThemeExtras.extendedColors.liability, modifier, onClick, actionLabel = stringResource(R.string.reference_loan_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), menu = menu) {
+        MasroofThemeExtras.extendedColors.liability, modifier, onClick, actionLabel = stringResource(R.string.reference_loan_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), menu = menu,
+        bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(loan.bank.id)) {
         LoanLateLines(loan)
         if (loan.end != null) MasroofBadge(stringResource(R.string.schedule_done), com.baraa.masroof.presentation.common.MasroofCardAccent.Inflow,
             Modifier.testTag("loan-paid-off"))
@@ -72,7 +73,8 @@ fun LoanDetailSummaryCard(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         MasroofHeroCard(loan.label() + " · " + stringResource(R.string.approved_loan_remaining),
             loan.remainingBalance?.let { formatLocalizedMoney(it) } ?: unavailable,
-            subtitle = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), role = MasroofHeroRole.Liability)
+            subtitle = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), role = MasroofHeroRole.Liability,
+            bankId = loan.bank.id)
         MasroofCard {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.reference_loan_data), Modifier.weight(1f),

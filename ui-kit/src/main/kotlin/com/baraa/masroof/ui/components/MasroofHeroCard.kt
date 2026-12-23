@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.baraa.masroof.ui.theme.MasroofCardShape
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.approvedHeroColors
@@ -39,8 +40,10 @@ fun MasroofHeroCard(
     icon: ImageVector,
     titleContent: (@Composable (Modifier, Color) -> Unit)? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    /** A page about one bank's account, card or loan wears that bank's face colour, the same one its tile had outside. */
+    bankId: String? = null,
 ) {
-    val (background, foreground) = approvedHeroColors(role)
+    val (background, foreground) = bankId?.let { MasroofGlance.bankFace(it) to MasroofGlance.onFace } ?: approvedHeroColors(role)
     Surface(modifier.fillMaxWidth(), shape = MasroofCardShape, color = background, contentColor = foreground) {
         Column(Modifier.padding(MasroofReference.heroPadding)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

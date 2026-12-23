@@ -130,7 +130,7 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
 /* ---------- Card face ---------- */
 
 @Composable
-private fun CompanionCardFace(row: CreditCardDashboardRow, position: CompanionPosition) {
+internal fun CompanionCardFace(row: CreditCardDashboardRow, position: CompanionPosition) {
     var showUsed by rememberSaveable(row.bank.id, row.last4) { mutableStateOf(false) }
     val shade by animateFloatAsState(position.usedShare, label = "used-share")
     val firstPlan = position.plans.firstOrNull { !it.finished }
@@ -141,12 +141,12 @@ private fun CompanionCardFace(row: CreditCardDashboardRow, position: CompanionPo
             .fillMaxWidth()
             .aspectRatio(MasroofCardFace.aspectRatio)
             .clip(RoundedCornerShape(MasroofCardFace.corner))
-            .background(MasroofCardFace.ink)
+            .background(com.baraa.masroof.ui.theme.MasroofGlance.bankFace(row.bank.id))
             .clickable { showUsed = !showUsed }
             .semantics(mergeDescendants = true) { contentDescription = description }
             .testTag("companion-card-face"),
     ) {
-        // Used share is drawn as a lighter band growing from the trailing edge: the card is the chart.
+        // Used share is drawn as a darker band growing from the trailing edge: the card is the chart.
         Box(
             Modifier
                 .fillMaxHeight()

@@ -1,0 +1,146 @@
+package com.baraa.masroof.presentation.adaptive
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import com.baraa.masroof.application.dashboard.AccountInflow
+import com.baraa.masroof.application.dashboard.AccountOutflow
+import com.baraa.masroof.application.dashboard.CompanionPosition
+import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
+import com.baraa.masroof.application.dashboard.CurrentAccountSummary
+import com.baraa.masroof.application.dashboard.DebitCardOverview
+import com.baraa.masroof.application.dashboard.LoanOverview
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.core.money.SignedMoneyAmount
+import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.model.LoanType
+import com.baraa.masroof.presentation.common.MasroofScreenBackground
+import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
+import com.baraa.masroof.presentation.dashboard.CompanionCardFace
+import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.HomeCardFace
+import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
+import com.baraa.masroof.presentation.locale.AppLocaleContext
+import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
+import com.baraa.masroof.ui.theme.MasroofGlance
+import com.baraa.masroof.ui.theme.MasroofTheme
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Regression: a card had its bank's colour on the home page and a fixed teal once opened, and the pages of accounts, debit cards and
+ * loans had fixed colours too. What is opened keeps the colour it had outside. Measured on the drawn pixels, on invented data.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BankColourInAndOutTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val banks = listOf("SNB", "SAB", "ALRAJHI", "ALINMA", "ALJAZIRA", "RIYAD", "ANB", "BSF", "ALBILAD", "BARQ", "STC", "D360",
+        "EMIRATES_NBD", "NOT_LISTED").map { Bank("BANK_$it") }
+    private val zero = Money.zero(Currency.SAR)
+    private val spent = SignedMoneyAmount.of(Money.of("1250", Currency.SAR))
+
+    @Test fun whatIsOpenedKeepsItsBanksColour() {
+        for (dark in listOf(true, false)) for (bank in banks) {
+            val card = CreditCardDashboardRow(bank, "0000", spent, spent, null, null)
+            val debit = DebitCardOverview(bank, "0000", "•• 0000", null, null, null, spent, null)
+            val loan = LoanOverview(bank, LoanType.PERSONAL, "", null, null, salaryPeriodPayment = spent, salaryPeriodLabel = null)
+            val account = CurrentAccountSummary(AccountInflow(Currency.SAR, zero, zero, zero, zero),
+                AccountOutflow(Currency.SAR, zero, zero, zero, zero, zero, zero, zero, zero))
+            val pages = listOf<Pair<String, @Composable () -> Unit>>(
+                "home" to { HomeCardFace(card, null) },
+                "visa" to { CompanionCardFace(card, position) },
+                "card" to { CreditCardDetailSummaryCard(card, ZoneId.of("Asia/Riyadh")) },
+                "debit" to { DebitCardDetailSummaryCard(debit, null) },
+                "loan" to { LoanDetailSummaryCard(loan) },
+                "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },
+            )
+            show(dark, bank.id, { pages.forEach { (tag, page) -> Tagged(tag, page) } }) { picture ->
+                val face = hex(MasroofGlance.bankFace(bank.id).toArgb())
+                pages.forEach { (tag, _) -> assertEquals("${bank.id} $tag dark=$dark", face, hex(top(picture, tag))) }
+            }
+        }
+    }
+
+    @Composable private fun Tagged(tag: String, content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().testTag(tag)) { content() }
+
+    private val position = CompanionPosition(limit = 1_000_000, available = 1_000_000, availableEstimated = false, availableAt = null, installmentDue = 0,
+        installmentBy = null, purchasesDue = 0, credit = 0, toPay = 0, payBy = LocalDate.of(2026, 1, 20), purchaseGoal = LocalDate.of(2026, 1, 10),
+        plans = emptyList(), latestBill = null)
+
+    /** The colour most of the first [BAND] dp under the top edge has: the face, whatever text or pattern lies on it. */
+    private fun top(picture: Bitmap, tag: String): Int {
+        val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val x = node.positionInRoot.x.toInt(); val y = node.positionInRoot.y.toInt()
+        val pixels = buildList {
+            for (dy in 4 * DENSITY until BAND * DENSITY step 2) for (dx in 40 * DENSITY until node.size.width - 40 * DENSITY step 3)
+                add(picture.getPixel(x + dx, y + dy))
+        }
+        return pixels.groupingBy { it }.eachCount().maxBy { it.value }.key
+    }
+
+    private fun hex(argb: Int) = Integer.toHexString(argb)
+
+    private fun show(dark: Boolean, name: String, content: @Composable () -> Unit, check: (Bitmap) -> Unit) {
+        RuntimeEnvironment.setQualifiers("ar-ldrtl-w353dp-h2600dp-port-xxhdpi")
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val arabic = AppLocaleContext.wrap(LocalContext.current, "ar")
+                    CompositionLocalProvider(LocalContext provides arabic, LocalConfiguration provides arabic.resources.configuration,
+                        LocalSettingsBankNames provides InventedHome.names) {
+                        MasroofTheme(darkTheme = dark) {
+                            MasroofScreenBackground {
+                                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) { content() }
+                            }
+                        }
+                    }
+                }
+            }
+            compose.waitForIdle()
+            scenario.onActivity { activity ->
+                val view = activity.findViewById<android.view.View>(android.R.id.content)
+                val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(picture))
+                val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
+                File(folder, "colour-$name-${if (dark) "dark" else "light"}.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                check(picture)
+                picture.recycle()
+            }
+        }
+    }
+
+    private companion object { const val DENSITY = 3; const val BAND = 14 }
+}

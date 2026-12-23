@@ -141,6 +141,9 @@ object MasroofGlance {
         return if (dark) lerp(base, Color.White, darkModeLift) else base
     }
 
+    @Composable
+    fun bankMark(bankId: String): Color = bankMark(bankId, isDark())
+
     /**
      * How each bank writes its own short name: plain text, drawn in the bank's colour. Not a logo. Unknown banks
      * return null and the caller shows a name instead.

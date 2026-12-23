@@ -35,6 +35,7 @@ fun MasroofHeroCard(
     modifier: Modifier = Modifier,
     guidance: String? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    bankId: String? = null,
 ) {
     com.baraa.masroof.ui.components.MasroofHeroCard(
         title = com.baraa.masroof.application.locale.AppDigits.display(title),
@@ -44,7 +45,7 @@ fun MasroofHeroCard(
         icon = if (role == MasroofHeroRole.Card) MasroofIcons.cardPayment else MasroofIcons.appLogo,
         titleContent = { titleModifier, foreground ->
             MasroofGuidanceLabel(title, guidance, titleModifier, style = MasroofReference.pair, contentColor = foreground)
-        }, footer = footer)
+        }, footer = footer, bankId = bankId)
 }
 
 @Composable

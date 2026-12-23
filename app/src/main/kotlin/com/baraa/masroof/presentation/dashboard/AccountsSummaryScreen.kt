@@ -165,7 +165,7 @@ private fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBan
         guidance = guidance, actionLabel = stringResource(R.string.reference_account_details),
         bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(account.bank) + " • " +
             com.baraa.masroof.application.locale.AppDigits.display(DashboardRegistryLabels.accountLast4(account.maskedNumber)),
-        bankColor = com.baraa.masroof.ui.theme.MasroofBankColors.of(account.bank.id)) {
+        bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(account.bank.id)) {
         if (autoAdded) AutoAddedBadge()
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_account_balance_title),
             balance?.let { formatLocalizedMoney(it.balance) } ?: stringResource(R.string.dashboard_account_balance_unset), dense = true)

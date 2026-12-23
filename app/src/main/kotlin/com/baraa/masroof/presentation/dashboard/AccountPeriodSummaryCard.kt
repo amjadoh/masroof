@@ -21,16 +21,16 @@ import com.baraa.masroof.ui.theme.*
 fun AccountPeriodSummaryCard(summary: CurrentAccountSummary, modifier: Modifier = Modifier,
     title: String = stringResource(R.string.dashboard_remaining_title), subtitle: String? = null,
     trend: DailySpendingTrend? = null, chartKey: String = "account",
-    balance: com.baraa.masroof.application.dashboard.AccountBalance? = null) {
+    balance: com.baraa.masroof.application.dashboard.AccountBalance? = null, bankId: String? = null) {
     val colors = MasroofThemeExtras.extendedColors
     val movement = summary.cashPosition()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         MasroofHeroCard(stringResource(R.string.dashboard_account_balance_title),
             balance?.let { formatLocalizedMoney(it.balance) } ?: stringResource(R.string.dashboard_account_balance_unset), subtitle,
             role = MasroofHeroRole.Account, guidance = stringResource(
-                if (balance != null) R.string.dashboard_account_balance_live_hint else R.string.dashboard_account_balance_unset_hint))
+                if (balance != null) R.string.dashboard_account_balance_live_hint else R.string.dashboard_account_balance_unset_hint), bankId = bankId)
         MasroofHeroCard(title, formatLocalizedMoney(movement.remaining), subtitle,
-            role = MasroofHeroRole.Account, guidance = stringResource(R.string.dashboard_account_remaining_calculated_hint))
+            role = MasroofHeroRole.Account, guidance = stringResource(R.string.dashboard_account_remaining_calculated_hint), bankId = bankId)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofReference.metricGap)) {
             MasroofMetric(stringResource(R.string.dashboard_total_inflow), formatLocalizedMoney(movement.inflow),
                 colors.inflow, Modifier.weight(1f))

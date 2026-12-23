@@ -61,6 +61,7 @@ fun AccountDetailScreen(
                 trend = state.spendingTrends?.byAccount?.get("${account.bank.id}:${account.maskedNumber}"),
                 chartKey = "account:${account.bank.id}:${account.maskedNumber}",
                 balance = account.balance,
+                bankId = account.bank.id,
             )
         }
 

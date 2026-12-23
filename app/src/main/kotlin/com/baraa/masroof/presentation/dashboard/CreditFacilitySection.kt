@@ -26,7 +26,7 @@ fun DebitCardDetailSummaryCard(debit: DebitCardOverview, network: CardNetwork?, 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         com.baraa.masroof.presentation.common.MasroofHeroCard(debit.displayLabel(ownedCards),
             formatLocalizedMoney(debit.salaryPeriodSpendingNet), com.baraa.masroof.presentation.settings.settingsBankLabel(debit.bank),
-            role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account)
+            role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account, bankId = debit.bank.id)
         MasroofCard {
             Text(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)
             com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_card_type), debitCardTypeLabel(network))
@@ -51,7 +51,7 @@ fun DebitCardSummaryTile(debit: DebitCardOverview, network: CardNetwork?, modifi
     EntitySummaryCard(debit.displayLabel(ownedCards), debitCardTypeLabel(network), MasroofIcons.cardPayment,
         MasroofThemeExtras.extendedColors.account, modifier, onClick, actionLabel = stringResource(R.string.reference_card_details),
         bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(debit.bank),
-        bankColor = com.baraa.masroof.ui.theme.MasroofBankColors.of(debit.bank.id)) {
+        bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(debit.bank.id)) {
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_debit_card_linked_account),
             debit.linkedAccountLabel ?: debit.linkedAccountMaskedNumber?.let { formatCardLast4(it) } ?: stringResource(R.string.dashboard_value_unavailable), dense = true)
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_expenses_before_refunds),
@@ -77,7 +77,7 @@ fun CreditFacilityCard(facility: CreditFacilityOverview, cardNetworksByLast4: Ma
                 R.string.dashboard_credit_facility_primary else R.string.dashboard_credit_facility_additional),
                 MasroofIcons.cardPayment, MasroofThemeExtras.extendedColors.card, onClick = onOpenCard?.let { open -> { open(row) } },
                 actionLabel = stringResource(R.string.reference_card_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank),
-                bankColor = com.baraa.masroof.ui.theme.MasroofBankColors.of(row.bank.id)) {
+                bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(row.bank.id)) {
                 val unavailable = stringResource(R.string.dashboard_value_unavailable)
                 com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_salary_spending), formatLocalizedMoney(row.salaryPeriodSpendingNet), dense = true)
                 com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_statement_spending), formatLocalizedMoney(row.statementSpendingNet), dense = true)

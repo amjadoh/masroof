@@ -1,6 +1,7 @@
 package com.baraa.masroof.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import kotlin.math.pow
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +25,16 @@ class GlanceContrastTest {
             val face = MasroofGlance.bankFace(bank)
             listOf(MasroofGlance.onFace, MasroofGlance.onFaceMuted, MasroofGlance.vaultAccent).forEach { ink ->
                 assertTrue("$bank card face text must reach 4.5:1", contrast(face, ink) >= 4.5)
+            }
+        }
+    }
+
+    @Test
+    fun companionCardText_isReadable_onEveryBankColour_alsoUnderTheUsedShade() {
+        banks.forEach { bank ->
+            val shaded = MasroofCardFace.usedShade.compositeOver(MasroofGlance.bankFace(bank))
+            listOf(MasroofCardFace.onInk, MasroofCardFace.onInkMuted).forEach { ink ->
+                assertTrue("$bank companion card text must reach 4.5:1", contrast(shaded, ink) >= 4.5)
             }
         }
     }

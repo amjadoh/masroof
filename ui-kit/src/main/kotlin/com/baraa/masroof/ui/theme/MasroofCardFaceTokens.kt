@@ -4,17 +4,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Physical-card face used by the credit card companion. A card looks the same in light and
- * dark themes, so these colors are intentionally theme-independent.
+ * Physical-card face used by the credit card companion. The face itself is [MasroofGlance.bankFace], the same colour the card
+ * has on the home page, so a card never changes colour when it is opened. The rest is theme-independent.
  */
 object MasroofCardFace {
-    val ink = Color(0xFF143E43)
-    val inkDeep = Color(0xFF0D2D31)
     val gold = Color(0xFFE8BB72)
-    val onInk = Color(0xFFFFFFFF)
-    val onInkMuted = Color(0xB3FFFFFF)
+    val onInk = MasroofGlance.onFace
+    val onInkMuted = MasroofGlance.onFaceMuted
     val onInkFaint = Color(0x40FFFFFF)
-    val usedShade = Color(0x1AFFFFFF)
+    /** Darkens the used share: a lighter band would take the text under 4.5:1 on the brighter bank colours. */
+    val usedShade = Color(0x33000000)
 
     const val aspectRatio = 1.586f
     val corner = 22.dp
