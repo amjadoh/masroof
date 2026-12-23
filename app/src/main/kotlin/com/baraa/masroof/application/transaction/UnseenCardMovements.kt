@@ -41,6 +41,8 @@ class UnseenCardMovements(
     private val cards: CardRegistryRepository,
     private val decisions: AutoDecisionStore,
     private val now: () -> Instant = Instant::now,
+    /** True on days a statement of the card already told whole: nothing is left to work out there. */
+    private val coveredByStatement: (String, Instant) -> Boolean = { _, _ -> false },
 ) {
     /** How many movements were posted or taken off. */
     suspend fun run(): Int {
@@ -84,7 +86,9 @@ class UnseenCardMovements(
             }
             val doubtful = log.records.filter { it.activeQuiet && it.incoming != null }.mapNotNullTo(hashSetOf()) { it.rawSmsId }
             val unsettled = messages.unsettled(reference, withoutLimit, linkedEvents, doubtful)
-            CardBalanceGaps.find(readings, effects, until, unsettled).forEach { gap -> found[id(cardId, gap)] = reference to gap }
+            CardBalanceGaps.find(readings, effects, until, unsettled).forEach { gap ->
+                if (cardId == null || !coveredByStatement(cardId, gap.after)) found[id(cardId, gap)] = reference to gap
+            }
         }
         val refused = log.blockedPatterns
         var changed = 0

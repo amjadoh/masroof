@@ -109,7 +109,7 @@ fun SettingsBankScreen(
                 com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_bank_loans_title), loansSubtitle, MasroofIcons.savings, onOpenLoans, divider = false)
             }
             com.baraa.masroof.presentation.common.MasroofCard {
-                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_statement_reconciliation_title), stringResource(R.string.settings_statement_reconciliation_subtitle), MasroofIcons.recentTransactions, onStatement, divider = definition != null)
+                com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.statement_upload_title), stringResource(R.string.statement_upload_subtitle), MasroofIcons.export, onStatement, divider = definition != null)
                 if (definition != null) {
                     com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_bank_teaching), stringResource(R.string.pattern_teach), MasroofIcons.sms, onOpenPatterns)
                     com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_bank_details), stringResource(R.string.settings_bank_senders), MasroofIcons.moneyMovement, onEditBank, divider = false)

@@ -66,6 +66,8 @@ data class AutoDecisionRecord(
         /** Card spending no message told of, shown by the balance the bank wrote around it. [patternId] holds the movement's id. */
         const val KIND_UNSEEN_MOVEMENT = "UNSEEN_MOVEMENT"
         /** A line the owner added from a statement whose message was read since: the message's movement counts. [patternId] holds the line's id. */
+        /** A card taken as the owner's from the account it debits. [accountLast4] holds the card's last four. */
+        const val KIND_CARD_ADDED = "CARD_ADDED"
         const val KIND_STATEMENT_LINE_COVERED = "STATEMENT_LINE_COVERED"
         const val REASON_CARD_BALANCE = "CARD_BALANCE"
         const val REASON_SAME_OPERATION = "SAME_OPERATION"

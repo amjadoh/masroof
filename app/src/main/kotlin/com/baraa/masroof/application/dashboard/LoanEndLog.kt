@@ -9,7 +9,9 @@ import java.time.Instant
 class LoanEndLog(private val store: AutoDecisionStore, private val marks: LoanMarkStore, private val now: () -> Instant) {
     fun onLoansRead(overview: LoansOverview) {
         val found = (overview.loans + overview.finished).filter { loan ->
-            loan.end != null && loan.end.reason != LoanEndReason.OWNER_SAID && loan.end.reason != LoanEndReason.OWNER_STOPPED
+            loan.end != null && loan.end.reason != LoanEndReason.OWNER_SAID && loan.end.reason != LoanEndReason.OWNER_STOPPED &&
+                // It decided nothing: the loan is not said to be paid.
+                loan.end.reason != LoanEndReason.WENT_SILENT
         }.associateBy { id(it.bank.id, it.loanType, it.end!!.proof) }
         val kept = marks.load().filter { it.kind == LoanMark.Kind.KEPT_OPEN }.mapTo(hashSetOf()) { id(it.bankId, it.loanType, it.at) }
         val known = store.load().records.filter { it.kind == AutoDecisionRecord.KIND_LOAN_CLOSED }.associateBy { it.id }

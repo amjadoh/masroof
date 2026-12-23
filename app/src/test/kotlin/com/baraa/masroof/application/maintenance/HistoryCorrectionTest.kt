@@ -259,6 +259,43 @@ class HistoryCorrectionTest {
     }
 
     @Test
+    fun aWriteRightAfterTheCorrectionIsNoSignThatItWasUndone() {
+        older { c ->
+            val touched = HistoryCorrectionParts(c).correction(inTransaction = { work ->
+                c.withDatabaseTransaction { work() }
+                // The owner, or a message, reaches one of the corrected movements before it is looked at again.
+                val one = c.financialTransactionRepository.listAll().first { it.linkedParsedEventIds.isNotEmpty() }
+                c.financialTransactionRepository.update(one.copy(merchant = "Named right after"))
+            })
+            assertTrue(touched.run().rebuilt > 0)
+        }
+    }
+
+    @Test
+    fun theOwnerCanGoBackToTheLedgerBeforeTheCorrectionAndItIsNotCorrectedAgain() {
+        older { c ->
+            val before = all(c)
+            val formats = File(c.applicationContext.filesDir, "message-patterns/definitions.json")
+            val formatsBefore = formats.readText()
+            assertNull("nothing to go back to before it ran", c.ledgerBeforeCorrection())
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            assertTrue(all(c) != before)
+            val database = c.applicationContext.getDatabasePath("masroof.db")
+            assertEquals(com.baraa.masroof.application.backup.BackupImportOutcome.SuccessNeedsRestart, c.returnToLedgerBeforeCorrection())
+            assertEquals(formatsBefore, formats.readText())
+            SQLiteDatabase.openDatabase(database.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT id, type, amountDecimal FROM financial_transaction ORDER BY id", null).use { rows ->
+                    val now = generateSequence { if (rows.moveToNext()) Triple(rows.getString(0), rows.getString(1), rows.getString(2)) else null }.toList()
+                    assertEquals(before.size, now.size)
+                }
+            }
+            val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
+            assertEquals("the correction stays marked as done", 1, preferences.getInt("history_corrected", 0))
+            assertNull("the way back is used once", c.ledgerBeforeCorrection())
+        }
+    }
+
+    @Test
     fun aReviewUpdateThatStopsOrATransactionUndoneInSilenceIsNotDone() {
         older { c ->
             val before = all(c)
@@ -326,6 +363,173 @@ class HistoryCorrectionTest {
                 updateReviews = updateReviews, inTransaction = inTransaction)
         }
     }
+
+    /**
+     * The whole way of an updated phone, in both orders: a statement applied while the correction had given up and the
+     * correction after it, or the correction first. Then messages that come late, then the statement taken back.
+     */
+    @Test
+    fun aStatementAndTheCorrectionGiveTheSameTotalsInEitherOrderAndWithLateMessages() {
+        class Way(val afterBoth: Map<String, String>, val afterLate: Map<String, String>, val afterUndo: Map<String, String>)
+        fun way(statementFirst: Boolean?): Way {
+            var way: Way? = null
+            older { c ->
+                val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
+                suspend fun apply() { c.statementUploads.apply(c.statementUploads.preview(listOf(octoberStatement()))); settle(c) }
+                if (statementFirst == true) {
+                    preferences.edit().putString("history_correction_failures", "1:3").commit()
+                    apply()
+                    assertFalse("nothing was corrected by applying", preferences.contains("history_corrected"))
+                    assertStatementAgrees(c, "applied before the correction")
+                    preferences.edit().remove("history_correction_failures").commit()
+                }
+                assertTrue(c.correctHistoryAfterUpdateBestEffort())
+                settle(c)
+                if (statementFirst == false) apply()
+                if (statementFirst != null) assertStatementAgrees(c, "both, statementFirst=$statementFirst")
+                val both = totals(c)
+                late(c)
+                repeat(2) { c.statementUploads.meetLateMessages() }
+                if (statementFirst != null) assertStatementAgrees(c, "late, statementFirst=$statementFirst")
+                val late = totals(c)
+                if (statementFirst != null) { assertEquals(0, c.statementUploads.undoLast()?.kept); settle(c) }
+                way = Way(both, late, totals(c))
+            }
+            return requireNotNull(way)
+        }
+        val statementFirst = way(true)
+        val correctionFirst = way(false)
+        val noStatement = way(null)
+        assertEquals(correctionFirst.afterBoth, statementFirst.afterBoth)
+        assertEquals(correctionFirst.afterLate, statementFirst.afterLate)
+        // A late message is about a movement the statement told of already: it moves no total.
+        assertEquals(correctionFirst.afterBoth, correctionFirst.afterLate)
+        assertEquals(noStatement.afterLate, correctionFirst.afterUndo)
+        assertEquals(noStatement.afterLate, statementFirst.afterUndo)
+    }
+
+    /** Applying waits for the correction instead of comparing the statement with movements that are about to change. */
+    @Test
+    fun aStatementAppliedWhileTheCorrectionIsDueIsAppliedAfterIt() {
+        older { c ->
+            c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE).edit().putString("history_correction_attempts", "1:3").commit()
+            c.statementUploads.apply(c.statementUploads.preview(listOf(octoberStatement())))
+            assertEquals(1, c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE).getInt("history_corrected", 0))
+            settle(c)
+            assertStatementAgrees(c, "applied after it")
+        }
+    }
+
+    /**
+     * The owner's own way: a corrected ledger, an order and a payment after he read his banks, his statements with those
+     * figures, one tap, then purchases the statement does not know, and undo. Every figure is compared at every step.
+     */
+    @Test
+    fun statementsWithHisFiguresThenNewPurchasesThenUndoKeepEveryFigure() {
+        val riyals = com.baraa.masroof.core.money.Currency.SAR
+        fun order(id: String, store: String, first: String) = com.baraa.masroof.application.commitment.PaymentSchedule(id, com.baraa.masroof.application.commitment.PaymentScheduleOrigin.TAMARA, store,
+            com.baraa.masroof.application.commitment.PaymentSchedules.monthly(java.time.LocalDate.parse(first), List(3) { com.baraa.masroof.core.money.Money.of("75.00", riyals) }))
+        val figures = com.baraa.masroof.application.statement.PickedStatement("figures.csv") { ("# masroof-statement-v1\n# actualAt=2026-11-01T10:00:00\n# actualBalance=${UpgradeLedger.STC};7123;1000.00\n" +
+            "# payLater=TAMARA;1\n# order=Listed Store;2;3;75.00;2026-11-03;150.00\n").toByteArray().inputStream() }
+        suspend fun bought(c: AppContainer) = message(c, "riyal-after", FinancialTransactionType.EXPENSE, "30.00", "2026-11-02", wallet)
+        suspend fun later(c: AppContainer) {
+            message(c, "dollar-after", FinancialTransactionType.EXPENSE, "20.00", "2026-11-02", wallet, foreign = true, rate = false)
+            message(c, "riyal-later", FinancialTransactionType.EXPENSE, "12.00", "2026-11-03", wallet)
+            repeat(2) { c.statementUploads.meetLateMessages() }
+        }
+        suspend fun balance(c: AppContainer) = c.dashboardService.loadCurrentOverview().accountBalances.singleOrNull { it.maskedNumber == "7123" }?.balance?.amount?.toPlainString()
+        suspend fun november(c: AppContainer) = totals(c).filterKeys { it.startsWith("2026-11") }
+
+        // The same messages with no statement at all: where the undo must lead back to.
+        var without: Map<String, String> = emptyMap()
+        older { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort()); settle(c)
+            bought(c); later(c); settle(c)
+            without = totals(c)
+        }
+        older { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort()); settle(c)
+            c.paymentScheduleStore.put(order("listed", "Listed Store", "2026-10-03"))
+            c.paymentScheduleStore.put(order("after", "Bought After", "2026-11-02"))
+            c.paymentScheduleBook.markPaid("listed", 2, java.time.LocalDate.parse("2026-11-03"))
+            bought(c)
+            val orders = c.paymentScheduleBook.schedules().toSet()
+            val opening = balance(c)
+            val files = listOf(octoberStatement("2026-10-31,DEBIT,80.00,شراء متجر"), figures)
+            val preview = c.statementUploads.preview(files)
+            assertTrue("${preview.refused}", preview.refused.isEmpty())
+            c.statementUploads.apply(preview)
+            settle(c)
+            assertStatementAgrees(c, "applied", "10.50")
+            assertEquals("what he bought after reading comes off once", "970.00", balance(c))
+            assertEquals(mapOf("2026-11 EXPENSE" to "30.00").values.toList(), november(c).values.toList())
+            assertEquals(setOf("Listed Store", "Bought After"), c.paymentScheduleBook.schedules().map { it.name }.toSet())
+            assertEquals(java.time.LocalDate.parse("2026-11-03"), c.paymentScheduleBook.schedules().single { it.id == "listed" }.payments[1].markedPaidOn)
+
+            later(c)
+            settle(c)
+            assertStatementAgrees(c, "new purchases", "10.50")
+            // Thirty and twelve riyals, and twenty dollars at the peg: none of them is the line of the thirty-first.
+            assertEquals(listOf("117.00"), november(c).values.toList())
+            assertTrue("the same files change nothing", c.statementUploads.preview(files).plan.let { it.added.isEmpty() && it.corrected.isEmpty() && it.actuals == null })
+
+            assertEquals(0, c.statementUploads.undoLast()?.kept)
+            settle(c)
+            assertEquals(without, totals(c))
+            assertEquals(orders, c.paymentScheduleBook.schedules().toSet())
+            assertEquals(opening, balance(c))
+        }
+    }
+
+    private val wallet = "account:${UpgradeLedger.STC}:7123"
+
+    /** Everything that moved on the wallet in October: what its messages tell of, and what no message told of yet. */
+    private fun octoberStatement(vararg more: String) = com.baraa.masroof.application.statement.PickedStatement("october.csv") {
+        ("# masroof-statement-v1\n# periodStart=2026-10-01\n# periodEnd=2026-10-31\nbankId,accountMasked,bookedAt,direction,amount,currency,description\n" +
+            listOf("2026-10-12,DEBIT,300.00,سحب صراف", "2026-10-12,DEBIT,7.00,رسوم سحب", "2026-10-13,CREDIT,250.00,اضافة اموال", "2026-10-14,DEBIT,37.00,شراء متجر",
+                "2026-10-15,DEBIT,133.40,حوالة صادرة", "2026-10-18,DEBIT,61.00,شراء متجر", "2026-10-19,DEBIT,76.10,شراء متجر دولي", "2026-10-20,DEBIT,45.00,سحب صراف",
+                "2026-10-21,CREDIT,500.00,حوالة واردة من SA0045000000000000004321").plus(more).joinToString("\n") { row ->
+                row.split(',').let { (date, side, amount, text) -> "${UpgradeLedger.STC},7123,$date,$side,$amount,SAR,$text" } } + "\n").toByteArray().inputStream()
+    }
+
+    private suspend fun message(c: AppContainer, id: String, type: FinancialTransactionType, amount: String, date: String, source: String?, destination: String? = null, foreign: Boolean = false, rate: Boolean = foreign) {
+        val at = Instant.parse("${date}T09:00:00Z")
+        val bank = com.baraa.masroof.domain.model.Bank((source ?: destination)?.split(':')?.get(1) ?: UpgradeLedger.STC)
+        val money = com.baraa.masroof.core.money.Money.of(amount, if (foreign) com.baraa.masroof.core.money.Currency.USD else com.baraa.masroof.core.money.Currency.SAR)
+        c.rawSmsRepository.insertIfAbsent(com.baraa.masroof.domain.model.RawSms("raw-$id", "x", "late $id", at, "raw-$id", com.baraa.masroof.sms.hash.SmsBodyHasher.sha256Hex("late $id")))
+        c.parsedEventRepository.save(com.baraa.masroof.domain.model.ParsedEvent("event-$id", "raw-$id", bank, com.baraa.masroof.domain.model.MessageFamily.PURCHASE,
+                if (destination != null) com.baraa.masroof.domain.model.MoneyDirection.INCOMING else com.baraa.masroof.domain.model.MoneyDirection.OUTGOING, money, null, null, null, null, "Shop", null, at, null,
+                com.baraa.masroof.domain.model.Confidence(1.0), com.baraa.masroof.domain.model.ParseStatus.SUCCESS), com.baraa.masroof.parsing.model.ParsedEventDetails())
+        c.financialTransactionRepository.save(FinancialTransaction("late-$id", type, money, at, source, destination, "Shop", null, null, listOf("event-$id"),
+                "3.75".toBigDecimal().takeIf { rate }, com.baraa.masroof.domain.model.ExchangeRateSource.entries.first().takeIf { rate }, UpgradeLedger.zone.id), listOf("raw-$id"))
+    }
+
+    /** A riyal purchase, a foreign one, one that names no account, and the two sides of a transfer between his accounts. */
+    private suspend fun late(c: AppContainer) {
+        suspend fun message(id: String, type: FinancialTransactionType, amount: String, day: Int, source: String?, destination: String? = null, foreign: Boolean = false) =
+            message(c, id, type, amount, "2026-10-%02d".format(day), source, destination, foreign)
+        message("riyal", FinancialTransactionType.EXPENSE, "61.00", 18, wallet)
+        message("dollar", FinancialTransactionType.EXPENSE, "20.00", 19, wallet, foreign = true)
+        message("nowhere", FinancialTransactionType.CASH_WITHDRAWAL, "45.00", 20, null)
+        message("in", FinancialTransactionType.EXTERNAL_TRANSFER_IN, "500.00", 21, null, wallet)
+        message("out", FinancialTransactionType.EXTERNAL_TRANSFER_OUT, "500.00", 21, "account:${UpgradeLedger.SAB}:4321")
+    }
+
+    /** What the wallet's October comes to is what its statement says, to the halala. */
+    private suspend fun assertStatementAgrees(c: AppContainer, step: String, stated: String = "90.50") {
+        val from = Instant.parse("2026-09-30T21:00:00Z"); val to = Instant.parse("2026-10-31T21:00:00Z")
+        val rows = c.financialTransactionRepository.listOccurredBetween(from, to)
+        val moved = rows.fold(java.math.BigDecimal.ZERO) { sum, tx ->
+            fun mine(id: String?) = id == wallet || id == "card:${UpgradeLedger.STC}:4545"
+            when { mine(tx.sourceContainerId) == mine(tx.destinationContainerId) -> sum; mine(tx.sourceContainerId) -> sum - tx.amount.amount; else -> sum + tx.amount.amount }
+        }
+        assertEquals(step + rows.sortedBy { it.occurredAt }.joinToString("") { "\n${it.id} ${it.type} ${it.amount.amount} ${it.sourceContainerId} -> ${it.destinationContainerId}" }, stated, moved.setScale(2).toPlainString())
+    }
+
+    /** By month and kind, in riyals: transfers between his own accounts stand apart from what came in and went out. */
+    private suspend fun totals(c: AppContainer): Map<String, String> = c.financialTransactionRepository.listAll().groupBy { "${it.occurredAt.atZone(UpgradeLedger.zone).let { at -> "${at.year}-${at.monthValue}" }} ${it.type}" }
+        .mapValues { (_, rows) -> rows.fold(java.math.BigDecimal.ZERO) { sum, tx -> sum + tx.amount.amount * if (tx.amount.currency == com.baraa.masroof.core.money.Currency.SAR) java.math.BigDecimal.ONE else "3.75".toBigDecimal() }.setScale(2).toPlainString() }
+        .toSortedMap()
 
     private fun older(inbox: List<ProviderSmsRecord> = emptyList(), block: suspend (AppContainer) -> Unit) =
         UpgradeLedger.open(prepare = ::storedLedger, inbox = inbox, configure = { it.autoReviewEnabled = false }, block = block)

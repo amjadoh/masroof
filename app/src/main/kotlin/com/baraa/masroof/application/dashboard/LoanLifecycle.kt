@@ -20,6 +20,8 @@ enum class LoanEndReason {
     OWNER_SAID,
     /** The owner stopped following it: not over, only out of sight. */
     OWNER_STOPPED,
+    /** Its messages stopped long ago ([LoanSilence]). Not proof that it was paid: it only stands among the running ones no more. */
+    WENT_SILENT,
 }
 
 /** [at] closes the loan's life. [proof] is the moment of the evidence itself, the name of this end in [LoanMark.Kind.KEPT_OPEN]. */
@@ -154,6 +156,30 @@ object LoanLifecycle {
             }
         }
         return lives.filter { it.moments.isNotEmpty() || it.end != null }.ifEmpty { listOf(LoanLife()) }
+    }
+}
+
+/**
+ * A financing that wrote every month or two and then nothing for a long time is not something he still pays. Only one
+ * whose remaining balance nobody ever stated may go silent: a bank that states it is heard from again. A message after
+ * it, or the owner's word, brings it back; so does an installment his statement shows, though no message told of it.
+ */
+object LoanSilence {
+    /** Four installments that no message told of. */
+    private const val MONTHS = 4L
+    /** And clearly longer than it was ever quiet before. */
+    private const val TIMES_LONGER = 1.5
+    private const val HEARD_OFTEN = 4
+
+    fun since(life: LoanLife, today: LocalDate, stillPaid: (Instant) -> Boolean = { false }, day: (Instant) -> LocalDate): Instant? {
+        if (life.end != null || life.left != null) return null
+        val heard = life.moments.map { it.at }.distinctBy(day).sorted()
+        if (heard.size < HEARD_OFTEN) return null
+        val last = heard.last()
+        if (stillPaid(last)) return null
+        if (!day(last).plusMonths(MONTHS).isBefore(today)) return null
+        val longest = heard.zipWithNext { a, b -> ChronoUnit.DAYS.between(day(a), day(b)) }.max()
+        return last.takeIf { ChronoUnit.DAYS.between(day(last), today) > longest * TIMES_LONGER }
     }
 }
 

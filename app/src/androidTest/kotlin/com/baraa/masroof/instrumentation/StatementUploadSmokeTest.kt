@@ -1,7 +1,9 @@
 package com.baraa.masroof.instrumentation
 
 import android.content.ContentValues
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
@@ -10,7 +12,6 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -54,10 +55,11 @@ import com.baraa.masroof.domain.model.RawSms
 import com.baraa.masroof.domain.model.ReviewKind
 import com.baraa.masroof.domain.model.UserCorrection
 import com.baraa.masroof.domain.repository.FinancialTransactionSaveResult
-import com.baraa.masroof.domain.statement.StatementComparisonStatus
-import com.baraa.masroof.presentation.statement.STATEMENT_RECONCILIATION_PICK_TAG
-import com.baraa.masroof.presentation.statement.statementOutcomeTag
-import com.baraa.masroof.presentation.statement.statementSectionTag
+import com.baraa.masroof.presentation.statement.STATEMENT_APPLY_TAG
+import com.baraa.masroof.presentation.statement.STATEMENT_PICK_TAG
+import com.baraa.masroof.presentation.statement.STATEMENT_SUMMARY_TAG
+import com.baraa.masroof.presentation.statement.STATEMENT_UNDO_TAG
+import com.baraa.masroof.presentation.statement.statementDetailsTag
 import com.baraa.masroof.sms.hash.SmsBodyHasher
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -76,23 +78,17 @@ import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 
 /**
- * Device evidence for read-only statement reconciliation on an emulator.
+ * Uploading a statement on an emulator: the system picker hands over an anonymized CSV, the page shows one plan and
+ * writes nothing, a configuration change keeps it, one tap applies it and one tap takes it back whole.
  *
- * The journey uses the screen's [androidx.activity.result.contract.ActivityResultContracts.OpenDocument]
- * launcher. UiAutomator drives DocumentsUI: the anonymized CSV is inserted through MediaStore
- * Downloads and copied to `/sdcard/Download`, Settings opens the statement screen, the pick
- * button launches the system picker, and the test taps that file. There is no test-only import
- * bypass.
+ * UiAutomator drives DocumentsUI: the CSV is inserted through MediaStore Downloads and copied to `/sdcard/Download`,
+ * Settings opens the page, and the pick button launches the real picker. There is no test-only import bypass.
  *
- * [androidx.test.core.app.ActivityScenario.recreate] is a configuration change. The comparison
- * stays in the activity ViewModel. This is not process death.
- *
- * Orchestrator `clearPackageData` starts each test clean, so the ledger and the CSV are created
- * inside [statementImport_showsFourOutcomesAndSurvivesRecreate].
+ * Orchestrator `clearPackageData` starts each test clean, so the ledger and the CSV are created inside the test.
  */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 30)
-class StatementReconciliationSmokeTest {
+class StatementUploadSmokeTest {
     private val composeRule = createAndroidComposeRule<MainActivity>()
 
     @get:Rule
@@ -101,36 +97,73 @@ class StatementReconciliationSmokeTest {
         .around(composeRule)
 
     @Test
-    fun statementImport_showsFourOutcomesAndSurvivesRecreate() {
+    fun statementUpload_showsOnePlanAppliesItAndTakesItBack() {
         awaitFinancialShell()
         seedLedgerAndEvidence()
-        publishStatementCsv()
+        val table = publishStatementCsv()
+        val shared = publish(PDF_NAME, "application/pdf", statementPdf())
         val before = mutationCounts()
         assertSeededCounts(before)
 
         openStatementScreen()
-        val beforePicker = mutationCounts()
-        assertSameCounts(before, beforePicker, "after opening the statement screen")
-
         launchSystemPicker()
         selectPublishedCsv()
-        assertFourOutcomes()
-        scrollOutcome(StatementComparisonStatus.AMBIGUOUS)
-        capture("m19-outcomes-summary")
-        scrollSection(StatementComparisonStatus.MATCHED)
-        capture("m19-matched-and-statement-lines")
-        scrollSection(StatementComparisonStatus.AMBIGUOUS)
-        capture("m19-ledger-and-ambiguous-lines")
-        composeRule.waitForIdle()
-        val afterShown = mutationCounts()
-        assertSameCounts(before, afterShown, "after import and showing the result")
-
+        assertPlan()
+        capture("m19-statement-plan")
         composeRule.activityRule.scenario.recreate()
-        assertFourOutcomes()
-        scrollOutcome(StatementComparisonStatus.AMBIGUOUS)
-        capture("m19-after-recreate")
-        val afterRecreate = mutationCounts()
-        assertSameCounts(before, afterRecreate, "after configuration-change recreate")
+        assertPlan()
+        assertSameCounts(before, mutationCounts(), "after showing the plan")
+
+        clickTag(STATEMENT_APPLY_TAG)
+        waitUntil("the result") { nodeExists(textMatcher(text(R.string.statement_done))) }
+        assertEquals(before.financialTransaction + 1, mutationCounts().financialTransaction)
+        capture("m19-statement-applied")
+
+        clickTag(STATEMENT_UNDO_TAG)
+        awaitTag(STATEMENT_PICK_TAG)
+        assertSameCounts(before, mutationCounts(), "after taking the statement back")
+
+        lateinit var opened: MainActivity
+        lateinit var firstIntent: Intent
+        composeRule.activityRule.scenario.onActivity { activity ->
+            opened = activity
+            firstIntent = activity.intent
+        }
+        fun share(vararg files: Uri) = composeRule.activityRule.scenario.onActivity { activity ->
+            activity.startActivity(Intent(activity, MainActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).setType("application/pdf")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(*files)).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        // The very table the owner picked a moment ago is not taken when another app hands it over, whatever it calls it.
+        share(table)
+        waitUntil("the refusal") { nodeExists(textMatcher(text(R.string.statement_reject_shared))) }
+        assertEquals(0, nodeCount(hasTestTag(STATEMENT_APPLY_TAG)))
+        assertSameCounts(before, mutationCounts(), "after another app shared a table")
+
+        // Several files shared from another app at once open the same page; one of them twice is still one plan.
+        share(shared, shared)
+        awaitTag(STATEMENT_SUMMARY_TAG)
+        waitUntil("the missing group") { nodeExists(hasTestTag(statementDetailsTag("missing"))) }
+        clickTag(STATEMENT_APPLY_TAG)
+        waitUntil("the result") { nodeExists(textMatcher(text(R.string.statement_done))) }
+        assertEquals(before.financialTransaction + 1, mutationCounts().financialTransaction)
+        // The scenario knows its activity by the intent that opened it.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { opened.intent = firstIntent }
+    }
+
+    /** Three lines match, one is missing, and the movement no line shows is only listed. */
+    private fun assertPlan() {
+        awaitTag(STATEMENT_SUMMARY_TAG)
+        awaitTag(STATEMENT_APPLY_TAG)
+        waitUntil("the missing group") { nodeExists(hasTestTag(statementDetailsTag("missing"))) }
+        waitUntil("the app-only group") { nodeExists(hasTestTag(statementDetailsTag("app-only"))) }
+        assertEquals(0, nodeCount(hasTestTag(statementDetailsTag("corrected"))))
+    }
+
+    private fun clickTag(tag: String) {
+        awaitTag(tag)
+        scrollTo(hasTestTag(tag))
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.waitForIdle()
     }
 
     private fun seedLedgerAndEvidence() {
@@ -218,7 +251,7 @@ class StatementReconciliationSmokeTest {
         }
     }
 
-    private fun publishStatementCsv() {
+    private fun publish(name: String, type: String, bytes: ByteArray): Uri {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -226,60 +259,87 @@ class StatementReconciliationSmokeTest {
             resolver.delete(
                 collection,
                 "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
-                arrayOf(CSV_NAME),
+                arrayOf(name),
             )
         }
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, CSV_NAME)
-            put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, type)
             put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values)
-            ?: throw AssertionError(emulatorMessage("MediaStore Downloads insert failed for $CSV_NAME"))
+            ?: throw AssertionError(emulatorMessage("MediaStore Downloads insert failed for $name"))
         resolver.openOutputStream(uri)?.use { stream ->
-            stream.write(ANON_CSV.toByteArray(Charsets.UTF_8))
-        } ?: throw AssertionError(emulatorMessage("could not write $CSV_NAME"))
+            stream.write(bytes)
+        } ?: throw AssertionError(emulatorMessage("could not write $name"))
         resolver.update(
             uri,
             ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
             null,
             null,
         )
+        return uri
+    }
+
+    /** The same movements as a bank prints them: a PDF with the account's number and a balance after each line. */
+    private fun statementPdf(): ByteArray {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(InstrumentationRegistry.getInstrumentation().targetContext)
+        return com.tom_roush.pdfbox.pdmodel.PDDocument().use { document ->
+            val page = com.tom_roush.pdfbox.pdmodel.PDPage(com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4)
+            document.addPage(page)
+            com.tom_roush.pdfbox.pdmodel.PDPageContentStream(document, page).use { stream ->
+                fun write(x: Float, y: Float, text: String) {
+                    stream.beginText()
+                    stream.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 8f)
+                    stream.newLineAtOffset(x, page.mediaBox.height - y)
+                    stream.showText(text)
+                    stream.endText()
+                }
+                write(50f, 20f, "IBAN SA0060000000000000003001")
+                PDF_LINES.forEachIndexed { i, (date, name, amount, balance) ->
+                    val y = 60f + i * 24f
+                    write(60f, y, date)
+                    write(140f, y, name)
+                    write(330f, y, amount)
+                    write(470f, y, balance)
+                }
+            }
+            java.io.ByteArrayOutputStream().also(document::save).toByteArray()
+        }
+    }
+
+    private fun publishStatementCsv(): Uri {
+        val uri = publish(CSV_NAME, "text/csv", ANON_CSV.toByteArray(Charsets.UTF_8))
         val indexed = indexedPath(uri) ?: "/sdcard/Download/$CSV_NAME"
         val device = device()
         device.executeShellCommand("mkdir /sdcard/Download")
         device.executeShellCommand("cp $indexed /sdcard/Download/$CSV_NAME")
         awaitPublished("/sdcard/Download/$CSV_NAME", CSV_NAME)
+        return uri
     }
 
     private fun openStatementScreen() {
         val settings = text(R.string.dashboard_open_settings)
         waitUntil("settings action") { contentDescriptionExists(settings) }
         composeRule.onNodeWithContentDescription(settings).performClick()
-        clickText(text(R.string.settings_banks_title))
-        val bankName = runBlocking {
-            application().container.messagePatternsWorkflow.catalog().banks
-                .single { it.bankId == Bank.BANK_ALJAZIRA.id }.displayName
-        } ?: text(R.string.bank_aljazira)
-        clickText(bankName)
-        clickText(text(R.string.settings_statement_reconciliation_title))
-        awaitTag(STATEMENT_RECONCILIATION_PICK_TAG)
+        clickText(text(R.string.statement_upload_title))
+        awaitTag(STATEMENT_PICK_TAG)
     }
 
     private fun launchSystemPicker() {
-        awaitTag(STATEMENT_RECONCILIATION_PICK_TAG)
-        scrollTo(hasTestTag(STATEMENT_RECONCILIATION_PICK_TAG))
-        composeRule.onNodeWithTag(STATEMENT_RECONCILIATION_PICK_TAG).assertIsDisplayed()
+        awaitTag(STATEMENT_PICK_TAG)
+        scrollTo(hasTestTag(STATEMENT_PICK_TAG))
+        composeRule.onNodeWithTag(STATEMENT_PICK_TAG).assertIsDisplayed()
         composeRule.waitForIdle()
         // Use the already verified Compose button for the in-app touch. Its text
         // is not consistently exported to UiAutomator on API 36. DocumentsUI is
         // still opened by the real launcher and driven through UiAutomator below.
-        composeRule.onNodeWithTag(STATEMENT_RECONCILIATION_PICK_TAG).performTouchInput { click(center) }
+        composeRule.onNodeWithTag(STATEMENT_PICK_TAG).performTouchInput { click(center) }
     }
 
     /**
-     * DocumentsUI is the activity started by the screen's OpenDocument contract.
+     * DocumentsUI is the activity started by the page's OpenMultipleDocuments contract.
      * The test taps the published CSV there. It does not synthesize an activity result.
      */
     private fun selectPublishedCsv() {
@@ -368,69 +428,6 @@ class StatementReconciliationSmokeTest {
 
     private fun clickFirstLabel(device: UiDevice, labels: List<String>) {
         labels.firstNotNullOfOrNull { label -> device.findObject(By.text(label)) }?.click()
-    }
-
-    private fun assertFourOutcomes() {
-        awaitTag(statementOutcomeTag(StatementComparisonStatus.MATCHED))
-        assertOutcome(StatementComparisonStatus.MATCHED, 1)
-        assertOutcome(StatementComparisonStatus.STATEMENT_ONLY, 1)
-        assertOutcome(StatementComparisonStatus.LEDGER_ONLY, 1)
-        assertOutcome(StatementComparisonStatus.AMBIGUOUS, 4)
-        assertLine(StatementComparisonStatus.MATCHED, "MATCHED ANON")
-        assertLine(StatementComparisonStatus.STATEMENT_ONLY, "STATEMENT ONLY ANON")
-        assertLine(StatementComparisonStatus.LEDGER_ONLY, "m19-ledger-only")
-        assertLine(StatementComparisonStatus.AMBIGUOUS, "AMBIGUOUS ANON A")
-        assertLine(StatementComparisonStatus.AMBIGUOUS, "AMBIGUOUS ANON B")
-    }
-
-    private fun assertOutcome(status: StatementComparisonStatus, count: Int) {
-        val tag = statementOutcomeTag(status)
-        awaitTag(tag)
-        scrollTo(hasTestTag(tag))
-        try {
-            composeRule.onNodeWithTag(tag)
-                .assertIsDisplayed()
-                .assertTextContains(status.name, substring = true)
-                .assertTextContains(count.toString(), substring = true)
-        } catch (error: AssertionError) {
-            throw AssertionError(
-                emulatorMessage("${status.name} count $count was not shown"),
-                error,
-            )
-        }
-    }
-
-    private fun assertLine(status: StatementComparisonStatus, title: String) {
-        val section = statementSectionTag(status)
-        awaitTag(section)
-        scrollTo(hasTestTag(section))
-        try {
-            composeRule.onNodeWithTag(section)
-                .assertIsDisplayed()
-                .assertTextContains(status.name, substring = true)
-        } catch (error: AssertionError) {
-            throw AssertionError(emulatorMessage("${status.name} section was not shown"), error)
-        }
-        val matcher = hasText(title, substring = true)
-        waitUntil("line '$title'") { nodeExists(matcher) }
-        scrollTo(matcher)
-        assertTrue(
-            emulatorMessage("'$title' for ${status.name} was not displayed"),
-            nodeExists(matcher),
-        )
-        composeRule.onAllNodes(matcher)[0].assertIsDisplayed()
-    }
-
-    private fun scrollOutcome(status: StatementComparisonStatus) {
-        awaitTag(statementOutcomeTag(status))
-        scrollTo(hasTestTag(statementOutcomeTag(status)))
-        composeRule.waitForIdle()
-    }
-
-    private fun scrollSection(status: StatementComparisonStatus) {
-        awaitTag(statementSectionTag(status))
-        scrollTo(hasTestTag(statementSectionTag(status)))
-        composeRule.waitForIdle()
     }
 
     private fun capture(name: String) {
@@ -647,6 +644,7 @@ class StatementReconciliationSmokeTest {
         const val APP_PACKAGE: String = "com.baraa.masroof"
         const val ACCOUNT: String = "3001"
         const val CSV_NAME: String = "m19-anon-statement.csv"
+        const val PDF_NAME: String = "m19-shared-bank-file.pdf"
         const val CSV_STEM: String = "m19-anon-statement"
         const val TIMEOUT_MS: Long = 20_000L
         const val PICKER_TIMEOUT_MS: Long = 15_000L
@@ -691,6 +689,12 @@ class StatementReconciliationSmokeTest {
                 localDateTime = "2026-04-11T12:00:00",
                 body = "m19 anonymized ledger evidence ledger only",
             ),
+        )
+        val PDF_LINES: List<List<String>> = listOf(
+            listOf("02/04/2026", "MATCHED ANON", "-12.00", "88.00"),
+            listOf("10/04/2026", "AMBIGUOUS ANON A", "-5.00", "83.00"),
+            listOf("10/04/2026", "AMBIGUOUS ANON B", "-5.00", "78.00"),
+            listOf("11/04/2026", "STATEMENT ONLY ANON", "-4.00", "74.00"),
         )
         val ANON_CSV: String = """
             # masroof-statement-v1

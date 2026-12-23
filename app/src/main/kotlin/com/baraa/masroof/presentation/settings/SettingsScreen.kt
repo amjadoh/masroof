@@ -35,13 +35,13 @@ import com.baraa.masroof.presentation.navigation.pushSettingsDestination
 import com.baraa.masroof.presentation.navigation.replaceSettingsStack
 import com.baraa.masroof.presentation.navigation.replaceSettingsTop
 import com.baraa.masroof.presentation.navigation.resolvePendingDestination
-import com.baraa.masroof.presentation.statement.StatementReconciliationRoute
-import com.baraa.masroof.presentation.statement.StatementReconciliationViewModel
+import com.baraa.masroof.presentation.statement.StatementUploadRoute
+import com.baraa.masroof.presentation.statement.StatementUploadViewModel
 
 @Composable
 fun SettingsRoute(
     viewModel: SettingsViewModel,
-    statementReconciliationViewModel: StatementReconciliationViewModel,
+    statementUploadViewModel: StatementUploadViewModel,
     reviewRequiredCount: Int,
     onBack: () -> Unit,
     onOpenReview: () -> Unit,
@@ -101,12 +101,14 @@ fun SettingsRoute(
         onPendingLaunchConsumed()
     }
 
+    val oldLedger by viewModel.oldLedger.collectAsState()
     LaunchedEffect(destination) {
         if (destination == SettingsDestination.Banks || destination is SettingsDestination.BankHub || destination == SettingsDestination.About) viewModel.refresh()
         if (destination == SettingsDestination.About || destination == SettingsDestination.Logs) {
             viewModel.refreshLogs()
         }
         if (destination == SettingsDestination.DataBackup) {
+            viewModel.loadOldLedger()
             viewModel.refreshHistoricalMerchantRateCorrections()
         }
     }
@@ -137,6 +139,7 @@ fun SettingsRoute(
             onOpenPurchaseLimit = { com.baraa.masroof.presentation.navigation.AnalyticsNavigation.open("settings") },
             onOpenSendExpenses = { navigateTo(SettingsDestination.SendExpenses) },
             onOpenLogs = { navigateTo(SettingsDestination.Logs) },
+            onOpenDecisions = { navigateTo(SettingsDestination.AutoDecisions) },
             onShowGuide = onShowGuideAgain,
             onSelectTheme = viewModel::setThemeMode,
             onSelectLanguage = { tag -> viewModel.setLanguageTag(tag, onLocaleChanged) },
@@ -163,6 +166,7 @@ fun SettingsRoute(
             onOpenBank = { summary ->
                 navigateTo(SettingsDestination.BankAccounts(summary.bank.id))
             },
+            onAddSilentBank = { manualBankId = it; manualCard = false },
         )
 
         SettingsDestination.MyCards -> SettingsRegistryCategoryScreen(
@@ -390,11 +394,8 @@ fun SettingsRoute(
             onSelectTheme = viewModel::setThemeMode,
         )
 
-        SettingsDestination.StatementReconciliation -> SettingsBanksScreen(state, { popOrExit() },
-            { navigateTo(SettingsDestination.BankStatement(it)) }, title = stringResource(R.string.settings_statement_reconciliation_title))
-        is SettingsDestination.BankStatement -> StatementReconciliationRoute(
-            viewModel = statementReconciliationViewModel, bankId = current.bankId, bankLabel = settingsBankLabel(Bank(current.bankId)), onBack = { popOrExit() },
-        )
+        // The statement itself says whose it is, so it is the same page from Settings and from a bank's page.
+        SettingsDestination.StatementReconciliation, is SettingsDestination.BankStatement -> StatementUploadRoute(statementUploadViewModel, onBack = { popOrExit() })
 
         SettingsDestination.DataBackup, SettingsDestination.ExportBackup, SettingsDestination.RestoreBackup, SettingsDestination.DataTools -> SettingsDataBackupScreen(
             state = state,
@@ -423,6 +424,9 @@ fun SettingsRoute(
             onRequestFxRateCorrection = viewModel::requestHistoricalMerchantRateCorrection,
             onConfirmFxRateCorrection = viewModel::confirmHistoricalMerchantRateCorrections,
             onDismissFxRateCorrection = viewModel::dismissHistoricalMerchantRateCorrection,
+            onOpenStatement = { navigateTo(SettingsDestination.StatementReconciliation) },
+            oldLedger = oldLedger,
+            onReturnToOldLedger = viewModel::returnToOldLedger,
         )
 
         SettingsDestination.About -> SettingsAboutScreen(
@@ -458,6 +462,8 @@ fun SettingsRoute(
             onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
             onDownloadUpdate = viewModel::downloadUpdate, onInstallUpdate = viewModel::installPendingUpdate,
             onClearUpdateMessage = viewModel::clearUpdateMessage)
+
+        SettingsDestination.AutoDecisions -> AutoDecisionsRoute(viewModel, onBack = { popOrExit() })
 
         SettingsDestination.Logs -> SettingsLogsScreen(
             viewModel = viewModel,

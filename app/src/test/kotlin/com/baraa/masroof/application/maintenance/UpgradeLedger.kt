@@ -123,7 +123,7 @@ object UpgradeLedger {
             occurredAt = Instant.parse("2026-05-14T09:00:00Z"), sourceContainerId = "account:$SNB:2345", destinationContainerId = null, merchant = "Added from a statement",
             counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id))
         c.financialTransactionRepository.saveWithoutSms(FinancialTransaction(id = ADDED_UNREAD, type = FinancialTransactionType.EXPENSE, amount = Money.of("133.40", Currency.SAR),
-            occurredAt = Instant.parse("2026-10-14T09:00:00Z"), sourceContainerId = "account:$STC:7123", destinationContainerId = null, merchant = "Added from a statement too",
+            occurredAt = Instant.parse("2026-10-15T09:00:00Z"), sourceContainerId = "account:$STC:7123", destinationContainerId = null, merchant = "Added from a statement too",
             counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id))
         c.commitmentFromTransactionService.createFromTransaction(posted("wallet-card").id, fallbackName = "Invented commitment")
     }
@@ -140,7 +140,7 @@ object UpgradeLedger {
         val source = object : SmsDataSource {
             override fun queryInbox(receivedAfter: Instant?): Sequence<InboxRow> = beforeInbox().let { inbox }.asSequence().map { InboxRow.Valid(it) }
         }
-        val container = AppContainer(context, smsDataSourceOverride = source)
+        val container = AppContainer(context, smsDataSourceOverride = source, restartAfterRestore = {})
         try {
             WorkManagerTestInitHelper.initializeTestWorkManager(host,
                 Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(container.workerFactory).build())

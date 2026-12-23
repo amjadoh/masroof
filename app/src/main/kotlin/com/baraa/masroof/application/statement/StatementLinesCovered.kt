@@ -26,7 +26,8 @@ import java.time.temporal.ChronoUnit
  * message's movement, which says more, and can be put back from the decision log.
  *
  * Only a certain pair counts: one movement and one line, each fitting no other, on the same account, the same way, for
- * the same amount, a day apart at most. A movement that already stood beside the line when it was first seen is another
+ * the same amount, on the line's day or the day before it: a bank prints a purchase on its day or later, never earlier,
+ * so a movement of the next day is another one. A line the owner put back is never taken off again. A movement that already stood beside the line when it was first seen is another
  * operation the owner knew about, so that line is never touched.
  */
 class StatementLinesCovered(
@@ -37,6 +38,8 @@ class StatementLinesCovered(
     private val decisions: AutoDecisionStore,
     private val now: () -> Instant,
     private val zoneId: ZoneId = ZoneId.systemDefault(),
+    /** Rows an uploaded statement added: [StatementUploads.meetLateMessages] settles those, from the days the statement covers. */
+    private val uploaded: () -> Set<String> = { emptySet() },
 ) {
     /** Notes for each line not seen before whether an equal movement stands beside it already. Call before messages are read again. */
     suspend fun observe() {
@@ -88,7 +91,8 @@ class StatementLinesCovered(
 
     private suspend fun load(): Ledger? {
         val all = transactions.listAll()
-        val lines = all.filter { it.id.startsWith(StatementEntryPosting.ID_PREFIX) && it.linkedParsedEventIds.isEmpty() }
+        val others = uploaded()
+        val lines = all.filter { it.id.startsWith(StatementLines.ID_PREFIX) && it.id !in others && it.linkedParsedEventIds.isEmpty() }
         return if (lines.isEmpty()) null else Ledger(lines, all.filter { it.linkedParsedEventIds.isNotEmpty() }, debitCards())
     }
 
@@ -104,7 +108,7 @@ class StatementLinesCovered(
 
     private inner class Ledger(val lines: List<FinancialTransaction>, val movements: List<FinancialTransaction>, val accountOfCard: Map<String, String>) {
         fun movementsOf(line: FinancialTransaction): List<FinancialTransaction> = movements.filter { movement ->
-            movement.amount == line.amount && kotlin.math.abs(ChronoUnit.DAYS.between(movement.day(), line.day())) <= 1 &&
+            movement.amount == line.amount && ChronoUnit.DAYS.between(movement.day(), line.day()) in 0..1 &&
                 if (line.sourceContainerId != null) movement.sourceContainerId.account() == line.sourceContainerId
                 else line.destinationContainerId != null && movement.destinationContainerId.account() == line.destinationContainerId
         }

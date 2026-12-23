@@ -3,11 +3,16 @@ package com.baraa.masroof.data.statement
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.domain.statement.BankStatementEntry
 import com.baraa.masroof.domain.statement.CanonicalStatementFormat
 import com.baraa.masroof.domain.statement.ParsedBankStatement
 import com.baraa.masroof.domain.statement.StatementAccountBalance
 import com.baraa.masroof.domain.statement.StatementCoverage
+import com.baraa.masroof.domain.statement.ActualOrder
+import com.baraa.masroof.domain.statement.ActualPrepaid
+import com.baraa.masroof.domain.statement.StatementActuals
+import com.baraa.masroof.domain.statement.StatementInstallments
 import com.baraa.masroof.domain.statement.StatementMatchPolicy
 import com.baraa.masroof.domain.statement.StatementDirection
 import com.baraa.masroof.domain.statement.StatementParseResult
@@ -65,6 +70,9 @@ class CanonicalCsvStatementParser : StatementParser {
         var periodEnd: LocalDate? = null
         var pendingBankId: String? = null
         val declaredAccounts = linkedSetOf<StatementMatchPolicy.QualifiedAccount>()
+        val installments = mutableListOf<StatementInstallments>()
+        val actuals = Actuals()
+        val balances = linkedMapOf<String, BalanceBuilder>()
         while (cursor < records.size && isDirective(records[cursor])) {
             val directive = records[cursor][0].trim()
             when {
@@ -96,14 +104,29 @@ class CanonicalCsvStatementParser : StatementParser {
                     if (!declaredAccounts.add(account)) fail(StatementRejection.AMBIGUOUS_HEADER)
                     pendingBankId = null
                 }
+                directive.startsWith(CanonicalStatementFormat.CLOSING_BALANCE_DIRECTIVE) -> {
+                    val account = declaredAccounts.lastOrNull() ?: fail(StatementRejection.AMBIGUOUS_HEADER)
+                    balances.getOrPut(account.bank.id + "\u001f" + account.accountMasked) { BalanceBuilder(account.bank, account.accountMasked) }
+                        .merge(null, money(directive.removePrefix(CanonicalStatementFormat.CLOSING_BALANCE_DIRECTIVE).trim(), Currency.SAR))
+                }
+                directive.startsWith(CanonicalStatementFormat.INSTALLMENTS_DIRECTIVE) ->
+                    installments += installments(declaredAccounts.lastOrNull() ?: fail(StatementRejection.AMBIGUOUS_HEADER),
+                        directive.removePrefix(CanonicalStatementFormat.INSTALLMENTS_DIRECTIVE))
+                actuals.takes(directive) -> Unit
                 else -> fail(StatementRejection.UNRECOGNIZED)
             }
             cursor += 1
         }
         if (pendingBankId != null) fail(StatementRejection.AMBIGUOUS_HEADER)
         if (cursor >= records.size) {
-            if (declaredAccounts.isEmpty()) fail(StatementRejection.AMBIGUOUS_HEADER)
-            return statementWithoutRows(requireCoverage(periodStart, periodEnd), declaredAccounts)
+            if (declaredAccounts.isEmpty()) {
+                // Nothing but what is true now: it covers no day of any statement.
+                val now = actuals.build() ?: fail(StatementRejection.AMBIGUOUS_HEADER)
+                val day = now.at.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                return ParsedBankStatement(CanonicalStatementFormat.VERSION, StatementCoverage(day, day), emptyList(), emptyList(), emptyList(), actuals = now)
+            }
+            return statementWithoutRows(requireCoverage(periodStart, periodEnd), declaredAccounts).copy(
+                balances = balances.values.map { it.build() }, installments = installments, actuals = actuals.build())
         }
         val headerRecord = records[cursor]
         rejectUnsupportedSeparator(headerRecord)
@@ -115,7 +138,6 @@ class CanonicalCsvStatementParser : StatementParser {
 
         val seen = HashSet<MovementKey>()
         val entries = mutableListOf<BankStatementEntry>()
-        val balances = linkedMapOf<String, BalanceBuilder>()
         var lineNumber = 0
         for (record in records.drop(cursor)) {
             lineNumber += 1
@@ -145,7 +167,88 @@ class CanonicalCsvStatementParser : StatementParser {
             accounts = declaredAccounts.toList(),
             entries = entries,
             balances = balances.values.map { it.build() },
+            installments = installments,
+            actuals = actuals.build(),
         )
+    }
+
+    /** The `actual` lines. */
+    private inner class Actuals {
+        private var at: java.time.Instant? = null
+        private val balances = linkedMapOf<StatementMatchPolicy.QualifiedAccount, BigDecimal>()
+        private val loans = linkedMapOf<Pair<Bank, String>, BigDecimal>()
+        private val payLater = linkedMapOf<String, MutableList<ActualOrder>>()
+        private val counts = linkedMapOf<String, Int>()
+        private val prepaid = mutableListOf<ActualPrepaid>()
+        private val closed = linkedSetOf<Pair<Bank, String>>()
+
+        fun takes(directive: String): Boolean {
+            fun after(prefix: String, parts: Int): List<String>? = directive.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.split(';')?.map { it.trim() }
+                ?.also { if (it.size != parts || it.any(String::isEmpty)) fail(StatementRejection.AMBIGUOUS_HEADER) }
+            fun bank(id: String) = if (BANK_ID.matches(id) && id != Bank.UNKNOWN.id) Bank.fromId(id) else fail(StatementRejection.UNKNOWN_BANK)
+            fun loan(id: String, type: String) = if (LoanType.entries.any { it.name == type }) bank(id) to type else fail(StatementRejection.OUT_OF_RANGE)
+            after(CanonicalStatementFormat.ACTUAL_AT_DIRECTIVE, 1)?.let { (moment) ->
+                if (at != null) fail(StatementRejection.AMBIGUOUS_HEADER)
+                at = parseBookedAt(moment).time?.atZone(java.time.ZoneId.systemDefault())?.toInstant() ?: fail(StatementRejection.OUT_OF_RANGE)
+                return true
+            }
+            after(CanonicalStatementFormat.ACTUAL_BALANCE_DIRECTIVE, 3)?.let { (id, number, amount) ->
+                val signed = money(amount.removePrefix("-"), Currency.SAR).amount.let { if (amount.startsWith("-")) it.negate() else it }
+                if (balances.put(StatementMatchPolicy.QualifiedAccount(bank(id), parseDirectiveAccount(number)), signed) != null) fail(StatementRejection.DUPLICATE_ROW)
+                return true
+            }
+            after(CanonicalStatementFormat.ACTUAL_LOAN_DIRECTIVE, 3)?.let { (id, type, amount) ->
+                if (loans.put(loan(id, type), money(amount, Currency.SAR).amount) != null) fail(StatementRejection.DUPLICATE_ROW)
+                return true
+            }
+            after(CanonicalStatementFormat.CLOSED_LOAN_DIRECTIVE, 2)?.let { (id, type) ->
+                if (!closed.add(loan(id, type))) fail(StatementRejection.DUPLICATE_ROW)
+                return true
+            }
+            after(CanonicalStatementFormat.PAY_LATER_DIRECTIVE, 2)?.let { (service, count) ->
+                if (service !in SERVICES || payLater.put(service, mutableListOf()) != null) fail(StatementRejection.OUT_OF_RANGE)
+                counts[service] = count.toIntOrNull() ?: fail(StatementRejection.OUT_OF_RANGE)
+                return true
+            }
+            after(CanonicalStatementFormat.ORDER_DIRECTIVE, 6)?.let { parts ->
+                val list = payLater.values.lastOrNull() ?: fail(StatementRejection.AMBIGUOUS_HEADER)
+                val next = parts[1].toIntOrNull() ?: fail(StatementRejection.OUT_OF_RANGE)
+                val count = parts[2].toIntOrNull() ?: fail(StatementRejection.OUT_OF_RANGE)
+                val order = ActualOrder(parts[0], next, count, money(parts[3], Currency.SAR), parseCoverageDate(parts[4]), money(parts[5], Currency.SAR))
+                // What is left must be these payments, the last one a little apart at most.
+                val last = order.remaining.amount - order.amount.amount * BigDecimal(count - next)
+                if (next !in 1..count || count > CanonicalStatementFormat.MAX_INSTALLMENTS || order.amount.amount.signum() <= 0 || last.signum() <= 0 || last > order.amount.amount * BigDecimal(2))
+                    fail(StatementRejection.DOES_NOT_ADD_UP)
+                list += order
+                return true
+            }
+            after(CanonicalStatementFormat.ACTUAL_PREPAID_DIRECTIVE, 4)?.let { (id, last4, currency, amount) ->
+                prepaid += ActualPrepaid(bank(id), parseDirectiveAccount(last4), currency(currency).let { money(amount, it) })
+                return true
+            }
+            return false
+        }
+
+        fun build(): StatementActuals? {
+            if (balances.isEmpty() && loans.isEmpty() && payLater.isEmpty() && prepaid.isEmpty() && closed.isEmpty()) return null
+            // A list cut short would close every order it lost.
+            if (payLater.any { (service, orders) -> orders.size != counts[service] }) fail(StatementRejection.TRUNCATED)
+            // One loan cannot be over and still have something to pay.
+            if (closed.any { it in loans }) fail(StatementRejection.AMBIGUOUS_HEADER)
+            return StatementActuals(at ?: fail(StatementRejection.AMBIGUOUS_HEADER), balances, loans, payLater, prepaid, closed)
+        }
+    }
+
+    /** `firstDue;count;amount;name`, or as many amounts as payments, `a|b|c`. */
+    private fun installments(account: StatementMatchPolicy.QualifiedAccount, raw: String): StatementInstallments {
+        val parts = raw.split(';').map { it.trim() }
+        if (parts.size != 4) fail(StatementRejection.AMBIGUOUS_HEADER)
+        val (first, count, amount, name) = parts
+        val payments = count.toIntOrNull()?.takeIf { it in 1..CanonicalStatementFormat.MAX_INSTALLMENTS } ?: fail(StatementRejection.OUT_OF_RANGE)
+        val amounts = amount.split('|').map { money(it.trim(), Currency.SAR) }
+        if (amounts.any { it.amount.signum() == 0 } || amounts.size != 1 && amounts.size != payments) fail(StatementRejection.OUT_OF_RANGE)
+        if (name.isEmpty() || name.length > CanonicalStatementFormat.MAX_REFERENCE_LENGTH || name.startsWith("=")) fail(StatementRejection.OUT_OF_RANGE)
+        return StatementInstallments(account, name, parseCoverageDate(first), if (amounts.size == 1) List(payments) { amounts.single() } else amounts)
     }
 
     private fun requireCoverage(periodStart: LocalDate?, periodEnd: LocalDate?): StatementCoverage {
@@ -496,6 +599,7 @@ class CanonicalCsvStatementParser : StatementParser {
     private companion object {
         const val MAX_COLUMNS: Int = 32
         const val YEAR_MIN: Int = 2000
+        val SERVICES: Set<String> = setOf("TAMARA", "TABBY")
         const val YEAR_MAX: Int = 2100
         val BANK_ID: Regex = Regex("^[A-Z][A-Z0-9_]{0,63}$")
         val ACCOUNT_MASKED: Regex = Regex("^[0-9A-Za-z*]{1,64}$")

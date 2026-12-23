@@ -52,6 +52,8 @@ class HistoryCorrection(
     private val reconcileAll: suspend () -> ReconciliationReport,
     private val updateReviews: suspend (ReconciliationReport) -> Unit,
     private val inTransaction: suspend (suspend () -> Unit) -> Unit,
+    /** Messages whose movement the bank's own statement corrected: they stay as the statement says. */
+    private val heldByStatement: () -> Set<String> = { emptySet() },
 ) {
     suspend fun run(): HistoryCorrectionResult {
         upgradeRules()
@@ -100,6 +102,7 @@ class HistoryCorrection(
         val own = reviews.listAll().filter { it.resolutionKind != null && it.resolutionKind != ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED }
             .mapTo(hashSetOf()) { it.rawSmsId }
         rawMessages.listIdsByReceivedAt().chunked(BATCH).forEach { ids -> corrections.listForRawSmsIds(ids).mapTo(own) { it.targetRawSmsId } }
+        own += heldByStatement()
         val shared = own.chunked(BATCH).flatMapTo(hashSetOf()) { transactions.listTransactionIdsForRawSmsIds(it) }
         return own + shared.chunked(BATCH).flatMap { transactions.listRawSmsIdsForTransactions(it) }
     }

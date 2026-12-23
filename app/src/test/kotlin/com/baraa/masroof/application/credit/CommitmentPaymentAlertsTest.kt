@@ -46,6 +46,26 @@ class CommitmentPaymentAlertsTest {
     }
 
     @Test
+    fun severalShortPaymentsAreOneAlertThatSaysWhatIsMissingForAll() {
+        val tied = row("schedule:x#1", today.plusDays(4), CommitmentDashboardSource.SCHEDULE, amount = "900", accountKey = "BANK_A:1111")
+        val rows = listOf(row("first", today.plusDays(2), amount = "600"), tied, row("last", today.plusDays(5), amount = "100"))
+        val alert = CommitmentPaymentAlerts.alerts(rows, listOf(balance("1111", "0"), balance("2222", "500")), today).single()
+        assertEquals(listOf("name-first", "name-schedule:x#1", "name-last"), alert.payments.map { it.name })
+        assertEquals("1100.00", alert.amount.toPlainString())
+        assertEquals("500.00", alert.available!!.toPlainString())
+        assertEquals(today.plusDays(2), alert.payBy)
+        // Enough in all, not in the accounts the payments are taken from: what those two lack.
+        val other = tied.copy(key = "schedule:y#1", accountKey = "BANK_A:3333")
+        val split = CommitmentPaymentAlerts.alerts(listOf(tied, other), listOf(balance("1111", "100"), balance("3333", "0"), balance("2222", "9000")), today).single()
+        assertEquals("1700.00", split.amount.toPlainString())
+        // One is paid: the alert for the rest takes the place of the one on screen.
+        val on = CommitmentPaymentAlerts.change(listOf(alert), emptySet(), postNew = true).active
+        val next = CommitmentPaymentAlerts.change(CommitmentPaymentAlerts.alerts(rows.drop(1), listOf(balance("1111", "0"), balance("2222", "500")), today), on, postNew = true)
+        assertEquals(on, next.cancel)
+        assertEquals(1, next.active.size)
+    }
+
+    @Test
     fun afterItsDateWithNoDebit_asksWhetherItWasTaken_forTenDays() {
         val rows = listOf(row("yesterday", today.minusDays(1)), row("old", today.minusDays(11)), row("today", today),
             row("paid", today.minusDays(2), status = CommitmentPaymentStatus.PAID),

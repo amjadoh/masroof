@@ -108,6 +108,11 @@ object FinanceSync {
     /** After SMS processing: a short delay so a burst of messages goes as one send of the recent records. */
     fun onNewRecord(ctx: Context) { if (enabled(ctx)) enqueue(ctx, 30, recent = true) }
 
+    /** A statement may add, correct or take off movements of any month, so everything is sent again, with what is gone taken back. */
+    fun onStatement(ctx: Context) { if (enabled(ctx)) enqueue(ctx, 5, recent = false) }
+
+    private fun sentRows(ctx: Context) = SentRows(java.io.File(ctx.filesDir, "finance-sync/sent.json"))
+
     private fun enqueue(ctx: Context, delaySeconds: Long, recent: Boolean) {
         WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<FinanceSyncWorker>().setInitialDelay(delaySeconds, TimeUnit.SECONDS)
@@ -143,19 +148,30 @@ object FinanceSync {
                         com.baraa.masroof.application.credit.CardCompanionWorkflow.cardKey(bank, last4)).limitHalalas
                 }
             }
+            val sent = sentRows(ctx).load()
+            val remembered = sent.toMutableMap()
             val batches = container.databaseAccessGate.withAccess {
-                val txs = if (recent) db.financialTransactionDao().listOccurredBetween(now.minusSeconds(RECENT_DAYS * 86400).toEpochMilli(), now.toEpochMilli() + 1)
-                else db.financialTransactionDao().listAll()
+                val every = db.financialTransactionDao().listAll()
+                // Without a memory of what was sent, only a whole send can start one.
+                val since = now.minusSeconds(RECENT_DAYS * 86400).toEpochMilli()
+                val txs = if (recent && sent.isNotEmpty()) every.filter { it.occurredAtEpochMillis in since..now.toEpochMilli() } else every
+                val here = every.mapTo(hashSetOf()) { FinanceExport.uid(it.id) }
+                val gone = sent.filterKeys { it !in here }
+                txs.mapNotNull(FinanceExport::transaction).forEach { remembered[SentRows.uid(it)] = SentRows.remember(it) }
+                remembered.keys.removeAll(gone.keys)
                 val labels = buildMap {
                     db.cardRegistryDao().listAll().forEach { c -> c.displayName?.let { put("card:${c.bankId.replace(Regex("[^A-Za-z0-9_.-]"), "").take(20)}:${c.last4}", it) } }
                     db.accountRegistryDao().listAll().forEach { a -> val l4 = FinanceExport.last4(a.maskedNumber); if (l4 != null) a.displayName?.let { put("account:${a.bankId.replace(Regex("[^A-Za-z0-9_.-]"), "").take(20)}:$l4", it) } }
                 }
-                FinanceExport.batches(txs, db.parsedEventDao().listBalanceFacts(), db.commitmentDao().listAll(), now, labels, extras) to txs.size
+                FinanceExport.batches(txs, db.parsedEventDao().listBalanceFacts(), db.commitmentDao().listAll(), now, labels, extras,
+                    gone.mapNotNull { (uid, kept) -> SentRows.voided(uid, kept) }) to txs.size
             }
             batches.first.forEach { body ->
                 val reply = ctx.contentResolver.call(Uri.parse("content://${r.authority}"), "push", null, Bundle().apply { putString("payload", body) })
                 check(reply?.getBoolean("ok") == true) { "refused" }
             }
+            // Remembered only once all of it arrived; otherwise the next send takes the same rows back again.
+            sentRows(ctx).save(remembered)
             batches.second
         }
         prefs(ctx).edit().putString("last", result.fold({ "ok|${System.currentTimeMillis()}|$it" }, { "fail|${System.currentTimeMillis()}|${it.message ?: "error"}" })).apply()

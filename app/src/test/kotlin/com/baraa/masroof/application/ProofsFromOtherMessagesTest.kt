@@ -584,6 +584,14 @@ class ProofsFromOtherMessagesTest {
         assertEquals(0, c.autoReviewWorkflow.needsYou().total)
         assertEquals(0, c.notificationCenterMetricsWorkflow.unregisteredCardCount())
         assertEquals(2, c.financialTransactionRepository.listAll().size)
+        // It is in the log. Taken back, the card is someone else's: what it spent leaves, and it is not taken again.
+        val added = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.CARD_ADDED }
+        assertEquals("4545", added.accountLast4)
+        assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(added.id))
+        settle(c)
+        assertEquals(OwnershipStatus.EXTERNAL, card(c, STC, "4545")?.ownership)
+        assertTrue(c.financialTransactionRepository.listAll().isEmpty())
+        assertEquals(0, c.autoReviewWorkflow.needsYou().total)
     }
 
     @Test
@@ -632,18 +640,20 @@ class ProofsFromOtherMessagesTest {
         // An equal purchase he already saw beside the line: two purchases, both count.
         val seen = c.send("seen", STC_SENDER, mada("37", day = "02"), at("2026-10-02T15:06:00Z"))
         val beside = line(c, "beside", "37.00", "2026-10-02T09:00:00Z")
-        val waiting = line(c, "waiting", "12.00", "2026-10-11T09:00:00Z")
+        val waiting = line(c, "waiting", "12.00", "2026-10-13T09:00:00Z")
+        // A purchase made the day after a line is another one, whatever its amount.
+        val earlier = line(c, "earlier", "12.00", "2026-10-11T09:00:00Z")
         val far = line(c, "far", "12.00", "2026-10-20T09:00:00Z")
-        val twin = line(c, "twin", "50.00", "2026-10-15T09:00:00Z")
+        val twin = line(c, "twin", "50.00", "2026-10-16T09:00:00Z")
         settle(c)
-        // The statement prints the account; the message names the card that debits it, a day later.
+        // The statement prints the account; the message names the card that debits it, a day before the bank prints it.
         val late = c.send("late", STC_SENDER, mada("12"), at("2026-10-12T15:06:00Z"))
         // Two movements fit one line: nothing is guessed.
         c.send("twin-1", STC_SENDER, mada("50", day = "15"), at("2026-10-15T15:06:00Z"))
         c.send("twin-2", STC_SENDER, mada("50", day = "16"), at("2026-10-16T15:06:00Z"))
         settle(c)
         suspend fun there(id: String) = c.financialTransactionRepository.getById(id) != null
-        assertEquals(listOf(true, false, true, true), listOf(beside, waiting, far, twin).map { there(it) })
+        assertEquals(listOf(true, false, true, true, true), listOf(beside, waiting, earlier, far, twin).map { there(it) })
         c.posted(seen); c.posted(late)
         val covered = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.STATEMENT_LINE_COVERED }
         assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(covered.id))

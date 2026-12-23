@@ -30,7 +30,8 @@ import java.time.ZoneId
 
 /**
  * Two alerts about a payment, each shown once and taken down by itself:
- * - in the [SHORT_DAYS] days before its date, when the money in the accounts does not cover it;
+ * - in the [SHORT_DAYS] days before its date, when the money in the accounts does not cover it; several such payments make
+ *   one alert that says what is missing for all of them;
  * - "was it taken?" in the [ASK_DAYS] days after its date, when no debit message arrived.
  *
  * Both go away as soon as the debit is recorded (the row is paid), and the first also when the balance covers it again.
@@ -47,7 +48,9 @@ object CommitmentPaymentAlerts {
 
     data class Alert(val key: String, val kind: Kind, val name: String, val amount: BigDecimal, val payBy: LocalDate,
         /** For [Kind.SHORT_BALANCE]: what the accounts hold against this payment and the ones before it. */
-        val available: BigDecimal? = null)
+        val available: BigDecimal? = null,
+        /** The payments of one alert for several, in order; [amount] is then what is missing for all, and [payBy] the first date. */
+        val payments: List<Alert> = emptyList())
 
     /**
      * The alerts that hold on [today]. Money is counted in riyals only. A payment is short when the payments due up
@@ -64,10 +67,10 @@ object CommitmentPaymentAlerts {
         val byAccount = sar.associate { "${it.bank.id}:${it.maskedNumber}" to it.balance.amount }
         val total = sar.filter { it.balance.amount.signum() > 0 }.fold(BigDecimal.ZERO) { sum, it -> sum.add(it.balance.amount) }
 
+        var needAll = BigDecimal.ZERO
+        val needByAccount = hashMapOf<String, BigDecimal>()
         val short = buildList {
             if (sar.isEmpty()) return@buildList
-            var needAll = BigDecimal.ZERO
-            val needByAccount = hashMapOf<String, BigDecimal>()
             dues.filter { it.state == DueState.UPCOMING && (it.daysUntil ?: -1L) in 0L..SHORT_DAYS }
                 .sortedWith(compareBy<CommitmentDue>({ it.dueDate }, { it.key }))
                 .forEach { due ->
@@ -91,8 +94,15 @@ object CommitmentPaymentAlerts {
         val ask = dues.filter { it.state == DueState.OVERDUE && it.source != CommitmentDashboardSource.CREDIT_CARD }
             .filter { due -> (due.daysUntil ?: 0L) in -ASK_DAYS..-1L }
             .map { due -> Alert("ask:${due.key}:${due.dueDate}", Kind.ASK_TAKEN, due.name, due.amount.amount, due.dueDate!!) }
-        return short + ask
+        // Missing from all the money he has, or from the accounts that must hold their own payments, whichever is more.
+        val missing = maxOf(needAll - total, needByAccount.entries.fold(BigDecimal.ZERO) { sum, (account, need) -> sum + (need - byAccount.getValue(account).max(BigDecimal.ZERO)).max(BigDecimal.ZERO) })
+        return together(short, missing, total) + ask
     }
+
+    /** One alert for all that is short; its key changes with the payments in it, so the one on screen is replaced. */
+    private fun together(short: List<Alert>, missing: BigDecimal, total: BigDecimal): List<Alert> = if (short.size < 2) short else
+        listOf(Alert("short:" + short.joinToString("+") { it.key.removePrefix("short:") }, Kind.SHORT_BALANCE, "", missing.setScale(2, RoundingMode.HALF_EVEN),
+            short.first().payBy, total.setScale(2, RoundingMode.HALF_EVEN), short))
 
     /** What to post and what to take down, given the alerts already on screen ([active]). */
     data class Change(val post: List<Alert>, val cancel: Set<String>, val active: Set<String>)
@@ -143,7 +153,11 @@ object CommitmentPaymentAlerts {
         val posted = linkedSetOf<String>()
         for (alert in alerts) {
             val amount = "${alert.amount.setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR"
-            val (title, text) = when (alert.kind) {
+            fun riyals(value: BigDecimal?) = "${(value ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR"
+            val (title, text) = if (alert.payments.isNotEmpty()) context.getString(R.string.payment_alert_short_many_title, riyals(alert.amount), alert.payBy.toString()) to
+                (alert.payments.map { context.getString(R.string.payment_alert_short_many_line, it.name, riyals(it.amount), it.payBy.toString()) } +
+                    context.getString(R.string.payment_alert_short_many_held, riyals(alert.available))).joinToString("\n")
+            else when (alert.kind) {
                 Kind.SHORT_BALANCE -> context.getString(R.string.payment_alert_short_title) to context.getString(
                     R.string.payment_alert_short_text, alert.name, amount, alert.payBy.toString(),
                     "${(alert.available ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR")

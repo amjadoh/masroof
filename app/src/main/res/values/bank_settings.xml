@@ -35,7 +35,6 @@
     <string name="settings_data_tools_hint">إعادة تحليل الرسائل المخزنة ومراجعة تحويلات العملات</string>
     <string name="settings_corrections_scope">هذه الصفحة تعرض أثر التصحيحات على مستوى التطبيق. تعليم حقول الرسالة واعتماد النمط متاحان داخل كل بنك.</string>
     <string name="settings_current_version">الإصدار الحالي: %1$s</string>
-    <string name="settings_statement_bank_scope_hint">يجب أن يطابق البنك في الملف البنك المحدد هنا. تُقارن الحسابات المملوكة والمسجلة فقط.</string>
     <string name="settings_add_account_manual">إضافة حساب يدويًا</string>
     <string name="settings_add_card_manual">إضافة بطاقة يدويًا</string>
     <string name="settings_manual_last4">آخر أربعة أرقام</string>

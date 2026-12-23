@@ -47,7 +47,7 @@ import com.baraa.masroof.presentation.review.ReviewRoute
 import com.baraa.masroof.presentation.review.ReviewViewModel
 import com.baraa.masroof.presentation.settings.SettingsRoute
 import com.baraa.masroof.presentation.settings.SettingsViewModel
-import com.baraa.masroof.presentation.statement.StatementReconciliationViewModel
+import com.baraa.masroof.presentation.statement.StatementUploadViewModel
 
 /**
  * Minimal root composition: onboarding while incomplete, dashboard + review after HOME.
@@ -59,7 +59,7 @@ fun MasroofRoot(
     dashboardViewModel: DashboardViewModel,
     reviewViewModel: ReviewViewModel,
     settingsViewModel: SettingsViewModel,
-    statementReconciliationViewModel: StatementReconciliationViewModel,
+    statementUploadViewModel: StatementUploadViewModel,
     notificationCenterViewModel: NotificationCenterViewModel,
     onRequestPermissions: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -141,7 +141,7 @@ fun MasroofRoot(
                 dashboardViewModel = dashboardViewModel,
                 reviewViewModel = reviewViewModel,
                 settingsViewModel = settingsViewModel,
-                statementReconciliationViewModel = statementReconciliationViewModel,
+                statementUploadViewModel = statementUploadViewModel,
                 notificationCenterViewModel = notificationCenterViewModel,
                 onRequestPermissions = onRequestPermissions,
                 onOpenAppSettings = onOpenAppSettings,
@@ -171,7 +171,7 @@ private fun MasroofContent(
     dashboardViewModel: DashboardViewModel,
     reviewViewModel: ReviewViewModel,
     settingsViewModel: SettingsViewModel,
-    statementReconciliationViewModel: StatementReconciliationViewModel,
+    statementUploadViewModel: StatementUploadViewModel,
     notificationCenterViewModel: NotificationCenterViewModel,
     onRequestPermissions: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -263,6 +263,16 @@ private fun MasroofContent(
         push(HomeDestination.Settings)
     }
 
+    // Statements shared from another app open their own page, wherever the owner was.
+    val statementsReceived by statementUploadViewModel.received.collectAsState()
+    LaunchedEffect(statementsReceived, onboardingState.step) {
+        if (onboardingState.step != OnboardingStep.HOME || !statementsReceived) return@LaunchedEffect
+        statementUploadViewModel.onOpened()
+        openSettings(launch = SettingsLaunchRequest(SettingsDestination.StatementReconciliation))
+    }
+    val statementState by statementUploadViewModel.uiState.collectAsState()
+    LaunchedEffect(dashboardState.glance) { statementUploadViewModel.refresh() }
+
     val notificationExternalState = notificationCenterExternalState(
         dashboardState = dashboardState,
         settingsState = settingsState,
@@ -308,7 +318,15 @@ private fun MasroofContent(
             settingsState.bankCatalog?.banks.orEmpty().mapNotNull { bank -> bank.displayName?.let { bank.bankId to it } }.toMap()) {
         destinationStateHolder.SaveableStateProvider(top.id) {
         when (top.destination) {
-            HomeDestination.Dashboard -> Box {
+            HomeDestination.Dashboard -> androidx.compose.runtime.CompositionLocalProvider(
+                com.baraa.masroof.presentation.statement.LocalStatementAsk provides remember(statementState.drifted, statementState.prepaid, ledgerWork, stack) {
+                    com.baraa.masroof.presentation.statement.StatementAsk(
+                        // Figures that still move are not compared with the bank's.
+                        statementState.drifted.firstOrNull().takeUnless { ledgerWork.countsWait }, statementState.prepaid) {
+                        openSettings(launch = SettingsLaunchRequest(SettingsDestination.StatementReconciliation))
+                    }
+                },
+            ) { Box {
                 DashboardRoute(
                 viewModel = dashboardViewModel,
                 onOpenAllTransactions = { push(HomeDestination.AllTransactions) },
@@ -349,7 +367,7 @@ private fun MasroofContent(
                         dashboardViewModel::markSelectedTransactionAsCommitment, overlayOnList = true,
                         onUndoReclassify = dashboardViewModel::undoLastReclassify)
                 }
-            }
+            } }
             HomeDestination.AccountsSummary -> AccountsSummaryRoute(
                 viewModel = dashboardViewModel,
                 onBack = ::pop,
@@ -460,7 +478,7 @@ private fun MasroofContent(
                 viewModel = settingsViewModel,
                 // The home guide only shows on the dashboard, so this clears history like the Home tab.
                 onShowGuideAgain = { onboardingViewModel.setHomeGuideSeen(false); onStackChange(switchHomeTab(stack, HomeDestination.Dashboard)) },
-                statementReconciliationViewModel = statementReconciliationViewModel,
+                statementUploadViewModel = statementUploadViewModel,
                 reviewRequiredCount = dashboardState.summary?.reviewRequiredCount ?: 0,
                 pendingLaunch = pendingSettingsLaunch,
                 onPendingLaunchConsumed = { pendingSettingsLaunch = null },

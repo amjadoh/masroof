@@ -227,16 +227,19 @@ class PackageDependencyRulesTest {
     }
 
     @Test
-    fun statementReconciliation_readsLedgerWithoutWritingIt() {
+    fun statementPlanning_readsLedgerWithoutWritingIt() {
         val files = listOf(
-            "StatementReconciliationService.kt",
-            "ImportStatementUseCase.kt",
-            "StatementReconciliationWorkflow.kt",
+            "StatementPlanner.kt",
+            "StatementFacts.kt",
+            "StatementLineReading.kt",
+            "BalanceDrift.kt",
         ).map { File(sourceRoot, "application/statement/$it") }
         val writes = listOf(
             ".save(",
+            ".saveWithoutSms(",
             ".update(",
             ".updateAppliedExchangeRate(",
+            ".deleteWithoutSms(",
             ".deleteIfExclusiveRawSmsLink(",
             ".unlinkRawSms(",
             ".linkRawSmsIfAbsent(",

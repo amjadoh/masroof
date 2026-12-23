@@ -618,6 +618,8 @@ class AnalyticsJourneyTest {
                 keepsObservationWhileRefreshing(workflow) { compose.onNodeWithTag("lab-evidence-observed-0").assertExists() }
                 compose.onNodeWithTag("lab-evidence-observed-0").performScrollTo().assertIsDisplayed().performClick()
                 assertEquals("observed-0", opened)
+                // The earlier purchases are a list of their own, read apart from the first one.
+                compose.waitUntil(30_000) { compose.onAllNodesWithTag("lab-evidence-observed-6").fetchSemanticsNodes().size == 1 }
                 compose.onNodeWithTag("lab-evidence-observed-6").performScrollTo().assertIsDisplayed()
                 screen("$locale-${if (isDark) "dark" else "light"}-personal-spending-evidence")
                 compose.onNodeWithContentDescription(text(R.string.lab_analysis_back, locale)).performClick()

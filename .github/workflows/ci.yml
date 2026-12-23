@@ -65,6 +65,12 @@ jobs:
         with:
           cmdline-tools-version: '16111833' # 23.0
       - run: echo "sdk.dir=${ANDROID_SDK_ROOT}" > local.properties
+      # Robolectric fetches its Android images while the tests run; one refused download fails every class that needs it.
+      - name: Keep Robolectric's Android images
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
       - run: sudo install -d -m 0777 /opt/cursor/artifacts
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :bank-engine:test :finance-core:test :ml-assist:test --stacktrace

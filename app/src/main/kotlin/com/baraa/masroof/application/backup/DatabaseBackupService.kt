@@ -52,6 +52,10 @@ class DatabaseBackupService(
     /** Production uses [BackupEnvelope.DEFAULT_ITERATIONS]. Tests inject a lower count. */
     private val kdfIterations: Int = BackupEnvelope.DEFAULT_ITERATIONS,
     private val databaseAccessGate: DatabaseAccessGate = DatabaseAccessGate(),
+    /** Only for a backup the owner picked, never for the ledger kept before a correction. */
+    private val beforeImportedInstall: () -> Unit = {},
+    /** Once the new ledger and its settings are in place for good. */
+    private val afterInstalled: () -> Unit = {},
 ) : DatabaseBackupGateway {
     private val operationMutex = Mutex()
     init {
@@ -208,8 +212,7 @@ class DatabaseBackupService(
         val secret = passphrase.copyOf()
         passphrase.fill('\u0000')
         var staging: File? = null
-        var closed = false
-        var restartAttempted = false
+        val progress = InstallProgress()
         var handledFailure = false
         return try {
             val raw = appContext.contentResolver.openInputStream(source)
@@ -287,78 +290,9 @@ class DatabaseBackupService(
                 BackupPackageCodec.decodePreferences(prefsFile.readText())
             }.getOrElse { return BackupImportOutcome.InvalidPackage }
 
-            checkpointWal()
-            databaseAccessGate.retire()
-            closed = true
-            closeDatabase()
-
-            val liveDb = appContext.getDatabasePath(MasroofDatabase.NAME)
-            val databasesDir = liveDb.parentFile ?: error("Database directory missing")
-            databasesDir.mkdirs()
-            DatabaseRestoreRecovery.recover(appContext)
-            val incoming = DatabaseRestoreRecovery.incomingFile(liveDb)
-            discardDatabaseFiles(incoming)
-            try {
-                dbFile.copyTo(incoming, overwrite = false)
-                openAndValidate(incoming)
-                val preservedRollback = DatabaseRestoreRecovery.hasPreexistingRollback(liveDb)
-                DatabaseRestoreRecovery.writeSnapshots(
-                    live = liveDb,
-                    original = DatabaseRestoreRecovery.capturePreferences(appContext),
-                    incoming = DatabaseRestoreRecovery.incomingPreferences(preferences),
-                )
-                DatabaseRestoreRecovery.writeJournal(
-                    liveDb,
-                    DatabaseRestoreRecovery.Stage.PREPARED,
-                    preservedRollback,
-                )
-                if (preservedRollback) {
-                    DatabaseRestoreRecovery.preserveExistingRollback(liveDb)
-                }
-                afterRestoreStage(DatabaseRestoreRecovery.Stage.PREPARED)
-                beforeValidatedInstall()
-                if (!incoming.isFile) {
-                    error("Validated import file missing")
-                }
-                DatabaseRestoreRecovery.parkOriginal(liveDb)
-                DatabaseRestoreRecovery.writeJournal(
-                    liveDb,
-                    DatabaseRestoreRecovery.Stage.OLD_PARKED,
-                    preservedRollback,
-                )
-                afterRestoreStage(DatabaseRestoreRecovery.Stage.OLD_PARKED)
-                if (!incoming.renameTo(liveDb)) {
-                    error("Cannot replace the live database")
-                }
-                deleteSidecarFiles(incoming)
-                DatabaseRestoreRecovery.writeJournal(
-                    liveDb,
-                    DatabaseRestoreRecovery.Stage.NEW_INSTALLED,
-                    preservedRollback,
-                )
-                afterRestoreStage(DatabaseRestoreRecovery.Stage.NEW_INSTALLED)
-                restorePreferences(preferences)
-                resetMaintenanceMarkers()
-                DatabaseRestoreRecovery.writeJournal(
-                    liveDb,
-                    DatabaseRestoreRecovery.Stage.COMMITTED,
-                    preservedRollback,
-                )
-                afterRestoreStage(DatabaseRestoreRecovery.Stage.COMMITTED)
-                // The import is committed; a staging cleanup error must not report it as failed. The finally block retries it.
-                runCatching { SensitiveFileCleanup.delete(packageDir) }
-                if (!DatabaseRestoreRecovery.cleanupCommitted(appContext, liveDb)) {
-                    error("Imported database failed verification; original database restored")
-                }
+            installOnIo(dbFile, preferences, progress, beforeImportedInstall) {
                 secret.fill('\u0000')
-                appLogService?.info(AppLogCategories.BACKUP, "Database import succeeded; restart required")
-                restartAttempted = true
-                restart(BackupImportOutcome.SuccessNeedsRestart)
-                BackupImportOutcome.SuccessNeedsRestart
-            } catch (error: Exception) {
-                if (incoming.exists()) discardDatabaseFiles(incoming)
-                DatabaseRestoreRecovery.failImport(appContext, liveDb)
-                throw error
+                SensitiveFileCleanup.delete(packageDir)
             }
         } catch (error: BackupArchiveException) {
             handledFailure = true
@@ -381,7 +315,115 @@ class DatabaseBackupService(
                 }
             }
             // A failed install may have closed Room too. Clean sensitive bytes before a fresh process.
-            if (closed && handledFailure && !restartAttempted) restart(BackupImportOutcome.Failed)
+            if (progress.closed && handledFailure && !progress.restartAttempted) restart(BackupImportOutcome.Failed)
+        }
+    }
+
+    private class InstallProgress { var closed = false; var restartAttempted = false }
+
+    /**
+     * Puts [dbFile] and [preferences] in place of the live ones and restarts. The live ledger is parked first and comes
+     * back by itself when any step fails or the process ends in between.
+     */
+    private fun installOnIo(dbFile: File, preferences: BackupPreferencesSnapshot, progress: InstallProgress, beforeThis: () -> Unit,
+        cleanStaging: () -> Unit): BackupImportOutcome {
+        checkpointWal()
+        databaseAccessGate.retire()
+        progress.closed = true
+        closeDatabase()
+
+        val liveDb = appContext.getDatabasePath(MasroofDatabase.NAME)
+        val databasesDir = liveDb.parentFile ?: error("Database directory missing")
+        databasesDir.mkdirs()
+        DatabaseRestoreRecovery.recover(appContext)
+        val incoming = DatabaseRestoreRecovery.incomingFile(liveDb)
+        discardDatabaseFiles(incoming)
+        return try {
+            dbFile.copyTo(incoming, overwrite = false)
+            openAndValidate(incoming)
+            val preservedRollback = DatabaseRestoreRecovery.hasPreexistingRollback(liveDb)
+            DatabaseRestoreRecovery.writeSnapshots(
+                live = liveDb,
+                original = DatabaseRestoreRecovery.capturePreferences(appContext),
+                incoming = DatabaseRestoreRecovery.incomingPreferences(preferences),
+            )
+            DatabaseRestoreRecovery.writeJournal(
+                liveDb,
+                DatabaseRestoreRecovery.Stage.PREPARED,
+                preservedRollback,
+            )
+            if (preservedRollback) {
+                DatabaseRestoreRecovery.preserveExistingRollback(liveDb)
+            }
+            afterRestoreStage(DatabaseRestoreRecovery.Stage.PREPARED)
+            beforeThis()
+            beforeValidatedInstall()
+            if (!incoming.isFile) {
+                error("Validated import file missing")
+            }
+            DatabaseRestoreRecovery.parkOriginal(liveDb)
+            DatabaseRestoreRecovery.writeJournal(
+                liveDb,
+                DatabaseRestoreRecovery.Stage.OLD_PARKED,
+                preservedRollback,
+            )
+            afterRestoreStage(DatabaseRestoreRecovery.Stage.OLD_PARKED)
+            if (!incoming.renameTo(liveDb)) {
+                error("Cannot replace the live database")
+            }
+            deleteSidecarFiles(incoming)
+            DatabaseRestoreRecovery.writeJournal(
+                liveDb,
+                DatabaseRestoreRecovery.Stage.NEW_INSTALLED,
+                preservedRollback,
+            )
+            afterRestoreStage(DatabaseRestoreRecovery.Stage.NEW_INSTALLED)
+            restorePreferences(preferences)
+            resetMaintenanceMarkers()
+            DatabaseRestoreRecovery.writeJournal(
+                liveDb,
+                DatabaseRestoreRecovery.Stage.COMMITTED,
+                preservedRollback,
+            )
+            afterRestoreStage(DatabaseRestoreRecovery.Stage.COMMITTED)
+            // Only for a ledger that is here to stay: one put back by a stop before this still needs what is cleared.
+            runCatching { afterInstalled() }
+            // The import is committed; a staging cleanup error must not report it as failed. The finally block retries it.
+            runCatching { cleanStaging() }
+            if (!DatabaseRestoreRecovery.cleanupCommitted(appContext, liveDb)) {
+                error("Imported database failed verification; original database restored")
+            }
+            appLogService?.info(AppLogCategories.BACKUP, "Database import succeeded; restart required")
+            progress.restartAttempted = true
+            restart(BackupImportOutcome.SuccessNeedsRestart)
+            BackupImportOutcome.SuccessNeedsRestart
+        } catch (error: Exception) {
+            if (incoming.exists()) discardDatabaseFiles(incoming)
+            DatabaseRestoreRecovery.failImport(appContext, liveDb)
+            throw error
+        }
+    }
+
+    /**
+     * Puts back the ledger and formats [keepLedgerCopy] kept in [directory], through the same safe replacement a backup
+     * uses. The rest of the owner's settings stay as they are now. [onReturned] runs once it is in place for good.
+     */
+    suspend fun returnToLedgerCopy(directory: File, onReturned: () -> Unit): BackupImportOutcome = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            databaseAccessGate.withRestore {
+                val progress = InstallProgress()
+                try {
+                    val copy = File(directory, MasroofDatabase.NAME)
+                    check(readIdentityHash(copy) == MasroofDatabase.IDENTITY_HASH) { "The kept ledger is not whole" }
+                    val formats = File(directory, FORMATS_FILE).takeIf { it.isFile }?.readText()
+                    com.baraa.masroof.application.backup.MessagePatternBackup.validate(formats)
+                    installOnIo(copy, capturePreferences().copy(messagePatterns = formats), progress, beforeThis = {}, cleanStaging = onReturned)
+                } catch (error: Exception) {
+                    logImportFailure(BackupFailureCategory.IMPORT_FAILED, AppLogService.describe(error))
+                    if (progress.closed && !progress.restartAttempted) restart(BackupImportOutcome.Failed)
+                    BackupImportOutcome.Failed
+                }
+            }
         }
     }
 
@@ -895,6 +937,7 @@ class DatabaseBackupService(
     }
 
     companion object {
+        private const val FORMATS_FILE = "definitions.json"
         const val EXTRA_RESTORE_FAILED = "com.baraa.masroof.restore_failed"
         internal fun defaultRestartProcess(appContext: Context, failed: Boolean = false) {
             val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)

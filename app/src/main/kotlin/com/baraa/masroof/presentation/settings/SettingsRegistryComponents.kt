@@ -124,8 +124,15 @@ fun SettingsResumeTrackingButton(
 fun settingsBankLabel(bank: Bank): String =
     LocalSettingsBankNames.current[bank.id] ?: if (bank == Bank.BANK_ALJAZIRA) {
         stringResource(R.string.bank_aljazira)
+    } else if (bank.id == "BANK_OTHER") {
+        // His own account in a bank no message named: a transfer showed its last digits only.
+        stringResource(R.string.bank_not_named)
     } else if (bank == Bank.UNKNOWN) {
         stringResource(R.string.bank_unknown)
-    } else bank.id
+    } else BANKS_WITHOUT_MESSAGES[bank.id]?.let { stringResource(it) } ?: bank.id
+
+/** Banks an account may be in although the app reads no message of theirs, so the catalog has no name for them. */
+internal val BANKS_WITHOUT_MESSAGES = mapOf("BANK_ALRAJHI" to R.string.bank_alrajhi, "BANK_D360" to R.string.bank_d360,
+    "BANK_ANB" to R.string.bank_anb, "BANK_RIYAD" to R.string.bank_riyad, "BANK_BSF" to R.string.bank_bsf, "BANK_ALBILAD" to R.string.bank_albilad)
 
 internal val LocalSettingsBankNames = androidx.compose.runtime.staticCompositionLocalOf<Map<String, String>> { emptyMap() }

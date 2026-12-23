@@ -107,6 +107,9 @@ internal object FidelityFixtures {
             // Invented pay-later order and hand-typed financing: one payment each, with its number and what is left.
             CommitmentDashboardRow("schedule:order#2",CommitmentDashboardSource.SCHEDULE,"متجر الأثاث",money("300"),LocalDate.parse("2026-10-20"),CommitmentPaymentStatus.UNPAID,
                 scheduleId="order",installmentNumber=2,installmentCount=4,scheduleRemaining=money("900")),
+            // A pay-later payment whose day passed with no message about it: neither owed nor late.
+            CommitmentDashboardRow("schedule:quiet#1",CommitmentDashboardSource.SCHEDULE,"متجر الألعاب",money("75"),LocalDate.parse("2026-10-03"),CommitmentPaymentStatus.UNSEEN,
+                scheduleId="quiet",installmentNumber=1,installmentCount=4,scheduleRemaining=money("225")),
             CommitmentDashboardRow("schedule:car#3",CommitmentDashboardSource.SCHEDULE,"تمويل السيارة",money("1500"),LocalDate.parse("2026-10-25"),CommitmentPaymentStatus.UNPAID,
                 scheduleId="car",installmentNumber=3,installmentCount=12,scheduleRemaining=money("15000"))),
             money("6000"),money("2000"),money("4000"),Currency.SAR)
@@ -182,6 +185,70 @@ internal object FidelityFixtures {
         else -> LoansOverview(listOf(running), null, Currency.SAR, finished = listOf(
             ended("تمويل السيارة", LoanType.AUTO, "11400", "2026-08-04", LoanEndReason.PAID_DOWN),
             ended("تمويل الأثاث", LoanType.PERSONAL, "3800", "2026-05-19", LoanEndReason.OWNER_SAID)))
+    }
+
+    /** The upload page before a file is picked: one account whose bank wrote another balance, and an earlier upload to take back. */
+    fun statementPick() = com.baraa.masroof.presentation.statement.StatementUploadUiState(lastUploadAt = Instant.parse("2026-10-02T09:00:00Z"),
+        drifted = listOf(com.baraa.masroof.application.statement.DriftedAccount("BANK_SNB", "5555", java.math.BigDecimal("40.00"))))
+
+    /** Three invented decisions: a card taken from the account it debits, a statement line its message replaced, one taken back. */
+    fun decisions(): List<com.baraa.masroof.application.review.auto.AutoDecisionView> {
+        fun one(id: String, kind: com.baraa.masroof.application.review.auto.AutoDecisionKind, amount: String?, last4: String?, undone: Boolean = false) =
+            com.baraa.masroof.application.review.auto.AutoDecisionView(id, kind, Instant.parse("2026-10-12T09:00:00Z"), "BANK_SNB", null, amount?.let(::money), null, null, last4, 1, 1, undone)
+        return listOf(one("card", com.baraa.masroof.application.review.auto.AutoDecisionKind.CARD_ADDED, null, "4545"),
+            one("line", com.baraa.masroof.application.review.auto.AutoDecisionKind.STATEMENT_LINE_COVERED, "64", null),
+            one("format", com.baraa.masroof.application.review.auto.AutoDecisionKind.PATTERN_APPROVED, null, "5555", undone = true))
+    }
+
+    /** Many statements at once, with long names, large amounts and long file names: what the page must still hold. */
+    fun statementPlanFull(): com.baraa.masroof.presentation.statement.StatementUploadUiState {
+        val small = statementPlan()
+        val shop = "شركة الاختبار التجارية المحدودة لبيع الأجهزة المنزلية والكهربائية فرع المدينة"
+        fun many(rows: List<com.baraa.masroof.presentation.statement.StatementRowUi>, count: Int, tag: String) = (0 until count).map { i ->
+            rows[i % rows.size].let { row -> row.copy(id = "$tag$i", name = if (i % 3 == 0) shop else row.name, amount = if (i % 4 == 0) SignedMoneyAmount(java.math.BigDecimal("1234567.89"), Currency.SAR) else row.amount) } }
+        return small.copy(lines = 725, accounts = (small.accounts + small.accounts + small.accounts.take(2)).mapIndexed { i, account ->
+            account.copy(number = "100$i", after = if (i % 2 == 0) SignedMoneyAmount(java.math.BigDecimal("-1234567.89"), Currency.SAR) else account.after) },
+            missing = many(small.missing, 24, "m"), corrected = many(small.corrected, 8, "c"), appOnly = many(small.appOnly, 6, "o"), ignored = many(small.appOnly, 2, "i"), undetermined = many(small.appOnly, 3, "u"),
+            refused = small.refused + com.baraa.masroof.application.statement.RefusedStatement("Account_Statement_of_the_whole_year_exported_from_the_bank_application_final_copy.pdf",
+                com.baraa.masroof.domain.statement.StatementRejection.TRUNCATED))
+    }
+
+    /** The same home with D360 first: an account only its file told of. */
+    fun withSilentBank(state: DashboardUiState): DashboardUiState {
+        val silent = Bank("BANK_D360")
+        val snb = Bank("BANK_SNB")
+        val today = LocalDate.now()
+        return state.copy(glance = MoneyAtAGlance.from(balances = listOf(AccountBalance(silent, "1234", signed("642.60"), today, signed("0")), AccountBalance(snb, "2222", signed("318.40"), today, signed("0"))),
+            owned = listOf(silent to "1234", snb to "2222"), month = MonthFlow(money("3000"), money("1200")), commitments = emptyList(), today = today, monthEnd = today.plusDays(12), cards = emptyList()))
+    }
+
+    fun prepaidBesideCash() = com.baraa.masroof.presentation.statement.StatementAsk(null, listOf(
+        com.baraa.masroof.domain.statement.ActualPrepaid(Bank("BANK_ALINMA"), "4646", com.baraa.masroof.core.money.Money.of("22.30", Currency.USD), java.time.Instant.parse("2026-10-31T09:00:00Z")),
+        com.baraa.masroof.domain.statement.ActualPrepaid(Bank("BANK_ALINMA"), "4646", money("3.50")))) {}
+
+    /** An invented plan for two statements picked together, with one file that could not be read. */
+    fun statementPlan(): com.baraa.masroof.presentation.statement.StatementUploadUiState {
+        fun riyals(value: String) = SignedMoneyAmount(java.math.BigDecimal(value), Currency.SAR)
+        fun row(id: String, name: String?, type: FinancialTransactionType, day: Int, amount: String, was: String? = null) =
+            com.baraa.masroof.presentation.statement.StatementRowUi(id, name, type, LocalDate.of(2026, 10, day), riyals(amount), was?.let(::riyals))
+        return com.baraa.masroof.presentation.statement.StatementUploadUiState(
+            step = com.baraa.masroof.presentation.statement.StatementUploadStep.PREVIEW, lines = 64, actualOn = LocalDate.of(2026, 10, 31),
+            balances = listOf(com.baraa.masroof.presentation.statement.ActualFigureUi(Bank("BANK_SNB"), "5555", riyals("4180.00"), riyals("4210.75")),
+                com.baraa.masroof.presentation.statement.ActualFigureUi(Bank("BANK_ALINMA"), "4646", riyals("120.00"), riyals("120.00")),
+                com.baraa.masroof.presentation.statement.ActualFigureUi(Bank("BANK_ALRAJHI"), "2222", null, riyals("0.00"), isNew = true)),
+            loans = listOf(com.baraa.masroof.presentation.statement.ActualFigureUi(Bank("BANK_SNB"), null, riyals("9100.00"), riyals("9000.00")),
+                com.baraa.masroof.presentation.statement.ActualFigureUi(Bank("BANK_SAB"), null, null, null)),
+            orders = listOf(com.baraa.masroof.application.statement.PlannedOrder("متجر الاختبار", com.baraa.masroof.application.statement.PlannedOrder.Change.OVER, money("120.00")),
+                com.baraa.masroof.application.statement.PlannedOrder("محل التجربة", com.baraa.masroof.application.statement.PlannedOrder.Change.NEW, money("240.00"))),
+            accounts = listOf(
+                com.baraa.masroof.presentation.statement.StatementAccountUi(Bank("BANK_SNB"), "5555", false, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), riyals("4210.75")),
+                com.baraa.masroof.presentation.statement.StatementAccountUi(Bank("BANK_SAB"), "9999", true, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), riyals("1850.00")),
+                com.baraa.masroof.presentation.statement.StatementAccountUi(Bank("BANK_ALRAJHI"), "2222", false, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), riyals("0.00"), isNew = true, installments = 4, firstInstallment = LocalDate.of(2026, 11, 15))),
+            missing = listOf(row("a", "رسوم خدمة", FinancialTransactionType.FEE, 28, "11.50"), row("b", "مكتبة الاختبار", FinancialTransactionType.EXPENSE, 19, "64.00"),
+                row("c", null, FinancialTransactionType.CASH_WITHDRAWAL, 7, "200.00")),
+            corrected = listOf(row("d", "مقهى الاختبار", FinancialTransactionType.EXPENSE, 12, "23.50", was = "23.00")),
+            appOnly = listOf(row("e", "متجر الاختبار", FinancialTransactionType.EXPENSE, 9, "39.00")),
+            refused = listOf(com.baraa.masroof.application.statement.RefusedStatement("statement.pdf", com.baraa.masroof.domain.statement.StatementRejection.ENCRYPTED)))
     }
 
     fun settings(language: String): SettingsUiState {

@@ -31,6 +31,9 @@ object FinanceCompanyPolicy {
     private val GENERIC = listOf("للتمويل", "شركه تمويل", "تمويليه", "finance co", "financing co", "finance company")
     private val NOT_LENDERS = listOf("ministry", "وزاره")
 
+    /** The finance company a longer text names, such as a statement's line; null when it names none. */
+    fun companyIn(text: String): String? = fold(text).let { folded -> NAMES.firstOrNull { containsWord(folded, it) } }
+
     /** True when [name] (a merchant, a beneficiary or a biller) is a finance company. */
     fun isFinanceCompany(name: String?): Boolean {
         val folded = fold(name ?: return false)

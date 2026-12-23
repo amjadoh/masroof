@@ -166,8 +166,10 @@ object FinanceExport {
      * [extras] means the dashboard could not be worked out: an empty list would say there are no loans, so none is sent.
      */
     fun batches(transactions: List<FinancialTransactionEntity>, balanceFacts: List<ParsedEventEntity>, commitments: List<CommitmentEntity>,
-                now: Instant, labels: Map<String, String> = emptyMap(), extras: Extras? = Extras()): List<String> {
-        val rows = transactions.mapNotNull(::transaction)
+                now: Instant, labels: Map<String, String> = emptyMap(), extras: Extras? = Extras(),
+                /** Movements the receiver still has and this ledger no longer does ([SentRows.voided]). */
+                gone: List<JsonObject> = emptyList()): List<String> {
+        val rows = gone + transactions.mapNotNull(::transaction)
         val chunks = if (rows.isEmpty()) listOf(emptyList()) else rows.chunked(BATCH)
         return chunks.mapIndexed { i, chunk ->
             val body = linkedMapOf<String, JsonElement>("v" to JsonPrimitive(1), "sent_at" to JsonPrimitive(now.truncatedTo(ChronoUnit.SECONDS).toString()),

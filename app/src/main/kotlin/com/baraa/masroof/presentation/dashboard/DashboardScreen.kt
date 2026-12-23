@@ -340,8 +340,10 @@ private fun DashboardCustomizableSections(
                 DashboardSectionId.HERO -> {
                     // All the cash; swipe it for in and out against last month.
                     HomeDoubtLine(state.glance?.doubtfulReading, onOpenDoubtful, Modifier.padding(bottom = MasroofGlance.tightGap))
+                    com.baraa.masroof.presentation.statement.StatementAskLine(Modifier.padding(bottom = MasroofGlance.tightGap))
                     HomeCashCard(state, onOpenAccountsSummary, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
                         Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY))
+                    com.baraa.masroof.presentation.statement.PrepaidMoneyLine(Modifier.padding(top = MasroofGlance.tightGap))
                 }
 
                 // The daily average is gone; the forecast door stays (one small card).

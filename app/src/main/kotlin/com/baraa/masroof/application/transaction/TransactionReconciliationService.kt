@@ -85,6 +85,8 @@ class TransactionReconciliationService(
      * read again. A pass that failed on such a message runs once more after it.
      */
     private val refreshStaleEvidence: (suspend (Set<String>) -> Set<String>)? = null,
+    /** Messages whose movement the bank's own statement corrected: no later pass changes it back. */
+    private val heldByStatement: (String) -> Boolean = { false },
 ) {
     suspend fun reconcileStoredEvents(): ReconciliationSummary =
         reconcileStoredEventsDetailed().summary
@@ -1693,6 +1695,7 @@ class TransactionReconciliationService(
      * repair must not delete, unlink, re-pair, or replace that SMS.
      */
     private suspend fun preservesExplicitUserDecision(rawSmsId: String): Boolean {
+        if (heldByStatement(rawSmsId)) return true
         val review = reviewRepository?.findByRawSmsId(rawSmsId) ?: return false
         if (review.status != ReviewStatus.RESOLVED) return false
         return when (review.resolutionKind) {

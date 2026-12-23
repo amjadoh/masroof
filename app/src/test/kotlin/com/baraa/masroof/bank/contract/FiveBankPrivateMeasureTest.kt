@@ -85,6 +85,12 @@ import java.util.TreeMap
  * for the owner there: what still asks him, on any screen, is counted under `asks`. `MASROOF_PRIVATE_GAVE_UP=1` first
  * puts that ledger where 0.4.0 left one it had given up correcting.
  *
+ * With `MASROOF_PRIVATE_STATEMENTS` naming a folder of the owner's statement files, they are then uploaded together
+ * through the app's own upload, the report is written of what the ledger became, and beside it: what each file proved,
+ * what was added, corrected and left, how long it took, and whether a second upload changes anything.
+ *
+ * With `MASROOF_PRIVATE_FACTS` naming a table of what his banks show now, it is uploaded after them.
+ *
  * The report says, for each bank and month, what came in, what went out, what moved between the owner's own
  * containers, what paid a commitment, what is doubtful, and what was read but reached no movement; then what still
  * asks the owner, the accounts and cards (bank and last four only), the commitments with their dates, the pay-later
@@ -133,6 +139,9 @@ class FiveBankPrivateMeasureTest {
         if (older != null) {
             older.listFiles().orEmpty().filter { it.name.startsWith("masroof.db") }.forEach { it.copyTo(context.getDatabasePath(it.name), overwrite = true) }
             File(older, "definitions.json").copyTo(File(context.filesDir, "message-patterns/definitions.json"), overwrite = true)
+            // A ledger a version with the correction already corrected comes with that version's own files and is not corrected again.
+            File(older, "files").takeIf { it.isDirectory }?.copyRecursively(context.filesDir, overwrite = true)
+            if (File(older, "corrected").exists()) context.getSharedPreferences("auto_review", Context.MODE_PRIVATE).edit().putInt("history_corrected", 1).commit()
             // The older version finished its own one-time repair on its first start; the files do not carry that mark.
             context.getSharedPreferences(com.baraa.masroof.application.maintenance.MaintenancePreferences.PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putInt(com.baraa.masroof.application.maintenance.MaintenancePreferences.KEY_TRANSFER_INTEGRITY_REPAIR_VERSION,
@@ -216,6 +225,15 @@ class FiveBankPrivateMeasureTest {
         steps["5_posted_before_not_after"] = "${gone.size}: " + container.parsedEventRepository.listByRawSmsIds(gone)
             .groupingBy { "${it.event.bank.id}/${it.event.messageFamily}/${it.event.parseStatus}/${reviews[it.event.rawSmsId]?.reasons?.joinToString("+")}/${set[it.event.rawSmsId]}" }.eachCount()
         steps["5_posted_after_not_before"] = (posted() - before).size.toString()
+        // The ledger as this version leaves it, for measuring the next version from it.
+        System.getenv("MASROOF_PRIVATE_LEDGER_KEEP")?.takeIf { it.isNotBlank() }?.let(::File)?.let { kept ->
+            container.databaseBackupService.keepLedgerCopy(kept, listOf(File(container.applicationContext.filesDir, "message-patterns/definitions.json")))
+            container.applicationContext.filesDir.copyRecursively(File(kept, "files"), overwrite = true)
+            File(kept, "corrected").writeText("")
+        }
+        uploadStatements(container, steps)
+        steps["9_asks_after_upload"] = asks(container)
+        readInHisBanks(container, steps)
         report(container, messages, steps, emptyList(), target)
     }
 
@@ -225,7 +243,7 @@ class FiveBankPrivateMeasureTest {
         val metrics = container.notificationCenterMetricsWorkflow
         val overview = container.dashboardService.loadCurrentOverview()
         val alerts = com.baraa.masroof.application.credit.CommitmentPaymentAlerts.alerts(overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
-            overview.accountBalances, java.time.LocalDate.now(ZONE)).groupingBy { it.kind.name }.eachCount()
+            overview.accountBalances, java.time.LocalDate.now(ZONE)).map { it.kind.name + it.payments.map { part -> part.key } }
         return listOf("needs_you" to needs.total,
             "home_formats" to com.baraa.masroof.presentation.patterns.PendingApprovals.count(container.messagePatternsWorkflow.catalog(), needs.askingFormats),
             "home_review" to overview.summary.reviewRequiredCount, "review_list" to container.reviewWorkflowService.listRequiredReviews().size,
@@ -279,20 +297,51 @@ class FiveBankPrivateMeasureTest {
         // 4. The last days arrive one at a time.
         val live = TreeMap<String, Int>()
         val failReasons = mutableListOf<String>()
-        if (liveFrom != null) for (message in messages.filter { it.receivedAt >= liveFrom }) {
+        // `MASROOF_PRIVATE_HELD_DAYS`: the last days' messages come only after the statements were applied.
+        val heldFrom = System.getenv("MASROOF_PRIVATE_HELD_DAYS")?.trim()?.toLongOrNull()?.let { messages.last().receivedAt.minus(Duration.ofDays(it)) }
+        suspend fun arrive(message: ProviderSmsRecord) {
             container.payLaterIntake.offer(message.sender, message.body, message.receivedAt)
-            val raw = runCatching { AndroidSmsMapper.toRawSms(message) }.getOrNull() ?: continue
+            val raw = runCatching { AndroidSmsMapper.toRawSms(message) }.getOrNull() ?: return
             val result = container.processRawSmsUseCase.ingest(raw, logOutcome = false)
             live.merge(result::class.java.simpleName, 1, Int::plus)
             if (result is SmsIngestionResult.Failed && failReasons.size < 5) {
                 failReasons += (result.message + " | " + (result.cause?.let { it::class.java.simpleName } ?: "")).masked()
             }
         }
+        if (liveFrom != null) messages.filter { it.receivedAt >= liveFrom && (heldFrom == null || it.receivedAt < heldFrom) }.forEach { arrive(it) }
         steps["4_live"] = live.toString()
         steps["4_refresh"] = refresh(container)
         steps["4_auto_review"] = autoReview(container)
 
+        uploadStatements(container, steps)
+        readInHisBanks(container, steps)
+        if (heldFrom != null) {
+            live.clear()
+            messages.filter { it.receivedAt >= heldFrom }.forEach { arrive(it) }
+            steps["A_late_messages"] = live.toString()
+            steps["A_refresh"] = refresh(container)
+            steps["A_auto_review"] = autoReview(container)
+            steps["A_ends_left_open"] = container.statementJournal.applied().flatMap { it.ends }.filterNot { it.answered }.groupingBy { it.date.take(7) }.eachCount().toSortedMap().toString()
+            agreement(container, steps, "A")
+        }
         report(container, messages, steps, failReasons, target)
+    }
+
+    /** The same statements compared with the ledger as it is now: what they would still change, and each month's difference in riyals. */
+    private suspend fun agreement(container: AppContainer, steps: MutableMap<String, String>, step: String) {
+        val files = System.getenv("MASROOF_PRIVATE_STATEMENTS")?.takeIf { it.isNotBlank() }?.let(::File)?.listFiles { file -> file.extension in setOf("pdf", "csv", "zip") }?.sortedBy { it.name } ?: return
+        val plan = container.statementUploads.preview(files.map { com.baraa.masroof.application.statement.PickedStatement(it.name) { it.inputStream() } }).plan
+        steps["${step}_statements_again"] = "added=${plan.added.size} corrected=${plan.corrected.size} undetermined=${plan.undetermined.size} changes_nothing=${plan.changesNothing}"
+        val rows = container.financialTransactionRepository.listAll().associateBy { it.id }
+        val taken = plan.settled.values.toSet()
+        steps["${step}_month_differences"] = plan.lines.groupBy { it.account.bank.id + (if (it.account.card) ":card " else " ") + YearMonth.from(it.date) }.mapNotNull { (key, lines) ->
+            val own = lines.first().account.containerId
+            val kept = lines.mapNotNull { rows[plan.settled[it.id]] }.distinctBy { it.id }
+            val fees = kept.mapNotNull { rows[com.baraa.masroof.domain.assembly.TransactionAssembler.feeCompanionId(it.id)] }.filter { it.sourceContainerId == own && it.id !in taken }
+            val ledger = (kept + fees).fold(java.math.BigDecimal.ZERO) { sum, it -> sum + if (it.destinationContainerId == own) it.amount.amount else it.amount.amount.negate() }
+            (lines.fold(java.math.BigDecimal.ZERO) { sum, it -> sum + it.signed } - ledger).takeIf { it.signum() != 0 }?.let { "$key=$it" }
+        }.toString()
+        steps["${step}_app_only"] = plan.appOnly.groupingBy { YearMonth.from(it.occurredAt.atZone(ZONE)).toString() + " " + it.type }.eachCount().toSortedMap().toString()
     }
 
     /** The app's own whole refresh of derived state; when it stops, one direct pass names the place. */
@@ -315,6 +364,79 @@ class FiveBankPrivateMeasureTest {
             if (!pass.changed) return passes.joinToString("; ")
         }
         return passes.joinToString("; ") + "; not settled"
+    }
+
+    /** The owner's statements, picked together and applied with one tap. Counts, kinds, months and times only. */
+    private suspend fun uploadStatements(container: AppContainer, steps: MutableMap<String, String>) {
+        val files = System.getenv("MASROOF_PRIVATE_STATEMENTS")?.takeIf { it.isNotBlank() }?.let(::File)?.listFiles { file -> file.extension in setOf("pdf", "csv", "zip") }
+            ?.sortedBy { it.name } ?: return
+        val picked = files.map { file -> com.baraa.masroof.application.statement.PickedStatement(file.name) { file.inputStream() } }
+        val memory = { Runtime.getRuntime().run { (totalMemory() - freeMemory()) / 1_048_576 } }
+        val before = memory()
+        val started = System.nanoTime()
+        val preview = container.statementUploads.preview(picked)
+        steps["7_statement_read"] = "files=${files.size} refused=${preview.refused.map { it.reason to it.named?.bank?.id }} installments=${preview.plan.installments.sumOf { it.amounts.size }} identified=${preview.plan.identified.values.map { it.bank.id }} ms=${(System.nanoTime() - started) / 1_000_000} memory_mb=$before..${memory()}"
+        val applying = System.nanoTime()
+        val plan = container.statementUploads.apply(preview)
+        steps["7_statement_applied"] = "ms=${(System.nanoTime() - applying) / 1_000_000} new_accounts=${plan.accounts.filter { it.isNew }.map { it.account.bank.id }}"
+        fun month(tx: FinancialTransaction) = YearMonth.from(tx.occurredAt.atZone(ZONE)).toString()
+        for (account in plan.accounts) {
+            val here = plan.lines.filter { it.account == account.account }
+            val added = plan.added.mapTo(hashSetOf()) { it.id }
+            val fixed = plan.corrected.mapTo(hashSetOf()) { it.before.id }
+            val name = account.account.bank.id + if (account.account.card) ":card" else ":account"
+            steps["8_$name"] = "lines=${here.size} matched_before=${here.count { plan.settled[it.id].let { id -> id != null && id !in added && id !in fixed } }}" +
+                " corrected=${here.count { plan.settled[it.id] in fixed }} added=${here.count { plan.settled[it.id] in added }}" +
+                " left_by_owner=${plan.leftByOwner.count { it.account == account.account }} unsettled=${here.count { it.id !in plan.settled && it !in plan.leftByOwner }}"
+        }
+        steps["9_undetermined"] = plan.undetermined.size.toString()
+        steps["9_added_kinds"] = plan.added.groupingBy { month(it) + " " + it.type }.eachCount().toSortedMap().toString()
+        steps["9_corrected_kinds"] = plan.corrected.groupingBy { month(it.before) + " " + it.before.type + "->" + it.after.type + " " + it.reasons }.eachCount().toSortedMap().toString()
+        steps["9_app_only_kinds"] = plan.appOnly.groupingBy { month(it) + " " + it.type }.eachCount().toSortedMap().toString()
+        // What became of every line that names the owner: money between his own accounts is neither income nor spending.
+        System.getenv("MASROOF_PRIVATE_OWNER_WORDS")?.takeIf { it.isNotBlank() }?.let { Regex(it, RegexOption.IGNORE_CASE) }?.let { words ->
+            val rows = container.financialTransactionRepository.listAll().associateBy { it.id }
+            steps["9_lines_naming_owner"] = plan.lines.filter { words.containsMatchIn(it.entry.description) }.groupingBy { line ->
+                val tx = rows[plan.settled[line.id]]
+                "${line.account.bank.id} ${line.kind} ${if (line.signed.signum() < 0) "out" else "in"} -> ${tx?.type}" + if (tx?.id in plan.added.map { it.id }) " added" else ""
+            }.eachCount().toSortedMap().toString()
+            val months = plan.lines.groupBy { line -> line.account.bank.id + (if (line.account.card) ":card " else " ") + YearMonth.from(line.date) }
+            // Per statement and month: what the lines say moved in and out, and what the ledger says for the same lines.
+            steps["9_month_differences"] = months.mapNotNull { (key, lines) ->
+                val container0 = lines.first().account.containerId
+                val stated = lines.fold(java.math.BigDecimal.ZERO) { sum, it -> sum + it.signed }
+                val kept = lines.mapNotNull { rows[plan.settled[it.id]] }.distinctBy { it.id }
+                val fees = kept.mapNotNull { rows[com.baraa.masroof.domain.assembly.TransactionAssembler.feeCompanionId(it.id)] }.filter { fee -> fee.sourceContainerId == container0 && kept.none { it.id == fee.id } }
+                val ledger = (kept + fees).fold(java.math.BigDecimal.ZERO) { sum, it -> sum + if (it.destinationContainerId == container0) it.amount.amount else it.amount.amount.negate() }
+                (stated - ledger).takeIf { it.signum() != 0 }?.let { "$key=$it" }
+            }.toString()
+        }
+        steps["9_refresh"] = refresh(container)
+        steps["9_auto_review"] = autoReview(container)
+        container.learnFromStatement(plan)
+        val again = container.statementUploads.preview(picked).plan
+        steps["9_second_upload"] = "added=${again.added.size} corrected=${again.corrected.size} changes_nothing=${again.changesNothing}"
+        steps["9_questions"] = container.autoReviewWorkflow.needsYou().total.toString()
+    }
+
+    /**
+     * `MASROOF_PRIVATE_FACTS`: a table of what his banks show now, applied after the statements, so the report can say how
+     * far each balance was from it before the figure itself was written.
+     */
+    private suspend fun readInHisBanks(container: AppContainer, steps: MutableMap<String, String>) {
+        val file = System.getenv("MASROOF_PRIVATE_FACTS")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        suspend fun balances() = container.dashboardService.loadCurrentOverview().accountBalances.associate { "${it.bank.id}:${it.maskedNumber}" to it.balance.amount }
+        fun left() = container.paymentScheduleBook.schedules().associate { it.id to it }
+        val before = balances()
+        val schedules = left()
+        val picked = listOf(com.baraa.masroof.application.statement.PickedStatement(file.name) { file.inputStream() })
+        val preview = container.statementUploads.preview(picked)
+        steps["C_facts_read"] = "refused=${preview.refused.map { it.reason }} there=${preview.plan.actuals != null}"
+        container.statementUploads.apply(preview)
+        val after = balances()
+        steps["C_balance_gaps_before"] = after.map { (key, now) -> "$key=" + (before[key]?.let { now - it } ?: "none") }.toString()
+        steps["C_schedules"] = "before=${schedules.size} after=${left().size} over=${(schedules.keys - left().keys).size} new=${(left().keys - schedules.keys).size} rewritten=${left().count { (id, it) -> schedules[id].let { old -> old != null && old != it } }}"
+        steps["C_again"] = "changes_nothing=${container.statementUploads.preview(picked).plan.changesNothing}"
     }
 
     private suspend fun report(container: AppContainer, messages: List<ProviderSmsRecord>, steps: Map<String, String>,

@@ -1,5 +1,7 @@
 package com.baraa.masroof.presentation.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +24,10 @@ fun SettingsRegistryCategoryScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
     onOpenBank: (SettingsBankSummaryUi) -> Unit,
+    /** Adds an account of a bank that sends no messages, so none of its accounts ever shows by itself. */
+    onAddSilentBank: ((String) -> Unit)? = null,
 ) {
+    var choosing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val banks = category.banksWithContent(state.bankSummaries)
 
     MasroofSecondaryScaffold(
@@ -56,6 +61,13 @@ fun SettingsRegistryCategoryScreen(
                         subtitle = category.bankRowSubtitle(summary),
                         onClick = { onOpenBank(summary) },
                     )
+                }
+            }
+            onAddSilentBank?.let { add ->
+                SettingsNavRow(icon = MasroofIcons.moneyMovement, title = stringResource(R.string.settings_silent_bank_add),
+                    subtitle = stringResource(R.string.settings_silent_bank_hint), onClick = { choosing = !choosing })
+                if (choosing) BANKS_WITHOUT_MESSAGES.forEach { (id, name) ->
+                    SettingsNavRow(icon = MasroofIcons.moneyMovement, title = stringResource(name), subtitle = "", onClick = { choosing = false; add(id) })
                 }
             }
         }

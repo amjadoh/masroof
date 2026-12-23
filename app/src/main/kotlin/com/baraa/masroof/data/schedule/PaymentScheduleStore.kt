@@ -123,38 +123,38 @@ class PaymentScheduleStore(private val file: File) {
         }
     }
 
-    private fun toStored(schedule: PaymentSchedule) = StoredPaymentSchedule(
-        id = schedule.id,
-        origin = schedule.origin.name,
-        name = schedule.name,
-        currency = (schedule.payments.firstOrNull()?.amount?.currency ?: schedule.total?.currency ?: Currency.SAR).name,
-        payments = schedule.payments.map {
-            StoredScheduledPayment(it.number, it.dueDate.toString(), it.amount.amount.toPlainString(), it.markedPaidOn?.toString(), it.saidLateOn?.toString())
-        },
-        accountKey = schedule.accountKey,
-        total = schedule.total?.amount?.toPlainString(),
-        confirmed = schedule.confirmed,
-    )
-
-    /** A row that no longer reads (a hand-edited file) is dropped alone; the others stay. */
-    private fun toDomain(stored: StoredPaymentSchedule): PaymentSchedule? = runCatching {
-        val currency = Currency.valueOf(stored.currency)
-        PaymentSchedule(
-            id = stored.id,
-            origin = PaymentScheduleOrigin.valueOf(stored.origin),
-            name = stored.name,
-            payments = stored.payments.map {
-                ScheduledPayment(it.number, LocalDate.parse(it.dueDate), Money.of(it.amount, currency), it.markedPaidOn?.let(LocalDate::parse), it.saidLateOn?.let(LocalDate::parse))
-            },
-            accountKey = stored.accountKey,
-            total = stored.total?.let { Money.of(it, currency) },
-            confirmed = stored.confirmed,
-        )
-    }.getOrNull()
-
     private companion object {
         const val MAX_BYTES = 4L * 1024 * 1024
         const val MAX_ASKED = 500
         val lock = Any()
     }
 }
+
+internal fun toStored(schedule: PaymentSchedule) = StoredPaymentSchedule(
+    id = schedule.id,
+    origin = schedule.origin.name,
+    name = schedule.name,
+    currency = (schedule.payments.firstOrNull()?.amount?.currency ?: schedule.total?.currency ?: Currency.SAR).name,
+    payments = schedule.payments.map {
+        StoredScheduledPayment(it.number, it.dueDate.toString(), it.amount.amount.toPlainString(), it.markedPaidOn?.toString(), it.saidLateOn?.toString())
+    },
+    accountKey = schedule.accountKey,
+    total = schedule.total?.amount?.toPlainString(),
+    confirmed = schedule.confirmed,
+)
+
+/** A row that no longer reads (a hand-edited file) is dropped alone; the others stay. */
+internal fun toDomain(stored: StoredPaymentSchedule): PaymentSchedule? = runCatching {
+    val currency = Currency.valueOf(stored.currency)
+    PaymentSchedule(
+        id = stored.id,
+        origin = PaymentScheduleOrigin.valueOf(stored.origin),
+        name = stored.name,
+        payments = stored.payments.map {
+            ScheduledPayment(it.number, LocalDate.parse(it.dueDate), Money.of(it.amount, currency), it.markedPaidOn?.let(LocalDate::parse), it.saidLateOn?.let(LocalDate::parse))
+        },
+        accountKey = stored.accountKey,
+        total = stored.total?.let { Money.of(it, currency) },
+        confirmed = stored.confirmed,
+    )
+}.getOrNull()

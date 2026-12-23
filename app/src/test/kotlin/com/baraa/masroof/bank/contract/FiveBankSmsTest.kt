@@ -49,6 +49,15 @@ class FiveBankSmsTest {
         assertEquals("50.00", snapshot.negativeAvailableBalance!!.amount.toPlainString())
     }
 
+    @Test fun aStoreNameTouchingItsLabelIsStillRead() {
+        fun store(line: String) = (configuredAdapter("BANK_SNB").parse(SmsParseInput("touching", "SNB-AlAhli",
+            "شراء إنترنت\nب25.00 SAR\n$line\nبطاقة ائتمانية**4321\nالرصيد -50 SAR\n15/09/26 12:30", Instant.parse("2026-09-15T09:30:00Z"))) as ParseResult.Success).event.merchant
+        assertEquals("TEST SHOP", store("منTEST SHOP"))
+        assertEquals("TEST SHOP", store("من TEST SHOP"))
+        // An Arabic word that only begins like the label is not a label.
+        assertNull(store("منصة تجريبية"))
+    }
+
     @Test fun creditBillUsesItsCardAndCompactTransferKeepsItsVariablePrincipal() {
         val adapter = configuredAdapter("BANK_SNB")
         val bill = adapter.parse(SmsParseInput("card-bill", "SNB-AlAhli",

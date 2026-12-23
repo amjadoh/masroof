@@ -51,7 +51,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED, UNSEEN_MOVEMENT, STATEMENT_LINE_COVERED }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED, UNSEEN_MOVEMENT, STATEMENT_LINE_COVERED, CARD_ADDED }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -110,6 +110,8 @@ class AutoReviewWorkflow(
     /** Settles what other messages prove, and returns how many; it brings derived state up to date itself. */
     private val prove: suspend () -> Int = { 0 },
     private val undoProof: suspend (AutoDecisionRecord) -> Boolean = { false },
+    /** Messages a bank statement already counted by its own line. */
+    private val coveredByStatement: () -> Set<String> = { emptySet() },
 ) : AutoReviewReader, DoubtfulMovementSource {
     private val mutex = Mutex()
     @Volatile private var lastStillAsks: List<PatternStillAsks> = emptyList()
@@ -127,17 +129,19 @@ class AutoReviewWorkflow(
         val waiting = reviews.listRequired().mapTo(hashSetOf()) { it.id } - quiet
         // A format question covers its own waiting messages; it is dropped once none of them waits.
         val formats = lastStillAsks.map { it.copy(reviewIds = it.reviewIds intersect waiting) }.filter { it.waiting > 0 }
-        val covered = formats.flatMapTo(hashSetOf()) { it.reviewIds }
-        val doubtful = decisions.load().records.count { it.activeQuiet && QuietReason.entries.firstOrNull { r -> r.name == it.reason }?.doubtful == true }
-        return NeedsYouSummary((waiting - covered).size, formats, doubtful, DoubtfulMovements.total(standing()))
+        val answered = formats.flatMapTo(hashSetOf()) { it.reviewIds }
+        // Only what is counted: a copy of a posted movement, or one a statement's line stands for, is no doubt left.
+        val doubtful = standing()
+        return NeedsYouSummary((waiting - answered).size, formats, doubtful.size, DoubtfulMovements.total(doubtful))
     }
 
     /**
      * Every set-aside message that named an amount and a movement, as a doubtful movement of that amount. It stands
      * while the message is still set aside: undone, read completely or posted, it leaves here in the same pass.
      */
-    override suspend fun standing(): List<DoubtfulMovement> = decisions.load().records.mapNotNull { record ->
+    override suspend fun standing(): List<DoubtfulMovement> = coveredByStatement().let { covered -> decisions.load().records.mapNotNull { record ->
         val incoming = record.incoming?.takeIf { record.activeQuiet } ?: return@mapNotNull null
+        if (record.rawSmsId in covered) return@mapNotNull null
         // Posted since the last pass: the real transaction counts now, so this one must not count beside it.
         if (record.rawSmsId?.let { transactions.isRawSmsLinked(it) } == true) return@mapNotNull null
         val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
@@ -150,7 +154,7 @@ class AutoReviewWorkflow(
                 .any { posted -> posted.amount == amount && (record.bankId == null ||
                     (if (incoming) posted.destinationContainerId else posted.sourceContainerId)?.contains(":${record.bankId}:") == true) }) return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove)
-    }
+    } }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
         decisions.load().records.asReversed().take(limit).map { it.toView() }
@@ -171,7 +175,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
             AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED,
             AutoDecisionRecord.KIND_MESSAGES_JOINED, AutoDecisionRecord.KIND_LOAN_CLOSED,
-            AutoDecisionRecord.KIND_UNSEEN_MOVEMENT, AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED -> undoProof(record)
+            AutoDecisionRecord.KIND_UNSEEN_MOVEMENT, AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED, AutoDecisionRecord.KIND_CARD_ADDED -> undoProof(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -322,6 +326,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_LOAN_CLOSED -> AutoDecisionKind.LOAN_CLOSED
             AutoDecisionRecord.KIND_UNSEEN_MOVEMENT -> AutoDecisionKind.UNSEEN_MOVEMENT
             AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED -> AutoDecisionKind.STATEMENT_LINE_COVERED
+            AutoDecisionRecord.KIND_CARD_ADDED -> AutoDecisionKind.CARD_ADDED
             else -> AutoDecisionKind.MESSAGE_QUIETED
         },
         at = Instant.ofEpochMilli(atEpochMillis),

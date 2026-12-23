@@ -22,7 +22,7 @@ import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.SettingsRoute
 import com.baraa.masroof.presentation.settings.SettingsViewModel
 import com.baraa.masroof.presentation.settings.settingsViewModelFactory
-import com.baraa.masroof.presentation.statement.StatementReconciliationViewModel
+import com.baraa.masroof.presentation.statement.StatementUploadViewModel
 import com.baraa.masroof.sms.datasource.SmsDataSource
 import com.baraa.masroof.sms.datasource.InboxRow
 import com.baraa.masroof.testsupport.ScreenshotArtifactWriter
@@ -76,7 +76,7 @@ class SettingsBanksJourneyTest {
         val container = AppContainer(context, smsDataSourceOverride = source)
         val store = ViewModelStore()
         val vm = ViewModelProvider(store, settingsViewModelFactory(container, "1.0-test", { permissionGranted }))[SettingsViewModel::class.java]
-        val statement = StatementReconciliationViewModel(container.statementReconciliationWorkflow)
+        val statement = StatementUploadViewModel(container.statementUploads)
         try {
             compose.setContent {
                 val localized = AppLocaleContext.wrap(LocalContext.current, "ar")
@@ -90,7 +90,7 @@ class SettingsBanksJourneyTest {
                 }
             }
             compose.waitUntil(10_000) { compose.onAllNodesWithText(ar(R.string.settings_banks_title)).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(ar(R.string.settings_statement_reconciliation_title)).assertDoesNotExist()
+            compose.onNodeWithText(ar(R.string.statement_upload_title)).assertExists()
             capture("settings-hub")
             click(R.string.settings_banks_title)
             click(R.string.settings_add_bank)

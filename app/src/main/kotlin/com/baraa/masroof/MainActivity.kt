@@ -50,8 +50,9 @@ import com.baraa.masroof.presentation.settings.BackupPage
 import com.baraa.masroof.presentation.settings.SettingsDataBackupScreen
 import com.baraa.masroof.presentation.settings.SettingsViewModel
 import com.baraa.masroof.presentation.settings.settingsViewModelFactory
-import com.baraa.masroof.presentation.statement.StatementReconciliationViewModel
-import com.baraa.masroof.presentation.statement.statementReconciliationViewModelFactory
+import com.baraa.masroof.presentation.statement.StatementUploadViewModel
+import com.baraa.masroof.presentation.statement.picked
+import com.baraa.masroof.presentation.statement.statementUploadViewModelFactory
 import com.baraa.masroof.ui.theme.MasroofTheme
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import kotlinx.coroutines.launch
@@ -74,7 +75,19 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra("lab_analysis_alert")?.let { AnalyticsNavigation.open(it) }
+        sharedStatements = statementsIn(intent)
     }
+
+    /** Statements another app shared, until the ledger is ready and the lock is open. */
+    private var sharedStatements by mutableStateOf<List<Uri>>(emptyList())
+
+    /** Only content another app lent us; a path to a file of ours or of the phone is not taken. */
+    private fun statementsIn(intent: Intent): List<Uri> = when (intent.action) {
+        Intent.ACTION_SEND -> listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        Intent.ACTION_SEND_MULTIPLE -> androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> emptyList()
+    }.filter { it.scheme == android.content.ContentResolver.SCHEME_CONTENT && it.authority?.substringAfterLast('@')?.startsWith(packageName) != true }.take(MAX_SHARED)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(
             AppLocaleContext.wrap(newBase, AppLocaleContext.readStoredLanguageTag(newBase)),
@@ -111,8 +124,8 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private val statementReconciliationViewModel: StatementReconciliationViewModel by viewModels {
-        statementReconciliationViewModelFactory(container.statementReconciliationWorkflow, container.statementEntryPosting)
+    private val statementUploadViewModel: StatementUploadViewModel by viewModels {
+        statementUploadViewModelFactory(container.statementUploads, learn = container::learnFromStatement, drift = { container.balanceDrift.find() }, figures = container::figuresNow)
     }
 
     private val cardCompanionViewModel: com.baraa.masroof.presentation.dashboard.CardCompanionViewModel by viewModels {
@@ -131,6 +144,7 @@ class MainActivity : FragmentActivity() {
         com.baraa.masroof.ui.components.MasroofAmountPrivacy.hidden = container.appLockPreferencesRepository.isAmountsHidden()
         // A recreated activity (rotation, language) gets the same launch intent again; the alert was already opened.
         if (savedInstanceState == null) intent?.getStringExtra("lab_analysis_alert")?.let { AnalyticsNavigation.open(it) }
+        if (savedInstanceState == null) intent?.let { sharedStatements = statementsIn(it) }
         if (intent.getBooleanExtra(com.baraa.masroof.application.backup.DatabaseBackupService.EXTRA_RESTORE_FAILED, false)) {
             intent.removeExtra(com.baraa.masroof.application.backup.DatabaseBackupService.EXTRA_RESTORE_FAILED)
             android.widget.Toast.makeText(this, R.string.settings_import_failed, android.widget.Toast.LENGTH_LONG).show()
@@ -194,6 +208,11 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 return@setContent
+            }
+            androidx.compose.runtime.LaunchedEffect(sharedStatements, appLock.locked) {
+                if (sharedStatements.isEmpty() || appLock.locked) return@LaunchedEffect
+                statementUploadViewModel.receive(sharedStatements.picked(contentResolver, shared = true))
+                sharedStatements = emptyList()
             }
             val settingsState by settingsViewModel.uiState.collectAsState()
             val themeMode = settingsState.themeMode
@@ -274,7 +293,7 @@ class MainActivity : FragmentActivity() {
                         dashboardViewModel = dashboardViewModel,
                         reviewViewModel = reviewViewModel,
                         settingsViewModel = settingsViewModel,
-                        statementReconciliationViewModel = statementReconciliationViewModel,
+                        statementUploadViewModel = statementUploadViewModel,
                         notificationCenterViewModel = notificationCenterViewModel,
                         onRequestPermissions = {
                             permissionLauncher.launch(OnboardingPermissionPolicy.REQUIRED_SMS_PERMISSIONS)
@@ -367,6 +386,7 @@ class MainActivity : FragmentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
+        const val MAX_SHARED: Int = 50
         const val APP_LOCK_AUTHENTICATORS: Int =
             BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     }

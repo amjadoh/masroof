@@ -65,7 +65,66 @@ class SettingsViewModel(
     private val confirmedLoanPaymentsWorkflow: com.baraa.masroof.application.transaction.ConfirmedLoanPaymentsWorkflow? = null,
     private val accountBalanceSettingsWorkflow: com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow? = null,
     private val askingPatterns: suspend () -> Set<String> = { emptySet() },
+    private val autoReview: com.baraa.masroof.application.review.auto.AutoReviewReader? = null,
+    /** Whether the ledger as it was before the correction after an update is still kept, and the way back to it. */
+    private val olderLedger: suspend () -> OlderLedgerUi? = { null },
+    private val returnToOldLedger: suspend () -> com.baraa.masroof.application.backup.BackupImportOutcome = { com.baraa.masroof.application.backup.BackupImportOutcome.Failed },
 ) : ViewModel() {
+    private val _decisions = MutableStateFlow<List<com.baraa.masroof.application.review.auto.AutoDecisionView>>(emptyList())
+
+    /** What the app decided by itself, newest first, each with its way back. */
+    val decisions: StateFlow<List<com.baraa.masroof.application.review.auto.AutoDecisionView>> = _decisions.asStateFlow()
+
+    fun loadDecisions() {
+        viewModelScope.launch { readDecisions() }
+    }
+
+    fun undoDecision(id: String) {
+        val reader = autoReview ?: return
+        viewModelScope.launch {
+            try {
+                reader.undo(id)
+            } catch (ce: CancellationException) { throw ce } catch (caught: Exception) {
+                appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings undoDecision", caught)
+            }
+            readDecisions()
+        }
+    }
+
+    private suspend fun readDecisions() {
+        try {
+            _decisions.value = autoReview?.decisions().orEmpty()
+        } catch (ce: CancellationException) { throw ce } catch (caught: Exception) {
+            appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings loadDecisions", caught)
+        }
+    }
+
+    private val _oldLedger = MutableStateFlow<OlderLedgerUi?>(null)
+
+    /** The ledger as it was before the correction after an update; null when none is kept. */
+    val oldLedger: StateFlow<OlderLedgerUi?> = _oldLedger.asStateFlow()
+
+    fun loadOldLedger() {
+        viewModelScope.launch {
+            _oldLedger.value = try { olderLedger() } catch (ce: CancellationException) { throw ce } catch (caught: Exception) {
+                appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings loadOldLedger", caught)
+                null
+            }
+        }
+    }
+
+    /** Ends in a restart when it works; a failure leaves everything as it is and says so like a failed restore. */
+    fun returnToOldLedger() {
+        viewModelScope.launch {
+            val outcome = try { returnToOldLedger.invoke() } catch (ce: CancellationException) { throw ce } catch (caught: Exception) {
+                appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings returnToOldLedger", caught)
+                com.baraa.masroof.application.backup.BackupImportOutcome.Failed
+            }
+            if (outcome != com.baraa.masroof.application.backup.BackupImportOutcome.SuccessNeedsRestart) _uiState.update { it.copy(backupMessage = BackupMessage.IMPORT_FAILED) }
+        }
+    }
+
+
     private var updatableCorrectionIds: List<String> = emptyList()
     private val _uiState = MutableStateFlow(
         SettingsUiState(
@@ -948,3 +1007,6 @@ class SettingsViewModel(
         dismissAccountTypePicker()
     }
 }
+
+/** When the older ledger was kept, and how many movements were made since. */
+data class OlderLedgerUi(val keptOn: java.time.LocalDate, val movementsSince: Int)

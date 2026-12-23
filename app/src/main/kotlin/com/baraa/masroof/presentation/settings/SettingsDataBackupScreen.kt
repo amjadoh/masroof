@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,6 +48,11 @@ fun SettingsDataBackupScreen(
     page: BackupPage = BackupPage.Hub,
     onOpenPage: (BackupPage) -> Unit = {},
     onVerifyPendingImport: () -> Unit = {},
+    /** Null where no statement can be uploaded: the page shown before the app may open its data. */
+    onOpenStatement: (() -> Unit)? = null,
+    /** Null when no older ledger is kept. */
+    oldLedger: OlderLedgerUi? = null,
+    onReturnToOldLedger: () -> Unit = {},
 ) {
     var showRestoreConfirm by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var exportConfirmation by com.baraa.masroof.presentation.common.rememberSensitiveInput()
@@ -150,6 +156,10 @@ fun SettingsDataBackupScreen(
             verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap),
         ) {
             if (page == BackupPage.Hub) {
+                onOpenStatement?.let { open -> com.baraa.masroof.presentation.common.MasroofCard {
+                    com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.statement_upload_title),
+                        stringResource(R.string.statement_upload_subtitle), MasroofIcons.export, open, divider = false)
+                } }
                 com.baraa.masroof.presentation.common.MasroofCard {
                     Text(stringResource(R.string.reference_backup_title), style = MaterialTheme.typography.titleMedium)
                     com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.reference_export_title),
@@ -161,6 +171,7 @@ fun SettingsDataBackupScreen(
                     com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_data_tools_title),
                         stringResource(R.string.settings_data_tools_hint), MasroofIcons.sms, { onOpenPage(BackupPage.Tools) })
                 }
+                oldLedger?.let { ReturnToOldLedger(it, onReturnToOldLedger) }
                 return@Column
             }
             if (page == BackupPage.Tools) {
@@ -251,4 +262,21 @@ fun SettingsDataBackupScreen(
             }
         }
     }
+}
+
+/** One row and one confirmation. The app restarts with the older ledger, so what comes back and what goes is said first. */
+@Composable
+private fun ReturnToOldLedger(kept: OlderLedgerUi, onConfirm: () -> Unit) {
+    var asking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    com.baraa.masroof.presentation.common.MasroofCard {
+        com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.old_ledger_title),
+            stringResource(R.string.old_ledger_subtitle, com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate(kept.keptOn, "d MMM yyyy")), MasroofIcons.refunds, { asking = true }, modifier = Modifier.testTag("return-old-ledger"), divider = false)
+    }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(stringResource(R.string.old_ledger_title)) },
+        text = { Text(stringResource(R.string.old_ledger_body, com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate(kept.keptOn, "d MMM yyyy"), kept.movementsSince)) },
+        confirmButton = { TextButton(onClick = { asking = false; onConfirm() }) { Text(stringResource(R.string.old_ledger_confirm)) } },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.settings_cancel)) } },
+    )
 }

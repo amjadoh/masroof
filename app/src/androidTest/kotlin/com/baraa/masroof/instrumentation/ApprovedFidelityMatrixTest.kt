@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ApprovedFidelityMatrixTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val pageIds = listOf("home", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanMenu", "loanLateOne", "loanLateTwo", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "onboarding", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
+    private val pageIds = listOf("home", "homeSilentBank", "transactions", "accounts", "accountDetail", "cards", "cardDetail", "loans", "loanDetail", "loanMenu", "loanLateOne", "loanLateTwo", "loanPaidOff", "loansFinishedClosed", "loansFinishedOpen", "commitments", "merchants", "daily", "review", "settings", "preferences", "about", "updates", "logs", "backup", "exportBackup", "restoreBackup", "dataTools", "notifications", "flowIn", "flowOut", "commitmentEditor", "statement", "statementPlan", "statementDone", "autoDecisions", "onboarding", "bankRegistry", "accountBanks", "myAccounts", "myCards", "myLoans", "myCommitments", "transactionDetail", "accountAutoAdded")
 
     @Test fun captureProductionPages_ar_light() = captureProductionPages("ar", false)
     @Test fun captureProductionPages_ar_dark() = captureProductionPages("ar", true)
@@ -55,7 +55,7 @@ class ApprovedFidelityMatrixTest {
         compose.setContent {
             val localized = AppLocaleContext.wrap(LocalContext.current, language.value)
             CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides localized.resources.configuration,
-                LocalSettingsBankNames provides mapOf("BANK_ALRAJHI" to "مصرف الراجحي", "BANK_SNB" to "البنك الأهلي")) {
+                LocalSettingsBankNames provides mapOf("BANK_ALRAJHI" to "مصرف الراجحي", "BANK_SNB" to "البنك الأهلي", "BANK_SAB" to "البنك السعودي الأول", "BANK_ALINMA" to "مصرف الإنماء")) {
                 MasroofTheme(darkTheme = dark.value) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         key(screen.value, language.value, dark.value) {
@@ -66,7 +66,7 @@ class ApprovedFidelityMatrixTest {
                                 Box(Modifier.weight(1f).fillMaxWidth()) { ProductionPage(screen.value, language.value, dark.value) }
                                 if (screen.value != "onboarding") {
                                     val selected = when (screen.value) {
-                                        "home" -> 0; "transactions", "review" -> 1
+                                        "home", "homeSilentBank" -> 0; "transactions", "review" -> 1
                                         in settingsPages -> 2
                                         else -> -1
                                     }
@@ -201,6 +201,14 @@ class ApprovedFidelityMatrixTest {
                 onToggleCustomizeQuickExpense = {},
                 onToggleCustomizeQuickIncome = {}
             )
+            // A bank that sends no messages among the others, and money on a prepaid card beside the cash.
+            "homeSilentBank" -> CompositionLocalProvider(com.baraa.masroof.presentation.statement.LocalStatementAsk provides FidelityFixtures.prepaidBesideCash()) {
+                DashboardScreen(state = FidelityFixtures.withSilentBank(financial), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
+                    onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenCardsSummary = {}, onOpenLoansSummary = {},
+                    onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {}, onRequestSmsPermission = {}, onOpenAppSettings = {},
+                    onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {}, onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> },
+                    onToggleCustomizeQuickExpense = {}, onToggleCustomizeQuickIncome = {})
+            }
             "transactions" -> TransactionListScreen(
                 periodLabel = periodLabel,
                 transactions = financial.allTransactions,
@@ -442,11 +450,10 @@ class ApprovedFidelityMatrixTest {
                 onToggleActive = {},
                 onDelete = {}
             )
-            "statement" -> StatementReconciliationScreen(
-                state = StatementReconciliationUiState(),
-                onBack = {},
-                onPickFile = {}
-            )
+            "statement" -> StatementUploadScreen(FidelityFixtures.statementPick(), onBack = {}, onPick = {})
+            "statementPlan" -> StatementUploadScreen(FidelityFixtures.statementPlan(), onBack = {}, onPick = {})
+            "autoDecisions" -> AutoDecisionsScreen(FidelityFixtures.decisions(), onBack = {}, onUndo = {})
+            "statementDone" -> StatementUploadScreen(FidelityFixtures.statementPlan().copy(step = StatementUploadStep.DONE), onBack = {}, onPick = {})
             "onboarding" -> OnboardingScreen(
                 state = OnboardingUiState(),
                 onStart = {},
@@ -475,6 +482,9 @@ class ApprovedFidelityMatrixTest {
                 onOpenCards = {},
                 onOpenLoans = {}
             )
+            "accountBanks" -> com.baraa.masroof.presentation.settings.SettingsRegistryCategoryScreen(
+                category = com.baraa.masroof.presentation.settings.SettingsRegistryCategory.Accounts,
+                state = settingsState, onBack = {}, onOpenBank = {}, onAddSilentBank = {})
             "myAccounts" -> SettingsBankAccountsScreen(
                 bank = Bank.BANK_ALJAZIRA,
                 state = settingsState,
@@ -537,5 +547,5 @@ class ApprovedFidelityMatrixTest {
     private companion object { const val HOME_STEPS = 3; const val HOME_STEP_PX = 1300f }
 
     private val settingsPages = setOf("settings", "preferences", "about", "updates", "logs", "backup", "exportBackup",
-        "restoreBackup", "dataTools", "commitmentEditor", "statement", "bankRegistry", "myAccounts", "myCards", "myLoans", "myCommitments")
+        "restoreBackup", "dataTools", "commitmentEditor", "statement", "statementPlan", "statementDone", "autoDecisions", "bankRegistry", "accountBanks", "myAccounts", "myCards", "myLoans", "myCommitments")
 }

@@ -98,6 +98,10 @@ object PaymentSchedules {
         return PaymentSchedule(id, PaymentScheduleOrigin.MANUAL, name.trim(), monthly(firstDue, List(count) { amount }), accountKey)
     }
 
+    /** The payments a statement file defines, taken from its own account. */
+    fun of(id: String, defined: com.baraa.masroof.domain.statement.StatementInstallments): PaymentSchedule =
+        PaymentSchedule(id, PaymentScheduleOrigin.MANUAL, defined.name.trim(), monthly(defined.firstDue, defined.amounts), "${defined.account.bank.id}:${defined.account.accountMasked}")
+
     /** Payment n falls n-1 months after [firstDue], kept on the same day (the month's last day when it is shorter). */
     fun monthly(firstDue: LocalDate, amounts: List<Money>): List<ScheduledPayment> =
         amounts.mapIndexed { index, amount -> ScheduledPayment(index + 1, firstDue.plusMonths(index.toLong()), amount) }

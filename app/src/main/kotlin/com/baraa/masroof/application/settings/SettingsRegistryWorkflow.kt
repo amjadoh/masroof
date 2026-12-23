@@ -72,8 +72,26 @@ class SettingsRegistryWorkflow(
             require(accountRegistryRepository.get(ref) == null) { "Account already exists" }
             ownershipConfirmationService.confirmAccountOwned(ref)
             accountRegistryRepository.updateDisplayName(ref, name?.trim()?.ifEmpty { null })
+            takeOverUnnamed(ref)
         }
         return ref
+    }
+
+    /**
+     * The app may know this very account already by its last digits, from a transfer that named no bank. Its movements
+     * move to [ref] and that nameless account goes, or the same money would stand in two accounts.
+     */
+    private suspend fun takeOverUnnamed(ref: AccountReference) {
+        val unnamed = AccountReference(com.baraa.masroof.application.transaction.OwnAccountFromHolder.OTHER_BANK, ref.maskedNumber)
+        if (ref.bank == unnamed.bank || accountRegistryRepository.get(unnamed)?.ownership != com.baraa.masroof.domain.model.OwnershipStatus.OWNED) return
+        val rows = transactions ?: return
+        val from = com.baraa.masroof.domain.ids.FinancialContainerIdFactory.accountId(unnamed)
+        val to = com.baraa.masroof.domain.ids.FinancialContainerIdFactory.accountId(ref)
+        for (tx in rows.listAll()) if (tx.sourceContainerId == from || tx.destinationContainerId == from) {
+            check(rows.update(tx.copy(sourceContainerId = if (tx.sourceContainerId == from) to else tx.sourceContainerId,
+                destinationContainerId = if (tx.destinationContainerId == from) to else tx.destinationContainerId))) { "A movement of the account could not follow it" }
+        }
+        accountRegistryRepository.delete(unnamed)
     }
 
     suspend fun addCard(bankId: String, last4: String, name: String?, configuration: com.baraa.masroof.domain.model.CardConfiguration): CardReference {

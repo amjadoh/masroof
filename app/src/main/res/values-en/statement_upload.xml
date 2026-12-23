@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="statement_upload_title">Upload a statement</string>
+    <string name="statement_upload_subtitle">Adds what is missing and corrects what is wrong</string>
+    <string name="statement_intro">Download the account or card statement as a PDF from your bank\'s app and pick it here. You can pick several together, or one ZIP that holds them all.</string>
+    <string name="statement_private">The file is read on your phone; it is not copied or sent. Only its movements are kept, to complete your accounts and to let you undo.</string>
+    <string name="statement_pick">Pick statements</string>
+    <string name="statement_reading">Reading the statements… If your older movements are being updated, this waits for them first.</string>
+    <string name="statement_applying">One moment…</string>
+    <string name="statement_plan_title">Compared with your movements</string>
+    <string name="statement_nothing">Everything matches the bank</string>
+    <string name="statement_done">Statement applied</string>
+    <plurals name="statement_missing">
+        <item quantity="one">1 movement is missing and will be added</item>
+        <item quantity="other">%1$d movements are missing and will be added</item>
+    </plurals>
+    <plurals name="statement_added">
+        <item quantity="one">1 movement added</item>
+        <item quantity="other">%1$d movements added</item>
+    </plurals>
+    <plurals name="statement_corrected">
+        <item quantity="one">1 movement is wrong and will be corrected</item>
+        <item quantity="other">%1$d movements are wrong and will be corrected</item>
+    </plurals>
+    <plurals name="statement_was_corrected">
+        <item quantity="one">1 movement corrected</item>
+        <item quantity="other">%1$d movements corrected</item>
+    </plurals>
+    <plurals name="statement_lines">
+        <item quantity="one">1 line in the statement</item>
+        <item quantity="other">%1$d lines in the statement</item>
+    </plurals>
+    <string name="statement_account_name">%1$s, account %2$s</string>
+    <string name="statement_card_name">%1$s, card %2$s</string>
+    <string name="statement_period">%1$s to %2$s</string>
+    <string name="statement_balance_after">Balance after it</string>
+    <string name="statement_balance_now">Balance now</string>
+    <string name="statement_card_owed">Owed at the end of the statement</string>
+    <string name="statement_account_new">You do not have this account yet. It will be added with the statement.</string>
+    <string name="statement_account_added">This account was added to yours.</string>
+    <string name="statement_apply">Apply</string>
+    <string name="statement_close">OK</string>
+    <string name="statement_details_count">%1$s (%2$d)</string>
+    <string name="statement_details_show">Show</string>
+    <string name="statement_details_hide">Hide</string>
+    <string name="statement_details_missing">Missing movements</string>
+    <string name="statement_details_corrected">Wrong movements</string>
+    <string name="statement_details_app_only">Here, with no line in the statement</string>
+    <string name="statement_details_app_only_note">They stay as they are. Nothing is removed for you.</string>
+    <string name="statement_row_detail">%1$s, %2$s</string>
+    <string name="statement_row_was">was %1$s</string>
+    <string name="statement_last">The last statement was applied on %1$s. Undoing it puts your movements back as they were, except what you changed yourself since.</string>
+    <string name="statement_failed">It did not finish and nothing changed. Try again.</string>
+    <string name="statement_drift_line">The balance of %1$s %2$s here is not what the bank wrote. Upload its statement to correct it.</string>
+    <string name="statement_drift_action">Upload</string>
+    <string name="statement_refused_file">%1$s: %2$s</string>
+    <string name="statement_reject_encrypted">This file has a password. Save a copy without one and upload it.</string>
+    <string name="statement_reject_image">This file is a picture with no text to read. Upload the PDF your bank\'s app gives you.</string>
+    <string name="statement_reject_sums">The figures in this statement do not add up, so nothing was taken from it. Download it from the bank again.</string>
+    <string name="statement_reject_cut">This statement is cut short: its closing balance does not match its movements. Download all of it.</string>
+    <string name="statement_reject_big">This file is too large to read. Pick a shorter period in your bank\'s app.</string>
+    <string name="statement_reject_other_account">This statement is for %1$s %2$s, which you said is someone else\'s.</string>
+    <string name="statement_reject_unknown_account">We could not tell which of your accounts or cards this is. Add the account in Settings, then upload it.</string>
+    <string name="statement_reject_unreadable">We could not open the file.</string>
+    <string name="statement_reject_unknown">We do not know this layout. Make sure it is an account statement from the bank.</string>
+    <string name="statement_reject_table">Something in this CSV table is not right, so nothing was taken from it.</string>
+    <string name="bank_alrajhi">Al Rajhi Bank</string>
+    <string name="bank_d360">D360 Bank</string>
+    <string name="bank_anb">Arab National Bank</string>
+    <string name="bank_riyad">Riyad Bank</string>
+    <string name="statement_saved_not_finished">The movements were saved. One step is left and finishes by itself the next time you open the app.</string>
+    <string name="statement_undo_failed">Undoing did not finish. Tap Undo again and it goes on from there.</string>
+    <string name="statement_details_ignored">Lines whose message you ignored</string>
+    <string name="statement_details_ignored_note">Not added, because you said their message does not count.</string>
+    <string name="statement_details_undetermined">Lines we could not place</string>
+    <string name="statement_details_undetermined_note">They may be foreign purchases you already have, whose rate has not arrived. They are not added, so nothing counts twice.</string>
+    <plurals name="statement_kept_on_undo">
+        <item quantity="one">Undone, except one movement you changed yourself, which stays as you left it.</item>
+        <item quantity="other">Undone, except %1$d movements you changed yourself, which stay as you left them.</item>
+    </plurals>
+    <string name="bank_bsf">Banque Saudi Fransi</string>
+    <string name="bank_albilad">Bank Albilad</string>
+    <string name="bank_not_named">Your account in another bank</string>
+    <string name="settings_silent_bank_add">Add an account in a bank that sends no messages</string>
+    <string name="settings_silent_bank_hint">Such as D360 and Al Rajhi</string>
+    <plurals name="statement_installments">
+        <item quantity="one">With a financing: one payment on %2$s, to be added to your commitments.</item>
+        <item quantity="other">With a financing: %1$d payments from %2$s, to be added to your commitments.</item>
+    </plurals>
+    <plurals name="statement_installments_added">
+        <item quantity="one">With a financing: one payment on %2$s, added to your commitments.</item>
+        <item quantity="other">With a financing: %1$d payments from %2$s, added to your commitments.</item>
+    </plurals>
+    <string name="statement_actuals">With your actual balances on %1$s, to be used</string>
+    <string name="statement_actuals_done">Your actual balances on %1$s are in use</string>
+    <string name="home_prepaid_beside_cash">You also have %2$s on your prepaid %1$s card as of %3$s, not in the cash total.</string>
+    <string name="statement_reject_zip_big">The ZIP is too large or holds too many files. Split it in two.</string>
+    <string name="statement_reject_zip_empty">There are no statements in the ZIP.</string>
+    <string name="statement_reject_zip_nested">This is a ZIP inside a ZIP, which is not opened. Put the statements themselves in one ZIP.</string>
+    <string name="statement_reject_zip_name">Its name inside the ZIP is not a normal one, so it was left out.</string>
+    <string name="statement_actuals_title">What changes in your balances</string>
+    <string name="statement_loan_name">%1$s financing, left</string>
+    <string name="statement_figure_was">Was %1$s, will be %2$s</string>
+    <string name="statement_figure_was_done">Was %1$s, now %2$s</string>
+    <string name="statement_figure_same">%1$s, as it is</string>
+    <string name="statement_figure_new">New account, %1$s</string>
+    <string name="statement_loan_over">Over, to be closed</string>
+    <string name="statement_loan_over_done">Over and closed</string>
+    <string name="statement_order_over">To be closed, %1$s was left</string>
+    <string name="statement_order_over_done">Closed, %1$s was left</string>
+    <string name="statement_order_new">To be added, %1$s left</string>
+    <string name="statement_order_new_done">Added, %1$s left</string>
+    <string name="statement_order_left">%1$s left</string>
+    <string name="statement_reject_shared">From other apps only a bank\'s PDF is taken. Pick this file yourself from here.</string>
+    <string name="statement_reject_future">The time of the balances in this file has not come yet, so nothing was taken from it.</string>
+    <string name="statement_reject_older">You picked a newer file of balances with it, so the newer one is used and this one was left.</string>
+</resources>

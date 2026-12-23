@@ -25,10 +25,6 @@ import com.baraa.masroof.application.review.ReviewQueueUpdater
 import com.baraa.masroof.application.review.ReviewWorkflowService
 import com.baraa.masroof.application.settings.SettingsCommitmentsWorkflow
 import com.baraa.masroof.application.settings.SettingsRegistryWorkflow
-import com.baraa.masroof.application.statement.ImportStatementUseCase
-import com.baraa.masroof.application.statement.StatementReconciliationService
-import com.baraa.masroof.application.statement.StatementReconciliationWorkflow
-import com.baraa.masroof.application.statement.statementLedgerReferences
 import com.baraa.masroof.application.transaction.ExchangeRateEnrichmentWorkflow
 import com.baraa.masroof.application.transaction.HistoricalMerchantRateCorrectionWorkflow
 import com.baraa.masroof.application.transaction.FinancialTransactionEvidenceSyncer
@@ -91,7 +87,6 @@ import com.baraa.masroof.data.statement.CanonicalCsvStatementParser
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.OwnershipStatus
 import com.baraa.masroof.domain.model.AccountReference
-import com.baraa.masroof.domain.statement.StatementMatchPolicy
 import com.baraa.masroof.domain.ownership.OwnershipConfirmationService
 import com.baraa.masroof.domain.ownership.OwnershipDiscoveryService
 import com.baraa.masroof.domain.ownership.OwnershipResolver
@@ -138,6 +133,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Minimal manual composition root for P6–P9.
@@ -251,12 +247,14 @@ class AppContainer(
                 else ownAccountFromHolder.takeBack(com.baraa.masroof.domain.model.AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
             },
             prove = ::settleProvenMovements,
+            coveredByStatement = { statementUploads.coveredRawSmsIds() },
             undoProof = { record ->
                 val undone = when (record.kind) {
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN -> provenCardPayments.undo(record)
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_LOAN_CLOSED -> loanEndLog.undo(record)
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_UNSEEN_MOVEMENT -> unseenCardMovements.undo(record)
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED -> statementLinesCovered.undo(record)
+                    com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_CARD_ADDED -> giveBackCard(record)
                     // The joined message leaves the shared row; the refresh below posts it on its own again.
                     com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_MESSAGES_JOINED -> record.rawSmsId?.let { rawId ->
                         financialTransactionRepository.findByRawSmsId(rawId)?.takeIf { it.linkedParsedEventIds.size > 1 }?.let { joined ->
@@ -296,13 +294,14 @@ class AppContainer(
     /** Card spending no message told of, shown by the balances the bank wrote around it. */
     private val unseenCardMovements by lazy {
         com.baraa.masroof.application.transaction.UnseenCardMovements(parsedEventRepository, rawSmsRepository, financialTransactionRepository,
-            cardRegistryRepository, autoDecisionStore, now = { clock.now() })
+            cardRegistryRepository, autoDecisionStore, now = { clock.now() },
+            coveredByStatement = { card, at -> statementUploads.covers(card, at) })
     }
 
     /** A line the owner added from a statement gives way once its own message is read. */
     private val statementLinesCovered by lazy {
         com.baraa.masroof.application.statement.StatementLinesCovered(financialTransactionRepository, accountRegistryRepository, cardRegistryRepository,
-            commitmentRepository, autoDecisionStore, now = { clock.now() })
+            commitmentRepository, autoDecisionStore, now = { clock.now() }, uploaded = { statementUploads.addedIds() })
     }
 
     /** The proof is stored already; a refresh that stops is retried by the next full pass, so it never undoes it. */
@@ -314,6 +313,20 @@ class AppContainer(
         } catch (e: Exception) {
             appLogService.warn(AppLogCategories.REVIEW, "Refresh after proof incomplete: ${e.javaClass.simpleName}")
         }
+    }
+
+    /** The card is someone else's after all: it is never taken again, and what it posted leaves the ledger, except what the owner decided. */
+    private suspend fun giveBackCard(record: com.baraa.masroof.data.autoreview.AutoDecisionRecord): Boolean {
+        val card = com.baraa.masroof.domain.model.CardReference(Bank.fromId(record.bankId ?: return false), record.accountLast4 ?: return false)
+        cardRegistryRepository.setOwnership(card, OwnershipStatus.EXTERNAL)
+        val id = com.baraa.masroof.domain.ids.FinancialContainerIdFactory.cardId(card)
+        for (tx in financialTransactionRepository.listAll()) {
+            if (tx.sourceContainerId != id && tx.destinationContainerId != id) continue
+            val messages = financialTransactionRepository.listRawSmsIds(tx.id)
+            if (messages.size == 1 && reviewRepository.findByRawSmsId(messages.single())?.resolutionKind.let { it == null || it == com.baraa.masroof.domain.model.ReviewResolutionKind.AUTO_NO_LONGER_REQUIRED })
+                financialTransactionRepository.deleteIfExclusiveRawSmsLink(messages.single())
+        }
+        return true
     }
 
     /** Takes [rawId] out of [joined]: its event and, for a filled wallet, the card its message had named as the source. */
@@ -356,8 +369,12 @@ class AppContainer(
         }
         // Last: it is what the proofs above leave unexplained.
         val unseen = proof("card-balance", 0) { unseenCardMovements.run() }
+        // A line with a message of its own never counts twice: one the owner added by hand gives way to the only movement that
+        // fits it, and one of an uploaded statement to the late message its covered days prove.
         val covered = proof("statement-line", 0) { statementLinesCovered.run() }
-        val settled = payments + billers.size + unseen + covered
+        val late = proof("statement-late-message", 0) { statementUploads.meetLateMessages() }
+        val expected = proof("statement-expected", 0) { expectedMovements.run() }
+        val settled = payments + billers.size + unseen + covered + late + expected
         if (settled > 0) refreshAfterProof()
         proof("commitment-source", Unit) { commitmentSources.followMovedMovements() }
         return settled
@@ -597,9 +614,20 @@ class AppContainer(
             cardRegistry = cardRegistryRepository,
             ownAccountFromHolder = ownAccountFromHolder,
             ownCardFromDebits = com.baraa.masroof.application.transaction.OwnCardFromDebits(accountRegistryRepository, cardRegistryRepository, rawSmsRepository,
-                onClaimed = { appLogService.info(AppLogCategories.TRANSACTION, "A debit card was taken as the owner's from the account it debits") }),
+                onClaimed = { card ->
+                    appLogService.info(AppLogCategories.TRANSACTION, "A debit card was taken as the owner's from the account it debits")
+                    val kind = com.baraa.masroof.data.autoreview.AutoDecisionRecord.KIND_CARD_ADDED
+                    autoDecisionStore.update { log ->
+                        // A pass that was rolled back and repeated must not write the line twice.
+                        if (log.records.any { it.kind == kind && it.bankId == card.bank.id && it.accountLast4 == card.last4 && it.undoneAtEpochMillis == null }) log
+                        else log.copy(records = log.records + com.baraa.masroof.data.autoreview.AutoDecisionRecord(id = java.util.UUID.randomUUID().toString(), kind = kind,
+                            atEpochMillis = clock.now().toEpochMilli(), bankId = card.bank.id,
+                            reason = com.baraa.masroof.data.autoreview.AutoDecisionRecord.REASON_OWN_REFERENCE, accountLast4 = card.last4))
+                    }
+                }),
             joins = messageJoins,
             refreshStaleEvidence = { ids -> stalePatternEvidenceRefresh.refresh(ids) },
+            heldByStatement = { rawSmsId -> statementUploads.holds(rawSmsId) },
         )
 
     val reviewQueueUpdater: ReviewQueueUpdater =
@@ -801,12 +829,6 @@ class AppContainer(
             hints = { bank, since -> reviewWorkflowService.balanceCheckHints(bank, since) },
         )
 
-    val statementEntryPosting: com.baraa.masroof.application.statement.StatementEntryPosting =
-        com.baraa.masroof.application.statement.StatementEntryPosting(
-            transactions = financialTransactionRepository,
-            balances = accountBalanceSettingsWorkflow,
-        )
-
     val dashboardService: DashboardService =
         DashboardService(
             financialTransactionRepository = financialTransactionRepository,
@@ -870,44 +892,73 @@ class AppContainer(
         )
     }
 
-    val statementReconciliationWorkflow: StatementReconciliationWorkflow =
-        StatementReconciliationWorkflow(
-            importStatement = ImportStatementUseCase(
-                parser = CanonicalCsvStatementParser(),
-                pdfParser = com.baraa.masroof.data.statement.PdfStatementParser(appContext),
-                reconciliation = StatementReconciliationService(
-                    financialTransactionRepository = financialTransactionRepository,
-                    referencesFor = { transactions ->
-                        statementLedgerReferences(parsedEventRepository, transactions)
-                    },
-                    debitCardAccounts = {
-                        cardRegistryRepository.listAll()
-                            .filter { it.ownership == OwnershipStatus.OWNED && it.cardType != com.baraa.masroof.domain.model.CardType.CREDIT }
-                            .mapNotNull { card ->
-                                val account = card.linkedAccount?.let(com.baraa.masroof.domain.ids.FinancialContainerIdFactory::accountId)
-                                    ?: return@mapNotNull null
-                                com.baraa.masroof.domain.ids.FinancialContainerIdFactory.cardId(card.bank, card.last4) to account
-                            }
-                            .toMap()
-                    },
-                ),
-            ),
-            knownBankIds = {
-                val registered = bankSmsRegistry.banks().map { it.id }
-                val accounts = accountRegistryRepository.listAll().map { it.bank.id }
-                (registered + accounts)
-                    .filter { it.isNotBlank() && it != Bank.UNKNOWN.id }
-                    .toSet()
+    internal val statementJournal = com.baraa.masroof.data.statement.StatementJournalStore(appContext)
+
+    internal val statementFacts by lazy {
+        com.baraa.masroof.application.statement.StatementFacts(
+            transactions = financialTransactionRepository, parsed = parsedEventRepository, rawMessages = rawSmsRepository,
+            reviews = reviewRepository, corrections = userCorrectionRepository, accounts = accountRegistryRepository,
+            cards = cardRegistryRepository, decisions = autoDecisionStore,
+            // A statement prints riyals itself, so no market rate is asked for.
+            riyals = TransactionSarEquivalentResolver(ForeignSarMarketRateProvider { _, _ -> null }),
+            ownerNames = { ownAccountFromHolder.ownerNames() })
+    }
+
+    /** Uploading bank statements: one plan for any number of files, applied with one tap and taken back whole. */
+    /** The figures on the screens now, for the upload page to show beside what a file gives. */
+    suspend fun figuresNow(): com.baraa.masroof.application.statement.FiguresNow = dashboardService.loadCurrentOverview().let { overview ->
+        com.baraa.masroof.application.statement.FiguresNow(overview.accountBalances.associate { "${it.bank.id}:${it.maskedNumber}" to it.balance },
+            overview.loansOverview?.loans.orEmpty().filter { it.end == null }.mapNotNull { loan -> loan.remainingBalance?.let { (loan.bank.id to loan.loanType.name) to it } }.toMap())
+    }
+
+    val statementUploads: com.baraa.masroof.application.statement.StatementUploads by lazy {
+        com.baraa.masroof.application.statement.StatementUploads(
+            reader = com.baraa.masroof.data.statement.StatementFiles(
+                com.baraa.masroof.data.statement.PdfStatementParser(appContext), CanonicalCsvStatementParser()),
+            facts = statementFacts, accounts = accountRegistryRepository, cards = cardRegistryRepository, transactions = financialTransactionRepository,
+            openings = accountOpeningBalanceStore, journal = statementJournal,
+            loanMarks = loanMarkStore, unpacker = com.baraa.masroof.data.statement.StatementArchive(),
+            schedules = object : com.baraa.masroof.application.statement.StatementSchedules {
+                override fun all() = paymentScheduleBook.schedules()
+                override fun add(schedule: com.baraa.masroof.application.commitment.PaymentSchedule) { paymentScheduleStore.put(schedule, restore = true) }
+                override fun remove(id: String) = paymentScheduleStore.delete(id)
             },
-            ownedAccounts = {
-                accountRegistryRepository.listAll()
-                    .asSequence()
-                    .filter { it.ownership == OwnershipStatus.OWNED }
-                    .filter { it.bank != Bank.UNKNOWN && it.maskedNumber.isNotBlank() }
-                    .map { StatementMatchPolicy.QualifiedAccount(it.bank, it.maskedNumber.trim()) }
-                    .toSet()
+            inTransaction = { work -> withDatabaseTransaction(work) }, onSettledLedger = { work -> onCorrectedLedger(work) },
+            moveCommitment = { from, to ->
+                commitmentRepository.getBySourceTransactionId(from)?.takeIf { commitmentRepository.getBySourceTransactionId(to) == null }
+                    ?.let { commitmentRepository.update(it.copy(sourceTransactionId = to)) }
             },
-        )
+            onChanged = {
+                // What the statements no longer prove goes with them, and what they now prove is written.
+                expectedMovements.run()
+                refreshAfterProof()
+                maintenanceCompletionSignal.notifyCompleted()
+                com.baraa.masroof.application.export.FinanceSync.onStatement(appContext)
+            },
+            now = { clock.now() })
+    }
+
+    private val expectedMovements: com.baraa.masroof.application.statement.ExpectedMovements by lazy {
+        com.baraa.masroof.application.statement.ExpectedMovements(statementJournal, financialTransactionRepository,
+            covered = { container, at -> statementUploads.covers(container, at) }, now = { clock.now() })
+    }
+
+    private val statementFormatLearning by lazy {
+        com.baraa.masroof.application.statement.StatementFormatLearning(messagePatternsWorkflow, reviewRepository, rawSmsRepository)
+    }
+
+    /** Teaches formats from the lines [plan] had to add. Runs after applying, and never stops it. */
+    suspend fun learnFromStatement(plan: com.baraa.masroof.application.statement.StatementPlan) {
+        val added = plan.added.mapTo(hashSetOf()) { it.id }
+        val taught = proof("statement-formats", 0) { statementFormatLearning.learn(plan.lines.filter { plan.settled[it.id] in added }) }
+        if (taught > 0) runAutoReviewBestEffort()
+    }
+
+    /** Accounts whose balance here is not what their bank last wrote: each is worth one statement. */
+    val balanceDrift by lazy {
+        com.baraa.masroof.application.statement.BalanceDrift(accountOpeningBalanceStore, accountBalanceSettingsWorkflow::latestStatedBalance,
+            financialTransactionRepository, cardAccounts = { statementFacts.load(java.time.LocalDate.now()).cardAccounts })
+    }
 
     private val captureBankSmsUseCase: CaptureBankSmsUseCase =
         CaptureBankSmsUseCase(
@@ -1179,10 +1230,14 @@ class AppContainer(
             appVersionName = BuildConfig.VERSION_NAME,
             appLogService = appLogService,
             restartProcess = restartAfterRestore,
-            beforeValidatedInstall = {
-                // The restored ledger may come from an older version: it is corrected once, like an updated one.
+            // The restored ledger may come from an older version: it is corrected once, like an updated one.
+            beforeImportedInstall = {
                 appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).edit().remove(HISTORY_CORRECTED).remove(WAITING_READ_WITH)
                     .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).commit()
+            },
+            // What uploaded statements did is about the ledger that left; uploaded again, they match this one line for line.
+            afterInstalled = { statementJournal.clear() },
+            beforeValidatedInstall = {
                 stopAnalytics()
                 interpretationService?.invalidateForRestore()
                 com.baraa.masroof.application.analytics.AnalyticsNotifications.clear(appContext)
@@ -1343,6 +1398,8 @@ class AppContainer(
     private fun startAutoReview() {
         if (!autoReviewEnabled || !autoReviewStarted.compareAndSet(false, true)) return
         autoReviewJob = applicationScope.launch {
+            // An upload the app stopped in the middle of is finished or dropped before anything reads the ledger again.
+            proof("statement-recovery", Unit) { statementUploads.recover() }
             historyPass()
             maintenanceCompletionSignal.completions.conflate().collect {
                 kotlinx.coroutines.delay(AUTO_REVIEW_SETTLE_MS)
@@ -1369,10 +1426,11 @@ class AppContainer(
             },
             updateReviews = { report -> reviewWorkflowService.completeReconciliation(report) },
             inTransaction = { work -> withDatabaseTransaction(work) },
+            heldByStatement = { statementUploads.heldRawSmsIds() },
         )
     }
 
-    /** One pass at a time, whoever asks for it. */
+    /** One pass at a time, whoever asks for it; a statement is applied or taken back under it too, never beside a correction. */
     private val historyLock = kotlinx.coroutines.sync.Mutex()
 
     /** In memory only: a process that ends with it raised, and did not crash, leaves no trace. */
@@ -1439,6 +1497,25 @@ class AppContainer(
     }
 
     /**
+     * [change] on a ledger whose correction is over: done, or given up after its failures. One that is still due is made
+     * first, under the lock every correction takes: a statement compared with movements that are about to change would
+     * say the wrong thing about them.
+     */
+    private suspend fun <T> onCorrectedLedger(change: suspend () -> T): T = historyLock.withLock {
+        while (historyCorrectionDue()) {
+            val preferences = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)
+            val failures = historyFailures(preferences)
+            if (failures >= HISTORY_MAX_FAILURES) break
+            // Stopped without an error of its own (no room for the copy, a start that is not over): nothing may be applied yet.
+            check(correctHistoryAfterUpdateBestEffort() || historyFailures(preferences) > failures) { "The correction after the update is not over" }
+        }
+        if (_ledgerWork.value == com.baraa.masroof.application.maintenance.LedgerWork.RETRY) settleHistory()
+        // What stands beside a line he added by hand is noted before the statement's changes let more messages be read.
+        statementLinesCovered.observe()
+        change()
+    }
+
+    /**
      * Once after an update that changed how messages are read or posted ([com.baraa.masroof.application.maintenance.HistoryCorrection]).
      * The mark is saved last: a pass that stopped starts over the next time the app is opened. Returns whether it ran to its end.
      *
@@ -1496,6 +1573,34 @@ class AppContainer(
             check(preferences.edit().putString(HISTORY_COPY, it).commit())
         }
         databaseBackupService.keepLedgerCopy(java.io.File(ledgerCopies, name), listOf(java.io.File(appContext.filesDir, "message-patterns/definitions.json")))
+    }
+
+    /** The ledger kept before the correction: when it was kept, and how many movements were made since. */
+    class OlderLedger(val directory: java.io.File, val keptAt: java.time.Instant, val movementsSince: Int)
+
+    suspend fun olderLedger(): OlderLedger? {
+        val copy = ledgerBeforeCorrection() ?: return null
+        // The name is the version and the moment it was made.
+        val keptAt = java.time.Instant.ofEpochMilli(copy.name.substringAfterLast('-').toLongOrNull() ?: java.io.File(copy, MasroofDatabase.NAME).lastModified())
+        return OlderLedger(copy, keptAt, financialTransactionRepository.listAll().count { it.occurredAt.isAfter(keptAt) })
+    }
+
+    /** The copy kept before the correction of this ledger, while it is still there and the correction was done. */
+    fun ledgerBeforeCorrection(): java.io.File? {
+        val preferences = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)
+        if (preferences.getInt(HISTORY_CORRECTED, 0) < HISTORY_CORRECTION_VERSION) return null
+        return preferences.getString(HISTORY_COPY, null)?.let { java.io.File(ledgerCopies, it) }?.takeIf { java.io.File(it, MasroofDatabase.NAME).isFile }
+    }
+
+    /**
+     * Puts back the ledger and the message formats as they were before the correction, and restarts. The correction is
+     * not done again by itself. Messages that arrived since are read again from the inbox, like after any gap.
+     */
+    suspend fun returnToLedgerBeforeCorrection(): com.baraa.masroof.application.backup.BackupImportOutcome {
+        val copy = ledgerBeforeCorrection() ?: return com.baraa.masroof.application.backup.BackupImportOutcome.Failed
+        return databaseBackupService.returnToLedgerCopy(copy) {
+            appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).edit().remove(HISTORY_COPY).commit()
+        }
     }
 
     /** Never backed up by Android and never exported. */

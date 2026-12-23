@@ -51,7 +51,7 @@ class ReplicaSetupJourneyTest {
         lateinit var dashboard: DashboardViewModel
         lateinit var review: ReviewViewModel
         lateinit var settings: SettingsViewModel
-        lateinit var statement: StatementReconciliationViewModel
+        lateinit var statement: StatementUploadViewModel
         lateinit var notifications: NotificationCenterViewModel
         var analyticsVisible by mutableStateOf(true)
         try {
@@ -60,7 +60,7 @@ class ReplicaSetupJourneyTest {
                 dashboard = ViewModelProvider(store,dashboardViewModelFactory(container,{true}))[DashboardViewModel::class.java]
                 review = ViewModelProvider(store,reviewViewModelFactory(container))[ReviewViewModel::class.java]
                 settings = ViewModelProvider(store,settingsViewModelFactory(container,"test",{true}))[SettingsViewModel::class.java]
-                statement = ViewModelProvider(store,statementReconciliationViewModelFactory(container.statementReconciliationWorkflow))[StatementReconciliationViewModel::class.java]
+                statement = ViewModelProvider(store,statementUploadViewModelFactory(container.statementUploads))[StatementUploadViewModel::class.java]
                 notifications = ViewModelProvider(store,notificationCenterViewModelFactory(container,{true}))[NotificationCenterViewModel::class.java]
             }
             compose.setContent { CompositionLocalProvider(LocalLabAnalyticsCardsEnabled provides analyticsVisible) { MasroofTheme {

@@ -71,6 +71,7 @@ private fun endedBy(end: LoanEnd): String = AppDigits.display(stringResource(whe
     LoanEndReason.PAID_DOWN -> R.string.loan_ended_paid_down
     LoanEndReason.OWNER_SAID -> R.string.loan_ended_owner
     LoanEndReason.OWNER_STOPPED -> R.string.loan_ended_stopped
+    LoanEndReason.WENT_SILENT -> R.string.loan_ended_silent
 }, formatLocalizedTransactionDate(end.on, "d MMM yyyy")))
 
 @Composable
@@ -92,7 +93,8 @@ internal fun FinishedLoansSection(loans: List<LoanOverview>, actions: OwedItemAc
 internal fun LoanEndedCard(loan: LoanOverview) {
     val end = loan.end ?: return
     MasroofCard(Modifier.testTag("loan-ended")) {
-        MasroofBadge(stringResource(R.string.schedule_done), MasroofCardAccent.Inflow)
+        // That no message comes is no word that it was paid.
+        if (end.reason != LoanEndReason.WENT_SILENT) MasroofBadge(stringResource(R.string.schedule_done), MasroofCardAccent.Inflow)
         MasroofText(endedBy(end), style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

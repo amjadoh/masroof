@@ -173,8 +173,8 @@ human correction, durable retry and `ReconciliationCompletionPolicy` stay in
 `app`. Assembly returns an in-memory outcome; the existing application workflow
 still checks current evidence and human decisions inside the financial write
 transaction. Dashboard builders/calculators and evidence scoping also stay in
-`app`. The statement match policy and direction value live in core; canonical
-CSV parsing, its stream interface and reconciliation workflow stay in app.
+`app`. The statement account identity and direction value live in core; everything
+else about statements stays in app (see "Bank statements" below).
 
 `FinancialTransaction.fromSingleEvent` shares the construction of a transaction
 from one parsed event between automatic assembly and manual review. Callers
@@ -276,3 +276,28 @@ renders the prepared projection and sends filter changes to the workflow through
 Settings uses one `StopTrackingTarget` (`Card`, `Account` or `Loan`) rather than three independently
 nullable confirmation targets. Existing card/account/loan displays derive from that one target;
 write actions, draft/discard behavior and financial decisions are unchanged.
+
+## Bank statements
+
+One upload takes any number of files, shows one plan, applies it with one tap and takes it back whole.
+
+- `data/statement`: `StatementPdfText` gives every printed word its place; `StatementTableReader` finds the table from
+  where dates and amounts stand, whatever the bank. A reading is accepted only when the statement's own figures prove
+  it to the halala: the running balance, the amounts brought forward, or the summary line. Anything else rejects the
+  whole file. There is no per-bank code, the file itself is never kept, and
+  nothing is logged or sent. What a statement can tell ends when its file was made, not when its printed period ends.
+- `application/statement/StatementPlanner`: pure. Meets lines and movements one to one and says what to add, correct
+  or replace. What the owner decided is matched and never changed; a movement no line shows is only listed.
+- `StatementUploads`: the only writer. The journal (`filesDir/statements/journal.json`, outside the backup, no schema
+  change) is written first, the ledger changes in one transaction, and a start after a stop finishes or drops it.
+- The app's own table (`docs/STATEMENT_FILE.md`) goes through the same upload. It can bring an account of a bank that
+  sends no messages, the dated payments of a financing, and what the owner's banks show at one moment (`StatementActuals`:
+  balances, loans, the whole list of a pay-later service through `PayLaterList`). Undo takes each of them back.
+- `AccountHiddenMoves`: installments taken inside a financing's own bank are neither income nor spending, yet they move
+  that account, so its balance counts them.
+- Later passes ask it three things: messages behind a corrected movement are held like the owner's own decisions
+  (`TransactionReconciliationService`, `HistoryCorrection`); days a card statement covered are not worked out again
+  (`UnseenCardMovements`); doubtful messages a line stands for do not count beside it (`AutoReviewWorkflow`).
+- A message that arrives after its line takes the line's place (`meetLateMessages`), because every movement of a
+  covered day already has a line.
+- `ExpectedMovements`, `StatementFormatLearning` and `BalanceDrift` learn from uploads so the next one is needed less.

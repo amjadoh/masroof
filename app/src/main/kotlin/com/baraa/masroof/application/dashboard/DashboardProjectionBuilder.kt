@@ -143,6 +143,7 @@ class DashboardProjectionBuilder(
         val owned = context.ownedAccounts.associateBy { "${it.bank.id}:${it.maskedNumber}" }
         val openings = openingBalances.load().filter { it.key in owned }
         val starts = openings.associate { it.key to it.movementStart(zoneId) }
+        val paying = AccountHiddenMoves.payingAccounts(financialTransactionRepository.listByTypes(listOf(com.baraa.masroof.domain.model.FinancialTransactionType.ADJUSTMENT)))
         return DoubtfulMovements.applyTo(movements = doubtful, movementStart = starts, balances = openings.groupBy { it.movementStart(zoneId) }.flatMap { (start, group) ->
             val transactions = financialTransactionRepository.listOccurredBetween(
                 startInclusive = start,
@@ -166,7 +167,8 @@ class DashboardProjectionBuilder(
             )
             AccountBalanceCalculator.balances(group, summaries).map { balance ->
                 val account = FinancialContainerIdFactory.accountId(balance.bank, balance.maskedNumber)
-                balance.copy(lastMovement = AccountBalanceCalculator.lastMovement(account, prepared.transactions, touched, context.today, zoneId))
+                val hidden = AccountHiddenMoves.of(account, prepared.transactions, paying)
+                balance.copy(movementSinceOpening = balance.movementSinceOpening.copy(amount = balance.movementSinceOpening.amount + hidden), lastMovement = AccountBalanceCalculator.lastMovement(account, prepared.transactions, touched, context.today, zoneId))
             }
         }, zoneId = zoneId)
     }

@@ -3,6 +3,7 @@ package com.baraa.masroof.domain.statement
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Bank
 import java.io.InputStream
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -66,6 +67,25 @@ object CanonicalStatementFormat {
     const val PERIOD_END_DIRECTIVE: String = "# periodEnd="
     const val BANK_ID_DIRECTIVE: String = "# bankId="
     const val ACCOUNT_MASKED_DIRECTIVE: String = "# accountMasked="
+    /** What the account just declared holds at the end of the period. */
+    const val CLOSING_BALANCE_DIRECTIVE: String = "# closingBalance="
+    /** `firstDue;count;amount;name` of a financing the account just declared pays. Amounts that differ: `a|b|c`. */
+    const val INSTALLMENTS_DIRECTIVE: String = "# installments="
+    const val MAX_INSTALLMENTS: Int = 480
+    /** The moment, in the phone's zone, of every `actual` line after it. */
+    const val ACTUAL_AT_DIRECTIVE: String = "# actualAt="
+    /** `bankId;accountMasked;amount` */
+    const val ACTUAL_BALANCE_DIRECTIVE: String = "# actualBalance="
+    /** `bankId;loanType;amount` still to pay */
+    const val ACTUAL_LOAN_DIRECTIVE: String = "# actualLoan="
+    /** `bankId;loanType` with nothing left to pay */
+    const val CLOSED_LOAN_DIRECTIVE: String = "# loanClosed="
+    /** `TAMARA` or `TABBY`, and how many: the orders after it are all it still has. */
+    const val PAY_LATER_DIRECTIVE: String = "# payLater="
+    /** `store;next;count;amount;nextDue;remaining` */
+    const val ORDER_DIRECTIVE: String = "# order="
+    /** `bankId;last4;currency;amount` */
+    const val ACTUAL_PREPAID_DIRECTIVE: String = "# actualPrepaid="
     const val MAX_BYTES: Long = 1_048_576L
     const val MAX_DATA_ROWS: Int = 5_000
     const val MAX_AMOUNT_PLAIN: String = "1000000000.00"
@@ -105,6 +125,25 @@ enum class StatementRejection {
     FORMULA,
     UNREADABLE,
     UNOWNED_ACCOUNT,
+    /** The file opens only with a password. */
+    ENCRYPTED,
+    /** The pages are pictures: there is no text to read. */
+    IMAGE_ONLY,
+    /** Another app may hand over a bank's PDF and nothing else; the rest is picked by the owner himself. */
+    SHARED_NOT_PDF,
+    /** The figures in it are of a time that has not come. */
+    ACTUALS_IN_FUTURE,
+    /** Another picked file holds newer figures. */
+    ACTUALS_OLDER,
+    /** A ZIP with too many files, or files too large once opened. */
+    ARCHIVE_TOO_BIG,
+    ARCHIVE_EMPTY,
+    /** A ZIP inside the ZIP is not opened. */
+    ARCHIVE_NESTED,
+    /** Its name inside the ZIP points outside of it. */
+    ARCHIVE_UNSAFE_NAME,
+    /** The movements do not give the balances or totals the statement prints. */
+    DOES_NOT_ADD_UP,
 }
 
 /**
@@ -121,7 +160,11 @@ data class BankStatementEntry(
     val amount: Money,
     val description: String,
     val reference: String?,
-)
+    /** The line is on a credit card's statement, and [accountMasked] is that card's last four digits. */
+    val onCard: Boolean = false,
+) {
+    val account: StatementMatchPolicy.QualifiedAccount get() = StatementMatchPolicy.QualifiedAccount(bank, accountMasked.trim(), onCard)
+}
 
 /** Inclusive civil coverage of one statement file. Not derived from movement dates. */
 data class StatementCoverage(
@@ -150,13 +193,49 @@ data class ParsedBankStatement(
     val accounts: List<StatementMatchPolicy.QualifiedAccount> = emptyList(),
     val entries: List<BankStatementEntry>,
     val balances: List<StatementAccountBalance>,
+    /** What the statement's own figures proved; null for a file that states no balances. */
+    val proof: StatementProof? = null,
+    val installments: List<StatementInstallments> = emptyList(),
+    /** When the bank made the file, if it says: what moved later is not in it, whatever period it prints. */
+    val madeAt: java.time.Instant? = null,
+    /** What the owner's banks and services show at one moment, when a table made for this app gives it. */
+    val actuals: StatementActuals? = null,
 )
+
+/** The balance before the first movement and after the last one; for a card, what was owed on it. Either may be negative. */
+data class StatementProof(val opening: BigDecimal, val closing: BigDecimal)
 
 sealed interface StatementParseResult {
     data class Accepted(val statement: ParsedBankStatement) : StatementParseResult
 
-    data class Rejected(val reason: StatementRejection) : StatementParseResult
+    /**
+     * [named]: the account or card the statement is about, when it could be told but is not one of the owner's.
+     * [heading]: what the statement prints above its movements, to see whose it is.
+     * [declared]: a table made for this app declares [named] as the owner's.
+     */
+    data class Rejected(val reason: StatementRejection, val named: StatementMatchPolicy.QualifiedAccount? = null, val heading: String = "",
+        val declared: Boolean = false) : StatementParseResult
 }
+
+/** Dated payments of a financing the account pays, as the file defines them: the first on [firstDue], then the same day each month. */
+data class StatementInstallments(val account: StatementMatchPolicy.QualifiedAccount, val name: String, val firstDue: LocalDate, val amounts: List<Money>)
+
+/**
+ * The truth at [at] as the owner read it in his banks' own apps: it starts every later figure. [payLater] is, for each
+ * service in it, the whole list of orders still to pay; what is not on the list is over.
+ */
+data class StatementActuals(val at: java.time.Instant, val balances: Map<StatementMatchPolicy.QualifiedAccount, BigDecimal> = emptyMap(),
+    val loans: Map<Pair<Bank, String>, BigDecimal> = emptyMap(), val payLater: Map<String, List<ActualOrder>> = emptyMap(), val prepaid: List<ActualPrepaid> = emptyList(),
+    /** Loans with nothing left to pay. */
+    val closedLoans: Set<Pair<Bank, String>> = emptySet())
+
+/** The payments [next] to [count] of one order, monthly from [nextDue]; the last takes what is left of [remaining]. */
+data class ActualOrder(val store: String, val next: Int, val count: Int, val amount: Money, val nextDue: LocalDate, val remaining: Money)
+
+/** Money on a prepaid card, in one of its currencies. It is his, and it is not cash in an account. */
+data class ActualPrepaid(val bank: Bank, val last4: String, val amount: Money,
+    /** When it was read: it does not follow what is spent or added since. */
+    val at: java.time.Instant? = null)
 
 /** Reads one canonical CSV. Implementations must not persist the file. */
 fun interface StatementParser {

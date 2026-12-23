@@ -62,6 +62,10 @@ object LoanOverviewBuilder {
                 said.filter { it.kind == LoanMark.Kind.BALANCE && it.amount != null }.map { LoanMoment(it.at, stated = it.amount, byOwner = true) }
             val lives = LoanLifecycle.read(moments, said.filter { it.kind == LoanMark.Kind.PAID_OFF }.map { it.at },
                 said.filter { it.kind == LoanMark.Kind.KEPT_OPEN }.mapTo(hashSetOf()) { it.at }) { it.atZone(zoneId).toLocalDate() }
+            lives.last().let { life -> LoanSilence.since(life, today, stillPaid = { last -> allPayments.any { it.occurredAt.isAfter(last) && ofBank(it, loan.bank) } }) { it.atZone(zoneId).toLocalDate() }?.let { last ->
+                // He said it goes on: what he said is about this very silence.
+                if (said.none { it.kind == LoanMark.Kind.KEPT_OPEN && it.at == last }) life.end = LoanEnd(last, last.atZone(zoneId).toLocalDate(), LoanEndReason.WENT_SILENT)
+            } }
             val paidDays = said.filter { it.kind == LoanMark.Kind.INSTALLMENT_PAID }.mapTo(hashSetOf()) { it.at.atZone(zoneId).toLocalDate() }
             val rows = lives.map { life -> scope.overview(loan, life, paidDays) }
             val stopped = said.filter { it.kind == LoanMark.Kind.STOPPED }.maxByOrNull { it.at }
@@ -84,6 +88,11 @@ object LoanOverviewBuilder {
             finished = finished.sortedByDescending { it.end!!.at },
         )
     }
+
+    /** An installment at [bank], whether it names its financing or not: a statement's line does not. */
+    private fun ofBank(tx: FinancialTransaction, bank: com.baraa.masroof.domain.model.Bank): Boolean =
+        (tx.type == com.baraa.masroof.domain.model.FinancialTransactionType.LOAN_REPAYMENT || FinanceCompanyPolicy.insideOriginalType(tx) != null) &&
+            listOf(tx.sourceContainerId, tx.destinationContainerId).any { it?.contains(":${bank.id}:") == true }
 
     private class Scope(val period: FinancialPeriod, val currency: Currency, val sarEquivalents: Map<String, Money>, val zoneId: ZoneId,
         val parsedRecords: List<ParsedEventRecord>, val rawSmsById: Map<String, RawSms>, val asOf: LocalDate, val label: String) {

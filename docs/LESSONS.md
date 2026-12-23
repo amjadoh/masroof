@@ -329,11 +329,90 @@
 73. **الرسالة اللي توصل والقاعدة ممسوكة ما تنتظر أكثر من وقت المستقبِل.**
    - القاعدة: لو الحفظ طول، المستقبِل يجدول قراءة ثانية من صندوق الرسايل ويقفل، والرسالة تنحفظ مرة وحدة من أي طريق. وتاريخ تابي وتمارا له علامة لحاله، ما تنحط لو الصلاحية مقفولة.
    - الاختبارات: `LiveCaptureFailureTest.aStoreHeldLongerThanTheReceiverMayWait_isReReadFromTheInboxAndStillStoredOnce` و`HistoryCorrectionTest.payLaterOrdersAreReadOnceTheInboxOpens`.
+74. **رقم الحساب المكتوب أكثر من غيره في الكشف طلع حساب الطرف الثاني.**
+   - وش صار: كشف فيه حوالات من بنك ثاني يكتب آيبان ذاك البنك في كل سطر، ورقم حساب الكشف مرة وحدة في الترويسة.
+   - القاعدة: صاحب الكشف ينعرف من اللي مكتوب فوق أول حركة بس، مو من أسطر الحركات.
+   - الاختبار: `StatementTableReaderTest.alinmaNamesItsOwnAccountInTheHeadingNotTheOneAMovementNames`.
+75. **قراءة ناقصة للجدول ممكن تركب على بعض وهي ناقصة سطر.**
+   - وش صار: لما انقرا عمود المدين بس، تركّبت الأرصدة على كم سطر وضاعت حركة الدائن اللي ما لها رصيد جنبها.
+   - القاعدة: أي مبلغ تحت تاريخ من تواريخ الجدول وما دخل في القراءة يرفض القراءة كلها. وأي مجموع مكتوب برا الجدول لازم يوافق.
+   - الاختبار: `StatementTableReaderTest.sabCurrentWithoutYearsAndWithOneBalanceForTwoMovements` و`aStatementCutShortOfItsOwnClosingIsRefused`.
+76. **سطر الكشف والرسالة المتأخرة لنفس العملية ينحسبون مرتين.**
+   - القاعدة: كل حركة في أيام الكشف لها سطر، فالرسالة اللي تجي بعده تاخذ مكان سطرها. والحركة اللي صلّحها الكشف ما ترجع لغلطها مع أي قراءة جاية.
+   - الاختبار: `StatementUploadsTest.aMessageThatComesAfterTheStatementTakesItsLine` و`applyingMakesEveryLineMatchAndUndoPutsBackExactlyWhatWas`.
+77. **المستقبِل يضيف ويبدّل وما يشيل.**
+   - وش صار: الحركة اللي انشالت من مصروف كانت تبقى محسوبة في التطبيق المستقبِل.
+   - القاعدة: نتذكر وش أرسلنا، واللي ما عاد موجود ينرسل مرة أخيرة بعلامة «ملغية».
+   - الاختبار: `SentRowsTest`.
+78. **كشف الحساب أضاف مشتريات بطاقة مدى مرة ثانية.**
+   - السبب: المالك له أكثر من حساب في البنك، والبطاقة ما كانت مربوطة بواحد منهم، فما انعرف إن حركاتها هي أسطر الكشف.
+   - القاعدة: الكشف نفسه يقول البطاقة تخصم من أي حساب: ثلاث حركات فأكثر، وتسعة من كل عشر لها سطر هناك، وفي حساب واحد بس. الربط يرجع مع «تراجع».
+   - كيف انلقت: عدّ الأسطر المضافة اللي جنبها حركة بنفس المبلغ على مصدر ثاني، مو نسبة المطابقة. النسبة كانت 100% وهي مكررة.
+   - الاختبارات: `StatementPlannerTest.aDebitCardIsLinkedToTheAccountWhoseStatementPrintsItsPurchases` و`StatementUploadsTest.aCardIsLinkedWithTheStatementThatPrintsItAndUnlinkedWhenItIsTakenBack`.
+79. **شحن بطاقة مسبقة الدفع انضاف مرة ثانية كتحويل خارجي.**
+   - السبب: للبنك حساب واحد، فانحسبت البطاقة تصرف منه، وصار الشحن حركة ما تغيّر شي.
+   - القاعدة: البطاقة اللي انشحنت من حساب لها فلوسها لحالها.
+   - الاختبار: `StatementUploadsTest.aTopUpOfAPrepaidCardIsTheAccountsOwnLine`.
+80. **كشف سليم انرفض لأن ملخصه يكتب المبلغ بدون أصفاره العشرية.**
+   - القاعدة: المبلغ المختصر ينقرا بس جنب اسم يقول إنه رصيد أو إجمالي، وعدد الحركات مو مبلغ.
+   - الاختبار: `StatementTableReaderTest.aSummaryThatDropsEmptyDecimalsStillProvesAndStillRefuses`.
 
-74. **صفحة التحليل كانت ترمش مع كل تحديث: السطور تختفي والنافذة المفتوحة تنقفل.**
+81. **صفحة التحليل كانت ترمش مع كل تحديث: السطور تختفي والنافذة المفتوحة تنقفل.**
    - السبب: كل تحديث، حتى لو ما تغيّر شي، كان يستبدل حالة الصفحة بحالة ملاحظاتها فاضية لين يخلص الحساب، والبطاقة وتفاصيلها تختفي وقت التحديث.
    - القاعدة: المعروض يبقى لين يجهز الجديد. وتحديث ما طلبه أحد ما يقول «يتحدث».
    - الاختبارات: `AnalysisPresentationBuilderTest.aRefreshKeepsWhatIsShownUntilTheNewFiguresAreReady` و`AnalyticsJourneyTest.personalSpendingExplainsPriorEvidenceAndForecastMethodWithoutChangingFinancialData`.
+82. **حوالة المالك لنفسه في بنك ثاني انحسبت صرف.**
+   - السبب: سطر الكشف يكتب اسمه كمستفيد بدون رقم حساب، والكود كان ينتظر رقم.
+   - القاعدة: لو الطرف الثاني اسمه هو من أول كلمة، فهي بين حساباته. ولو قبل اسمه اسم ثاني فهو ولده، وتبقى صرف. والبنك اللي يكتب اسم صاحب الحساب في أغلب حوالاته ما يدل اسمه على شي.
+   - القاعدة تنطبق على الصادر بس: الوارد يكتب اسمه كمستلم. والرسالة اللي تسمي شخص ثاني باسمه الكامل تغلب.
+   - الاختبار: `StatementPlannerTest.aTransferToTheOwnerHimselfIsNoSpendingAndOneToHisChildIs`.
+83. **سداد تمويل كامل بحوالة انحسب قسط لأنه جاء من الكشف مو من رسالة.**
+   - القاعدة: السطر والرسالة يمشون على نفس السياسة: الحوالة لجهة تمويل باسمها تقفل التمويل وما تدخل الصرف، والخصم قسط.
+   - الاختبار: `StatementPlannerTest.aTransferToALenderByNamePaysTheFinancingOffAndADeductionIsAnInstallment`.
+84. **الرسالة المتأخرة كان لها منطق لحالها غير منطق المطابقة، فانحسبت مرتين في خمس حالات.**
+   - القاعدة: كل سطر يحفظ أطراف حركته اللي ما تكلمت عنها رسالة، والرسالة المتأخرة تمر على نفس قواعد المطابق على هالأطراف بس.
+   - الاختبارات: `StatementLateMessagesTest` كله، و`HistoryCorrectionTest.aStatementAndTheCorrectionGiveTheSameTotalsInEitherOrderAndWithLateMessages`.
+85. **مشترتين أجنبية متقاربة انضافوا مرة ثانية لأن كل وحدة لها خيارين.**
+   - القاعدة: كل حركة في أيام الكشف لها سطر، فالمتشابهات تتزاوج بالأقرب وما ينضاف إلا الزايد. واللي سعرها ما وصل توقف السطر القريب بدل ما نضيفه.
+   - الاختبارات: `StatementPlannerTest.foreignPurchasesCloseToEachOtherEachTakeALineAndNoneIsAdded` و`aForeignPurchaseWithNoRateHoldsBackTheLinesItMayBe`.
+86. **«تراجع» ورسالة الفشل لازم يقولون اللي صار فعلاً.**
+   - القاعدة: القاعدة نفسها تقول انحفظت أو لا، مو الخطأ. والخروج من الصفحة ما يوقف التطبيق في النص. واللي عدّله المالك بعد الكشف يبقى وينعد له.
+   - الاختبارات: `StatementUploadsTest.leavingThePageInTheMiddleFinishesTheUploadAndAnErrorAfterTheSaveIsNoFailure` و`theFailureTellsWhetherAnythingWasSaved`.
+87. **ملف من تطبيق ثاني ممكن يعلّق أو يعبّي الذاكرة.**
+   - القاعدة: الاسم والمحتوى ينطلبون برا خيط الشاشة، وكل ملف له مهلة ويفشل لحاله، والقراءة ما تمسك قفل أحد.
+   - الاختبار: `StatementUploadsTest.aFileThatHangsOrFillsTheMemoryIsLostAloneAndHoldsNothing`.
+88. **بنك ما يرسل رسايل كان معرّف في القياس بس، وفي التطبيق يطلع «حساب بدون بنك».**
+   - القاعدة: أي شي ينحط يدوي في إعداد القياس لازم له طريق في التطبيق نفسه. والحساب المعروف بآخر أرقامه يصير هو نفسه لما ينعرف بنكه، ما ينضاف جنبه.
+   - الاختبارات: `StatementLateMessagesTest.aBankThatSendsNothingComesWithItsAccountItsTransferItsFeesAndItsInstallments` و`anAccountAddedByHandTakesOverTheOneKnownByItsDigitsOnly`.
+89. **الرصيد ما كان يتحرك مع أقساط التمويل، فطلع كاش مو موجود.**
+   - السبب: القسط اللي ينخصم من حساب التمويل ما ينحسب صرف (انحسب لما طلع من البنك الثاني)، فتجاهلناه في الرصيد بعد.
+   - القاعدة: اللي ما ينعرض في الدخل والصرف ممكن يحرك الحساب. الرصيد له حسبته: القسط ينزّله، واللي وصل لسداده من برا يرفعه، ومرة وحدة.
+   - الاختبار: `AccountHiddenMovesTest`.
+90. **الكشف يكتب نهاية الشهر وهو مسحوب قبلها، فصار المرجع بتاريخ جاي.**
+   - القاعدة: الكشف يحكي لين وقت إنشاء ملفه، مو لين نهاية الفترة المطبوعة.
+   - الاختبار: `StatementTableReaderTest.aFileMadeBeforeItsPeriodEndedTellsOfNoDayAfterIt`.
+91. **تمويل سكتت رسايله شهور وهو باقي مفتوح.**
+   - القاعدة: لو ما انعرف متبقيه أبداً، وسكت أكثر من أربع شهور وأكثر من مرة ونص أطول انقطاع له، يطلع من القائم بهدوء. ما نقول «مسدد»، وأي رسالة جديدة ترجعه.
+   - الاختبار: `LoanSilenceTest`.
+92. **بنك لصق اسم المتجر في «من»، فضاع الاسم وضاع معه عدد دفعات الشراء بالتقسيط.**
+   - القاعدة: كلمة عربية بعدها حرف لاتيني على طول تنتهي عند تغير الخط. وعدد الدفعات يجي من أول خصم (المجموع ÷ الخصم)، ولو ما انعرف يبقى «غير مؤكد».
+   - الاختبار: `FiveBankSmsTest.aStoreNameTouchingItsLabelIsStillRead`.
+93. **حوالة وحدة بين حساباته انحسبت صرف ووارد لأن رسالتها الثانية تأخرت.**
+   - السبب: الرسالتين ما ينضمون بعد عشر دقايق، وكل وحدة أخذت سطرها في كشفها، فما بقى سطر يكشفهم.
+   - القاعدة: بعد المطابقة، طرفين نفس المبلغ ونفس اليوم وأسطرهم تسمي بعض وما لهم غير بعض: حركة وحدة. ونفس الشي لو وصلت الرسالتين مع بعض بعد الكشف.
+   - الاختبارات: `StatementLateMessagesTest.twoMessagesOfOneMoveThatStoodAsSpendingAndIncomeAreJoinedByTheirStatements` و`bothMessagesOfAMoveThatMeetTogetherBecomeItToo`.
+94. **دفعات قريبة كثيرة تطلع تنبيه لكل وحدة، والمالك يبي رقم واحد.**
+   - القاعدة: تنبيه واحد يقول كم الناقص للكل وقبل متى، ويتبدل لما يتغير اللي فيه.
+   - الاختبار: `CommitmentPaymentAlertsTest.severalShortPaymentsAreOneAlertThatSaysWhatIsMissingForAll`.
+95. **ملف مكتوب أمس مسح طلب اشتراه اليوم، ورجّع دفعة مدفوعة.**
+   - القاعدة: أي رقم له وقت ما يلمس شي صار بعد وقته، وما يستبدل أحدث منه، وما ينقبل وقته لو جاي. والقائمة الكاملة تكتب عددها عشان المقطوعة تنرفض.
+   - الاختبارات: `StatementLateMessagesTest.anOrderAndAPaymentAfterTheListWasReadStayAsTheyAre` و`oldFiguresTakeThePlaceOfNoneThatAreNewer` و`figuresThatCannotBeTrustedAreRefusedWhole`.
+96. **رسالة شراء بعد نهاية الكشف أخذت سطر قديم فاختفى الشراء.**
+   - القاعدة: الحركة ما تكون سطر أقدم منها إلا في أيام الكشف مغطيها بيقين، بكل طرق المطابقة مو وحدة منها.
+   - الاختبار: `StatementLateMessagesTest.aPurchaseMadeAfterTheStatementEndsIsNoLineOfIt`.
+97. **تطبيق ثاني يقدر يفتح شاشة الرفع بأي ملف مهما كتبنا في الفلتر.**
+   - القاعدة: اللي يوصل بالمشاركة ينفحص من بايتاته ويقبل PDF بس. واللي يغيّر أرصدة يختاره المالك بنفسه، ويشوف كل رقم قبل «طبّق».
+   - الاختبارات: `StatementUploadsTest.anotherAppHandsOverAPdfAndNothingElse` و`everythingAFileOfFiguresChangesIsInThePlanBeforeItIsApplied`.
 
 ### المقاسات والتصحيح القديم (0.4.1)
 

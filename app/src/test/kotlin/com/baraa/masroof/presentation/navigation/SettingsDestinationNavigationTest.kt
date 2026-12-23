@@ -9,6 +9,7 @@ class SettingsDestinationNavigationTest {
 
     @Test
     fun encodeDecode_newDestinations_roundTrip() {
+        assertEquals(SettingsDestination.AutoDecisions, decodeSettingsDestination(SettingsDestination.AutoDecisions.encode()))
         assertEquals(SettingsDestination.MyAccounts, decodeSettingsDestination("my_accounts"))
         assertEquals(SettingsDestination.MyCards, decodeSettingsDestination("my_cards"))
         assertEquals(SettingsDestination.MyLoans, decodeSettingsDestination("my_loans"))

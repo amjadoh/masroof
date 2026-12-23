@@ -192,7 +192,9 @@ internal class PrimaryFieldExtractor(
 
     fun merchant(): String? {
         val merchants = labels(ExtractionField.MERCHANT).flatMap { label ->
-            Regex("(?m)^ *" + source.phrase(label).pattern + "(?:[ \\t]*:[ \\t]*|[ \\t]+)([^\\n\\r]+)").findAll(source.text).map { match ->
+            // An Arabic label may touch a name written in Latin letters (`منSHOP`): the change of script ends the word.
+            val touching = if (label.any { it in 'A'..'z' }) "" else "|" + source.phrase(label).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + "(?=[A-Za-z])"
+            Regex("(?m)^ *(?:" + source.phrase(label).pattern + "(?:[ \\t]*:[ \\t]*|[ \\t]+)" + touching + ")([^\\n\\r]+)").findAll(source.text).map { match ->
                 val range = match.groups[1]!!.range
                 // A masked card/account suffix is a reference, not a merchant name.
                 if (source.text.substring(range).trim().matches(Regex("[*x]*[0-9]{4}[*x]*"))) return@map null
