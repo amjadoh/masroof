@@ -51,7 +51,8 @@ fun GlanceCardFace(
     val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().drawBehind {
             val center = Offset(if (rtl) 0f else size.width, 0f)
-            repeat(MasroofGlance.vaultRippleCount) { index ->
+            // The plastic with the word on it is plain.
+            if (!colours.noon) repeat(MasroofGlance.vaultRippleCount) { index ->
                 drawCircle(colours.ink.copy(alpha = MasroofGlance.faceRippleAlpha),
                     radius = MasroofGlance.vaultRippleStep.toPx() * (index + 1), center = center,
                     style = Stroke(MasroofGlance.vaultRippleStroke.toPx()))
@@ -59,34 +60,40 @@ fun GlanceCardFace(
         }) {
             Column(Modifier.fillMaxWidth().padding(MasroofGlance.cardFacePadding),
                 verticalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                if (colours.noon) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                        GlanceBankMark(bankId, initial)
+                        MasroofFitText(cardNumber, MasroofGlance.figureSmall, Modifier.fillMaxWidth(), colours.ink)
+                    }
+                    GlanceNoonWord(colours.ink)
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
                     GlanceBankMark(bankId, initial)
-                    Text(if (colours.noon || glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
+                    Text(if (glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall, color = colours.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (colours.noon) GlanceNoonWord(colours.ink)
-                    else Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
+                    Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
                 }
                 Column {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-                        Text(headlineLabel, Modifier.weight(1f), style = MasroofGlance.caption, color = colours.inkMuted)
-                        if (colours.noon) Text(cardNumber, style = MasroofGlance.figureSmall, color = colours.inkMuted, maxLines = 1)
-                    }
-                    MasroofFitText(glanceMoney(headline, MasroofGlance.caption, colours.inkMuted), MasroofGlance.figureLarge,
+                    Text(headlineLabel, style = MasroofGlance.caption, color = colours.inkMuted)
+                    MasroofFitText(glanceMoney(headline, MasroofGlance.caption, colours.inkMuted), if (colours.noon) MasroofGlance.figureCard else MasroofGlance.figureLarge,
                         Modifier.fillMaxWidth(), colours.ink)
                 }
                 if (stats.isNotEmpty()) {
                     Box(Modifier.fillMaxWidth().height(MasroofSpacing.borderWidth)
                         .background(colours.ink.copy(alpha = MasroofGlance.faceDividerAlpha)))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+                    Row(Modifier.fillMaxWidth().drawBehind {
+                        // Drawn, not laid out: fitted text cannot be asked for its height in advance.
+                        if (colours.noon) drawLine(colours.ink.copy(alpha = MasroofGlance.faceDividerAlpha), Offset(size.width / 2, 0f),
+                            Offset(size.width / 2, size.height), MasroofSpacing.borderWidth.toPx())
+                    }, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
                         stats.forEach { stat ->
                             Column(Modifier.weight(1f)) {
                                 Text(stat.label, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
                                 MasroofFitText(glanceMoney(stat.value, MasroofGlance.caption, colours.inkMuted),
-                                    MasroofGlance.figureSmall, Modifier.fillMaxWidth(), colours.ink)
+                                    if (colours.noon) MasroofGlance.figure else MasroofGlance.figureSmall, Modifier.fillMaxWidth(), colours.ink)
                                 stat.hint?.let {
                                     Text(it, style = MasroofGlance.caption, color = colours.accent, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)

@@ -36,6 +36,8 @@ object MasroofGlance {
     // Shared numbers.
     val figureLarge = TextStyle(fontFamily = MasroofFontFamily, fontSize = 26.sp, lineHeight = 34.sp,
         fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
+    val figureCard = TextStyle(fontFamily = MasroofFontFamily, fontSize = 31.sp, lineHeight = 40.sp,
+        fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val figure = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 26.sp,
         fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val figureSmall = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 22.sp,
@@ -99,7 +101,7 @@ object MasroofGlance {
     val statePillVertical = 2.dp
     val cardFaceWidth = 272.dp
     val cardFacePadding = 18.dp
-    val noonWidth = 120.dp
+    val noonWidth = 136.dp
     val cardFaceRadius = 22.dp
     val meterHeight = 6.dp
     val periodChevron = 40.dp

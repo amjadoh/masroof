@@ -7,11 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.baraa.masroof.ui.theme.MasroofGlance
@@ -25,40 +24,13 @@ internal fun GlanceNoonWord(ink: Color, modifier: Modifier = Modifier) {
     }
 }
 
-// Measured on a picture of the card, in its own units.
-private const val LETTER_HEIGHT = 310f
-private const val N_WIDTH = 265f
-private const val O_WIDTH = 295f
-private const val STEM = 73f
-private const val GAP = 15f
-private const val WORD_WIDTH = N_WIDTH * 2 + O_WIDTH * 2 + GAP * 3
+private const val WORD_WIDTH = 1171f
+private const val LETTER_HEIGHT = 308f
 
-private fun noonPath() = Path().apply {
-    fillType = PathFillType.EvenOdd
-    n(0f)
-    o(N_WIDTH + GAP)
-    o(N_WIDTH + O_WIDTH + GAP * 2)
-    n(N_WIDTH + O_WIDTH * 2 + GAP * 3)
-}
-
-private fun Path.o(x: Float) {
-    addOval(Rect(x, 0f, x + O_WIDTH, LETTER_HEIGHT))
-    addOval(Rect(x + STEM, STEM, x + O_WIDTH - STEM, LETTER_HEIGHT - STEM))
-}
-
-private fun Path.n(x: Float) {
-    val leg = N_WIDTH - STEM
-    moveTo(x, 7f)
-    lineTo(x + 51f, 7f)
-    lineTo(x + 58f, 30f)
-    cubicTo(x + 82f, 10f, x + 108f, 0f, x + 142f, 0f)
-    cubicTo(x + 217f, 0f, x + N_WIDTH, 50f, x + N_WIDTH, 130f)
-    lineTo(x + N_WIDTH, LETTER_HEIGHT)
-    lineTo(x + leg, LETTER_HEIGHT)
-    lineTo(x + leg, 137f)
-    cubicTo(x + leg, 96f, x + 170f, STEM, x + 133f, STEM)
-    cubicTo(x + 96f, STEM, x + STEM, 98f, x + STEM, 137f)
-    lineTo(x + STEM, LETTER_HEIGHT)
-    lineTo(x, LETTER_HEIGHT)
-    close()
-}
+// Drawn after a picture of the card, in units of its own.
+private fun noonPath() = PathParser().parsePathString(
+    "M0 7H57L64 30C88 10 118 0 150 0C219 0 268 49 268 122V302H195V137C195 96 174 73 138 73C99 73 74 99 74 139V302H0Z" +
+    "M430 0C513 0 578 66 578 154C578 241 513 308 430 308C347 308 282 241 282 154C282 66 347 0 430 0ZM430 73C388 73 357 107 357 154C357 201 388 235 430 235C472 235 503 201 503 154C503 107 472 73 430 73Z" +
+    "M741 0C824 0 889 66 889 154C889 241 824 308 741 308C658 308 593 241 593 154C593 66 658 0 741 0ZM741 73C699 73 668 107 668 154C668 201 699 235 741 235C783 235 814 201 814 154C814 107 783 73 741 73Z" +
+    "M903 7H960L967 30C991 10 1021 0 1053 0C1122 0 1171 49 1171 122V302H1098V137C1098 96 1077 73 1041 73C1002 73 977 99 977 139V302H903Z",
+).toPath().apply { fillType = PathFillType.EvenOdd }

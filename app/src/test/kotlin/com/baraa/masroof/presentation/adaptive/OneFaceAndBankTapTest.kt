@@ -4,17 +4,21 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -24,6 +28,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.baraa.masroof.application.dashboard.CompanionPosition
 import com.baraa.masroof.application.dashboard.CreditCardBalanceSnapshot
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
@@ -107,6 +113,19 @@ class OneFaceAndBankTapTest {
         assertEquals(outside, said())
         compose.onNodeWithTag("credit-card-face").assertHasNoClickAction()
         compose.onAllNodesWithText("900", substring = true, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun theNoonCardKeepsItsRoom_withLongAmountsAndLargeText() {
+        val long = SignedMoneyAmount.of(money("12345.67"))
+        val full = card.copy(statementSpendingNet = long, snapshot = CreditCardBalanceSnapshot(money("23456.78"), money("12345.67"), LocalDate.of(2026, 1, 20), null, Instant.EPOCH))
+        show { Column {
+            CreditCardFace(full, null, Modifier.width(272.dp))
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) { CreditCardFace(full, null, Modifier.width(272.dp)) }
+        } }
+        picture("noon-long")
+        val word = compose.onAllNodesWithContentDescription("Noon", useUnmergedTree = true)
+        val number = compose.onAllNodesWithText("0000", substring = true, useUnmergedTree = true)
+        repeat(2) { assertTrue(word[it].getUnclippedBoundsInRoot().right <= number[it].getUnclippedBoundsInRoot().left) }
     }
 
     @Test fun whatWasOnlyOnTheOldFaceIsInTheDetails() {
