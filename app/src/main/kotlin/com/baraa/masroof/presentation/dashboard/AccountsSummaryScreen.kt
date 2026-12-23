@@ -37,7 +37,9 @@ fun AccountsSummaryRoute(
     // Kept per visit: a later visit without a bank must not change this one.
     val bankId by rememberSaveable { mutableStateOf(initialBankId) }
     val bankAccounts = state.ownedAccounts.filter { it.bank.id == bankId }
-    val selectedAccount = openedAccount(state.ownedAccounts, bankId, selectedAccountKey)
+    // Once the bank's list was used, it stays a list, even when taking an account back leaves only one.
+    var listed by rememberSaveable { mutableStateOf(false) }
+    val selectedAccount = openedAccount(state.ownedAccounts, bankId.takeUnless { listed }, selectedAccountKey)
     val closeAccount = { if (selectedAccountKey != null) selectedAccountKey = null else onBack() }
 
     BackHandler {
@@ -70,7 +72,7 @@ fun AccountsSummaryRoute(
             AccountsSummaryScreen(
                 state = state,
                 onBack = onBack,
-                onOpenAccount = { account -> selectedAccountKey = ownedAccountKey(account) },
+                onOpenAccount = { account -> listed = true; selectedAccountKey = ownedAccountKey(account) },
                 bankId = bankId?.takeIf { bankAccounts.isNotEmpty() },
             )
         }

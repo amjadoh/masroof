@@ -29,7 +29,7 @@ class GlanceContrastTest {
     }
 
     @Test
-    fun companionCardText_isReadable_onEveryBankColour_alsoUnderTheUsedShade() {
+    fun creditCardText_isReadable_onEveryCard() {
         banks.forEach { bank ->
             val card = MasroofGlance.creditFace(bank)
             listOf(card.ink, card.inkMuted, card.accent).forEach { ink ->

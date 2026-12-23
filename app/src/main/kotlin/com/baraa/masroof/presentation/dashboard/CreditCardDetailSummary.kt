@@ -34,11 +34,11 @@ internal fun CreditCardFace(
 ) {
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     val bankName = AppDigits.display(com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank))
-    val statement = row.statementDueFor(facility)
-    val owed = facility?.currentOwed?.takeIf { statement == null && it.amount.signum() > 0 }
-    val due = facility?.nextDueShown?.let { formatLocalizedMoney(it) } ?: statement?.amount?.let { formatLocalizedMoney(it) }
-        ?: owed?.let { formatLocalizedMoney(it) }
-    val estimate = owed != null || (statement != null && statement === facility?.beforeClose)
+    // A supplementary card shows only a due of its own: the shared one on two cards would read as two debts.
+    val own = facility?.takeIf { it.primaryLast4 == row.last4 }
+    val statement = row.statementDueFor(own)
+    val due = own?.nextDueShown?.let { formatLocalizedMoney(it) } ?: statement?.amount?.let { formatLocalizedMoney(it) }
+    val estimate = statement != null && statement === own?.beforeClose
     val dueHint = listOfNotNull(statement?.dueDate?.let { com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate(it) },
         stringResource(R.string.home_card_estimate).takeIf { estimate }).joinToString(" · ").takeIf { it.isNotEmpty() }
     val available = row.snapshot?.negativeAvailableBalance?.let { "−${formatLocalizedMoney(it)}" }
@@ -88,17 +88,19 @@ fun CreditCardDetailSummaryCard(
             guidance = if (facility != null && facility.primaryLast4 != row.last4) stringResource(R.string.approved_shared_due) else null,
             valueColor = com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors.liability)
         MasroofDetailRow(stringResource(R.string.approved_due_date), dueDate?.let(date::format) ?: unavailable)
-        if (!shared) facility?.currentOwed?.takeIf { it.amount.signum() > 0 }?.let {
-            MasroofDetailRow(stringResource(R.string.credit_current_owed), formatLocalizedMoney(it))
+        facility?.currentOwed?.takeIf { it.amount.signum() > 0 }?.let {
+            MasroofDetailRow(stringResource(R.string.credit_current_owed), formatLocalizedMoney(it),
+                guidance = if (shared) stringResource(R.string.approved_shared_due) else null)
         }
         val used = position?.used
         val limit = position?.limit
         if (used != null && limit != null) {
             val estimated = if (position.availableEstimated) " • " + stringResource(R.string.cc_estimated) else ""
             MasroofDetailRow(AppDigits.display(stringResource(R.string.cc_used_of, money(limit)) + estimated), AppDigits.display(money(used)))
-            // The face shows what the bank last said; with nothing from the bank, what the tracker knows is here.
+            // The face shows what the bank last said. When movements after it changed that, the used and the left are both said here, so they add up.
             val left = position.available
-            if (left != null && row.snapshot?.availableBalance == null && row.snapshot?.negativeAvailableBalance == null) {
+            val byBank = row.snapshot?.let { it.negativeAvailableBalance?.amount?.negate() ?: it.availableBalance?.amount }
+            if (left != null && (byBank == null || byBank.compareTo(java.math.BigDecimal.valueOf(left, 2)) != 0)) {
                 MasroofDetailRow(AppDigits.display(stringResource(R.string.cc_available_of, money(limit)) + estimated), AppDigits.display(money(left)))
             }
         }

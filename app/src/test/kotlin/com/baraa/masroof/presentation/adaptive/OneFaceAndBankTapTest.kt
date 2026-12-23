@@ -111,6 +111,25 @@ class OneFaceAndBankTapTest {
         listOf("مستخدم من", "6,000", "متاح من", "4,000").forEach { compose.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(1) }
     }
 
+    /** The bank said 4,000 is left; a repayment after it makes it 5,000. The details then say both parts, not a used share that does not add up. */
+    @Test fun whenMovementsFollowedTheBanksMessage_theDetailsSayWhatIsLeftToo() {
+        val told = card.copy(snapshot = CreditCardBalanceSnapshot(money("4000"), null, null, null, Instant.EPOCH))
+        show { Column {
+            CreditCardDetailSummaryCard(told, ZoneId.of("Asia/Riyadh"), position = position.copy(available = 500_000, availableEstimated = true))
+            CreditCardDetailSummaryCard(told, ZoneId.of("Asia/Riyadh"), position = position)
+        } }
+        // The second card agrees with the bank, so it has no such line.
+        compose.onAllNodesWithText("متاح من", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithText("5,000", substring = true, useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test fun aSupplementaryCardDoesNotRepeatTheSharedDue() {
+        val second = card.copy(last4 = "0009")
+        val facility = CreditFacilityOverview(sab, card, listOf(second), StatementDueSnapshot(money("700"), Instant.EPOCH, LocalDate.of(2026, 1, 20)), spent, spent, null, null, Currency.SAR)
+        show { HomeCardsStrip(listOf(facility), {}, {}) }
+        compose.onAllNodesWithText("700", substring = true, useUnmergedTree = true).assertCountEquals(1)
+    }
+
     /** Every text on the face, in order. */
     private fun said(): List<String> = compose.onAllNodes(hasAnyAncestor(hasTestTag("credit-card-face")), useUnmergedTree = true)
         .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }

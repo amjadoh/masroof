@@ -464,7 +464,6 @@ private fun CompanionSettings(closeDay: Int, hasLimit: Boolean, onCloseDay: (Int
 
 /* ---------- Formatting ---------- */
 
-private const val MAX_DOTS = 24
 private const val MONTHS_PER_ROW = 6
 
 @Composable
