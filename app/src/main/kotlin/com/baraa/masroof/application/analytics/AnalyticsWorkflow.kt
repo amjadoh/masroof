@@ -84,6 +84,8 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
                 if (closed) break
                 withTimeoutOrNull(1200) { stopSignal.await() }
                 if (closed) break
+                waitForTheCorrection()
+                if (closed) break
                 while (changes.tryReceive().isSuccess) { /* coalesce committed batches */ }
                 try { refresh() } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
@@ -98,6 +100,16 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
         }
         AnalyticsWorker.scheduleDaily(context)
         importJob = scope.launch { AnalyticsImportGate.completed.collect { request() } }
+    }
+    /**
+     * While old movements are being corrected every figure is about to change, and each write asked for a year's analysis
+     * again: it ran beside the correction the whole time and took most of the phone from it. One analysis after it is enough.
+     */
+    private suspend fun waitForTheCorrection() {
+        withTimeoutOrNull(CORRECTION_WAIT_MS) {
+            while (!closed && (container.ledgerPassRunning || container.ledgerWork.value == com.baraa.masroof.application.maintenance.LedgerWork.UPDATING))
+                withTimeoutOrNull(1_000) { stopSignal.await() }
+        }
     }
     /** Unobserved fingerprint inputs: the local day, the 6-hour bucket and SMS permission. Cheap to read each minute. */
     internal fun clockKey() = Triple(LocalDate.now(clock), clock.millis() / SIX_HOURS_MS, smsPermissionMissing())
@@ -565,6 +577,8 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
     }
     companion object {
         private const val SIX_HOURS_MS = 6 * 3600_000L
+        /** A correction that is due but never starts must not keep the analysis from him. */
+        private const val CORRECTION_WAIT_MS = 15 * 60_000L
         fun from(context: Context): AnalyticsWorkflow = (context.applicationContext as MasroofApplication).container.analytics
     }
 }

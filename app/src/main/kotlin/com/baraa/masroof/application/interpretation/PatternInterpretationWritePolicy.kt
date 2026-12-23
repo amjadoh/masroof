@@ -37,7 +37,7 @@ class PatternInterpretationWritePolicy(private val store: MessagePatternStore,
             if (stamp.roleProfile != (pattern.roleProfile != null)) return false
             if (!pattern.enabled) return false
             if (!posted && (pattern.revision != stamp.revision ||
-                PatternFactInterpreter(configuration).fingerprint != stamp.fingerprint)) return false
+                fingerprintOf(configuration) != stamp.fingerprint)) return false
             for (binding in contract.accountBindings) {
                 // Confirmed bank setup declares its own currency; an approved built-in link does not.
                 if (contract.currency != null && binding.role != com.baraa.masroof.engine.bank.patterns.PatternAccountRole.CARD) {
@@ -87,6 +87,13 @@ class PatternInterpretationWritePolicy(private val store: MessagePatternStore,
         } catch (e: CancellationException) { throw e }
           catch (_: Exception) { false } // Corrupt / unsupported definitions cannot grant a financial write.
     }
+
+    /** Hashing every rule for each write is the same answer each time while the store hands out the same configuration. */
+    @Volatile private var known: Pair<com.baraa.masroof.engine.bank.patterns.MessagePatternConfiguration, String>? = null
+
+    private fun fingerprintOf(configuration: com.baraa.masroof.engine.bank.patterns.MessagePatternConfiguration): String =
+        known?.takeIf { it.first === configuration }?.second
+            ?: PatternFactInterpreter(configuration).fingerprint.also { known = configuration to it }
 
     companion object {
         fun isPatternDerived(record: ParsedEventRecord) = PatternInterpretationStamp.isPatternDerived(record.event.confidence.reasons)

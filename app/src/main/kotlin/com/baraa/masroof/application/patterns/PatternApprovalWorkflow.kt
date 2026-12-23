@@ -43,7 +43,53 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
     private val accounts: AccountRegistryRepository, private val ownership: OwnershipConfirmationService,
     private val cards: CardRegistryRepository? = null,
     /** (sender, body) of this bank's stored messages that did not post, newest first. */
-    private val unpostedMessages: suspend (bankId: String) -> List<Pair<String, String>> = { emptyList() }) {
+    private val unpostedMessages: suspend (bankId: String) -> List<Pair<String, String>> = { emptyList() },
+    /** Whether a personal financing of this bank is the owner's: its installments then come from his account too. */
+    private val ownsPersonalLoan: suspend (bankId: String) -> Boolean = { false }) {
+
+    /**
+     * The bank's one account, when the owner never said which account the bank's short messages are about and there is
+     * nothing to choose: no other account of the bank is known, his or anyone's. Null when he chose already.
+     */
+    suspend fun onlyAccountToSetUp(bankId: String): PatternAccountOption? = withContext(Dispatchers.IO) {
+        gate.withAccess {
+            val rules = store.load().banks.singleOrNull { it.bankId == bankId }?.currentPatterns?.filter { it.roleProfile != null }.orEmpty()
+            val waiting = rules.any { rule -> rule.factContract?.let { it.family in ACCOUNT_FAMILIES && it.accountBindings.isEmpty() } == true }
+            val chosen = rules.any { rule -> rule.factContract?.accountBindings.orEmpty().any { it.role != PatternAccountRole.CARD && it.field == null } }
+            if (!waiting || chosen) return@withAccess null
+            val known = accounts.listAll().filter { it.bank.id == bankId }.map { it.maskedNumber.trim() }.distinct()
+            ownedAccounts(bankId).singleOrNull()?.takeIf { known.size == 1 }?.let { PatternAccountOption(it.id, it.displayName, it.maskedNumber) }
+        }
+    }
+
+    /** Whether [last4] is still the only account known at the bank. A second one makes it a choice again. */
+    suspend fun isOnlyAccount(bankId: String, last4: String): Boolean = withContext(Dispatchers.IO) {
+        gate.withAccess { accounts.listAll().filter { it.bank.id == bankId }.map { it.maskedNumber.trim() }.distinct() == listOf(last4) }
+    }
+
+    /** [configureBankAccount] with [account], as the owner's own choice of it would do. Returns the saved generation. */
+    suspend fun setUpOnlyAccount(bankId: String, account: PatternAccountOption): Long {
+        val generation = withContext(Dispatchers.IO) { gate.withAccess { store.load() } }.generation
+        configureBankAccount(generation, bankId, account.id, Currency.SAR, ownsPersonalLoan(bankId))
+        return withContext(Dispatchers.IO) { gate.withAccess { store.load() } }.generation
+    }
+
+    /** Takes back [setUpOnlyAccount]: the rules it filled ask for an account again. False when the owner chose since. */
+    suspend fun clearOnlyAccount(bankId: String, last4: String): Boolean = withContext(Dispatchers.IO) {
+        gate.withExclusiveAccess {
+            val current = store.load()
+            val bank = current.banks.singleOrNull { it.bankId == bankId } ?: return@withExclusiveAccess false
+            fun filled(binding: PatternAccountBinding) = binding.role != PatternAccountRole.CARD && binding.field == null
+            val rules = bank.currentPatterns.filter { it.roleProfile != null && it.factContract?.accountBindings.orEmpty().any(::filled) }
+            if (rules.isEmpty() || rules.any { rule -> rule.factContract!!.accountBindings.any { filled(it) && it.last4 != last4 } }) return@withExclusiveAccess false
+            store.saveBank(current.generation, bank.copy(patterns = rules.map { rule ->
+                val contract = requireNotNull(rule.factContract)
+                val left = contract.accountBindings.filterNot(::filled)
+                rule.copy(revision = Math.addExact(rule.revision, 1), factContract = contract.copy(version = if (left.isEmpty()) 1 else 2, currency = null, accountBindings = left))
+            }))
+            true
+        }
+    }
 
     suspend fun referenceLinkSuggestions(bankId: String): List<ReferenceLinkSuggestion> = withContext(Dispatchers.IO) {
         val messages = unpostedMessages(bankId)
@@ -133,6 +179,9 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
 
     companion object {
         private const val REFERENCE_FIELD = "source_account"
+        /** Messages that move an account and may name none. */
+        private val ACCOUNT_FAMILIES = setOf(MessageFamily.PURCHASE, MessageFamily.TRANSFER_IN, MessageFamily.TRANSFER_OUT,
+            MessageFamily.REFUND, MessageFamily.WITHDRAWAL, MessageFamily.FEE)
         private val REFERENCE_LINKED_FAMILIES = setOf(MessageFamily.CARD_PAYMENT, MessageFamily.FINANCING_INSTALLMENT, MessageFamily.BILL_PAYMENT)
 
         /** A built-in rule that reads a paying account but is linked to none yet. */
@@ -170,8 +219,7 @@ class PatternApprovalWorkflow(private val store: MessagePatternStore, private va
                 // Preserve any narrower, explicitly mapped reference contract.
                 if (prior.accountBindings.any { it.field != null }) return@mapNotNull null
                 val incoming = prior.family in setOf(MessageFamily.TRANSFER_IN, MessageFamily.REFUND)
-                val allowed = prior.family in setOf(MessageFamily.PURCHASE, MessageFamily.TRANSFER_IN,
-                    MessageFamily.TRANSFER_OUT, MessageFamily.REFUND, MessageFamily.WITHDRAWAL, MessageFamily.FEE) ||
+                val allowed = prior.family in ACCOUNT_FAMILIES ||
                     prior.family == MessageFamily.FINANCING_INSTALLMENT && personalLoan
                 if (!allowed && prior.accountBindings.isEmpty()) return@mapNotNull null
                 val next = prior.copy(version = 2, currency = currency.takeIf { allowed },

@@ -59,12 +59,10 @@ class HistoryCorrection(
         upgradeRules()
         val decided = decidedMessages()
         val reread = mutableListOf<String>()
-        for (id in rawMessages.listIdsByReceivedAt()) {
+        for (ids in rawMessages.listIdsByReceivedAt().filter { it !in decided }.chunked(READ_TOGETHER)) {
             kotlinx.coroutines.yield()
-            if (id in decided) continue
-            val raw = rawMessages.getById(id) ?: continue
-            // One that cannot be read now keeps its earlier reading, and its movement with it.
-            if (readAgain(raw) !is SmsIngestionResult.Failed) reread += id
+            val stored = rawMessages.getByIds(ids).associateBy { it.id }
+            reread += readTogether(ids.mapNotNull(stored::get))
         }
         discoverOwnership()
         val leftAsPosted = hashSetOf<String>()
@@ -90,6 +88,24 @@ class HistoryCorrection(
             retries.clear(reread.filter { it in open && it !in rebuilt.failed })
             return HistoryCorrectionResult(reread.size, rebuilt.count, decided.size, heldMillis)
         }
+    }
+
+    /**
+     * Reads [messages] again in one write: thousands of writes of their own, each telling every open screen and the
+     * analysis that the ledger changed, took a phone most of its time. One that fails would silently undo the others with
+     * it, so then each is read by itself. One that cannot be read now keeps its earlier reading, and its movement with it.
+     */
+    private suspend fun readTogether(messages: List<RawSms>): List<String> {
+        val whole = try {
+            var results = emptyList<SmsIngestionResult>()
+            inTransaction { results = messages.map { readAgain(it) } }
+            results.none { it is SmsIngestionResult.Failed }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        return if (whole) messages.map { it.id } else messages.filter { readAgain(it) !is SmsIngestionResult.Failed }.map { it.id }
     }
 
     /** [failed] messages were not posted and wait for their retry; [changed] is every movement it changed, as it was before, and [made] the ids of those it made. */
@@ -168,5 +184,7 @@ class HistoryCorrection(
 
     private companion object {
         const val BATCH = 400
+        /** Small enough that a message that arrives, or a tap of the owner, waits well under a second for its own write. */
+        const val READ_TOGETHER = 50
     }
 }

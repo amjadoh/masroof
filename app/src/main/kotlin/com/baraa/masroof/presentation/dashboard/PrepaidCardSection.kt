@@ -23,7 +23,7 @@ internal fun PrepaidCardSection(card: PrepaidCardOverview) {
         .withLocale(LocalConfiguration.current.locales[0]).withZone(ZoneId.systemDefault())
     MasroofCard {
         Column(verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-            MasroofText(card.displayLabel, style = MaterialTheme.typography.titleMedium)
+            MasroofText(card.label(), style = MaterialTheme.typography.titleMedium)
             com.baraa.masroof.presentation.common.MasroofGuidanceLabel(
                 stringResource(R.string.prepaid_card_movement), stringResource(R.string.prepaid_card_currency_hint))
             if (card.unconvertedFundingCount > 0) MasroofText(

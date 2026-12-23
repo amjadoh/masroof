@@ -162,3 +162,19 @@ fun cardDisplayLabelFromTransaction(
         cardDisplayLabel(cards, last4)
     }
 }
+
+/** The owner's own name for a financing, or its bank's name in the app's language. */
+@Composable
+internal fun com.baraa.masroof.application.dashboard.LoanOverview.label(): String {
+    if (displayLabel != com.baraa.masroof.application.dashboard.RegistryDisplayLabels.loanTypeLabel(loanType)) return displayLabel
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return com.baraa.masroof.application.dashboard.LocalizedDueNames { context }.loan(bank, loanType)
+}
+
+/** The owner's own name for a prepaid card, or its bank's name and digits in the app's language. */
+@Composable
+internal fun com.baraa.masroof.application.dashboard.PrepaidCardOverview.label(): String {
+    if (displayLabel != "Prepaid ••$last4") return displayLabel
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return com.baraa.masroof.application.dashboard.LocalizedDueNames { context }.card(bank, last4)
+}

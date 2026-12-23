@@ -13,6 +13,7 @@ import com.baraa.masroof.domain.statement.StatementDirection
 import com.baraa.masroof.domain.statement.StatementMatchPolicy.QualifiedAccount
 import com.baraa.masroof.domain.statement.StatementProof
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -163,6 +164,17 @@ class StatementPlannerTest {
         assertEquals(StatementLineKind.FEE, kind("-0.50", "CHNL:Online Channel رسوم تحويل"))
         assertEquals(StatementLineKind.FEE_RETURNED, kind("0.25", "CHNL:Online Channel عكس رسوم تحويل"))
         assertEquals(StatementLineKind.PURCHASE, kind("-48.00", "TEST SHOP شراء عبر نقاط بيع - مدى VAT CHRG: 0.00 Charges: 0.00"))
+        // Cash from his own card is his debt, not income.
+        assertEquals(StatementLineKind.CASH_DEPOSIT, kind("4500.00", "ايداع من بطاقة إئتمان"))
+        // The employer is a ministry: still a salary, and money he pays a ministry is still a bill.
+        assertEquals(StatementLineKind.SALARY, kind("9100.00", "وزارة الاختبار TEST/PAYROLL/ BANK ايداع رواتب"))
+        assertEquals(StatementLineKind.BILL, kind("-150.00", "وزارة الاختبار"))
+        assertEquals(StatementLineKind.SALARY, kind("9100.00", "والراتب الشهري"))
+        assertEquals(StatementLineKind.REFUND, kind("250.00", "استرجاع راتب"))
+        // A shop of mattresses is no employer: money back from it is money back.
+        assertEquals(StatementLineKind.REFUND, kind("250.00", "شراء عبر نقاط بيع مراتب الاختبار"))
+        for (name in listOf("استرجاع راتب", "عكس ايداع رواتب", "مراتب الاختبار", "refund salary")) assertFalse(name, StatementLineReading.namesSalary(name))
+        for (name in listOf("ايداع رواتب", "الراتب", "PAYROLL TEST")) assertTrue(name, StatementLineReading.namesSalary(name))
         assertEquals(StatementLineKind.CARD_PAYMENT, kind("-400.00", "Transfer to VISA Credit C TO 0000000000008888"))
         assertEquals(StatementLineKind.CARD_PAYMENT, kind("-400.00", "CARD:411111******8888 PAYMENT سداد بطاقة ائتمانية"))
         assertEquals(StatementLineKind.TRANSFER, kind("300.00", "Incoming local transfer, *5555", wallet))
@@ -171,6 +183,48 @@ class StatementPlannerTest {
         assertEquals(StatementLineKind.LOAN, kind("-1500.00", "LOANS-REPAY-1111"))
         assertEquals(StatementLineKind.SALARY, kind("5000.00", "تحويل رواتب TEST PAYROLL"))
         assertEquals("TEST SHOP", StatementLineReading.name(statement(main, line(5, "-48.00", "TEST SHOP POSID:7700000011AAA شراء عبر نقاط بيع - مدى VAT CHRG: 0.00")).entries.single()))
+    }
+
+    /** Regression: 4500 he took from his card stood as income, and beside the card's own line it would have been spending too. */
+    @Test fun cashFromHisCardIsOneMoveOfHisWithOrWithoutTheCardsStatement() {
+        val into = statement(main, line(5, "4500.00", "ايداع من بطاقة ائتمان"))
+        val alone = planner.plan(listOf(into), facts(emptyList())).added.single()
+        assertEquals(FinancialTransactionType.SELF_TRANSFER to main.containerId, alone.type to alone.destinationContainerId)
+        val both = planner.plan(listOf(into, statement(card, line(5, "-4500.00", "CASH ADVANCE TEST"))), facts(emptyList()))
+        assertAllSettled(both)
+        val one = both.added.single()
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, one.type)
+        assertEquals(card.containerId to main.containerId, one.sourceContainerId to one.destinationContainerId)
+    }
+
+    /**
+     * Regression: a bank printed «SA<sender's bank> <sender>» with no account number, and his own transfer stood as income.
+     * The name after another bank's code is the sender's; anywhere else it may be the one it reached.
+     */
+    @Test fun moneyHeSentHimselfIsKnownByHisNameAfterTheSendingBanksCode() {
+        val him = "Test Father Family"
+        val lines = arrayOf(line(3, "1165.00", "CITY:Jeddah حوالة فورية محلية واردة SAINMA $him"), line(4, "21.00", "حوالة فورية محلية واردة SAINMA Other Person Name"),
+            line(5, "22.00", "حوالة فورية محلية واردة SAINMA Another Person Name"), line(6, "23.00", "حوالة محلية واردة BENEFICIARY $him"))
+        val alinma = QualifiedAccount(Bank("BANK_ALINMA"), "7788", false)
+        val known = facts(emptyList(), own = listOf(main, wallet, card, alinma)).copy(ownerNames = setOf(him))
+        val plan = planner.plan(listOf(statement(main, *lines)), known)
+        val rows = plan.added.sortedBy { it.occurredAt }
+        val received = FinancialTransactionType.EXTERNAL_TRANSFER_IN
+        assertEquals(listOf(FinancialTransactionType.SELF_TRANSFER, received, received, received), rows.map { it.type })
+        assertEquals(alinma.containerId, rows.first().sourceContainerId)
+        // Someone else with his first name and his family's is told by the father between them, in whatever Latin vowels.
+        fun type(name: String, known: PlannerFacts) = planner.plan(listOf(statement(main, lines[1], lines[2], line(7, "31.00", "حوالة فورية محلية واردة SAINMA $name"))), known).added.maxBy { it.occurredAt }.type
+        assertEquals(received, type("Test Brother Family", known))
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, type("Test Fatheer Family", known))
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, type("Test Family", known))
+        assertEquals("his father's name is not known", received, type("Test Father Family", known.copy(ownerNames = setOf("Test Family"))))
+        // He has no account there: the code says it came from a bank he does not use, so nothing is claimed.
+        assertEquals(List(4) { received }, planner.plan(listOf(statement(main, *lines)), known.copy(own = listOf(main))).added.map { it.type })
+        // A row an older version wrote from this very line is put right by the same file; one he decided about is not.
+        val old = rows.first().copy(type = received, sourceContainerId = null)
+        fun again(decided: Boolean) = planner.plan(listOf(statement(main, *lines)), known.copy(ledger = listOf(LedgerFact(old, null, null, decided = decided)), settled = mapOf(old.id to old.id)))
+        assertEquals(listOf(FinancialTransactionType.SELF_TRANSFER), again(false).corrected.map { it.after.type })
+        assertTrue(again(true).corrected.isEmpty())
     }
 
     @Test fun aLargeStatementIsComparedInSeconds() {

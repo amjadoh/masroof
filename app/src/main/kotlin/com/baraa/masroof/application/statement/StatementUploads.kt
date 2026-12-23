@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.statement
 
 import com.baraa.masroof.domain.model.FinancialTransaction
+import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.application.commitment.PaymentScheduleOrigin
 import com.baraa.masroof.application.dashboard.LoanMark
@@ -498,6 +499,34 @@ class StatementUploads(
 
     /** Gives messages that came after a statement the lines they are about ([LateMessages]). Returns how many met. */
     suspend fun meetLateMessages(): Int = mutex.withLock { lateMessages.meet(MARGIN_DAYS) }
+
+    /**
+     * Rows an older version wrote under the wrong kind, told by the wording kept with them: a salary as money returned
+     * when the employer's name read like a biller's, and cash from his own card as income. The upload remembers them as
+     * they are now, so taking it back still removes them. Returns how many.
+     */
+    suspend fun correctKinds(): Int = mutex.withLock {
+        var count = 0
+        for (upload in journal.applied()) for (added in upload.added) {
+            val (type, kind) = rightKind(added) ?: continue
+            val right = added.copy(type = type.name)
+            val row = transactions.getById(added.id) ?: continue
+            // A row the owner gave another type or name is his.
+            if (!LateMessages.same(row, right) && !(LateMessages.same(row, added) && transactions.update(row.copy(type = type)))) continue
+            journal.update { log -> log.copy(uploads = log.uploads.map { stored -> if (stored.id != upload.id) stored else stored.copy(
+                added = stored.added.map { if (it.id == added.id) right else it },
+                ends = stored.ends.map { if (it.movement == added.id) it.copy(kind = kind.name) else it }) }) }
+            count++
+        }
+        count
+    }
+
+    private fun rightKind(added: StoredMovement): Pair<FinancialTransactionType, StatementLineKind>? = when {
+        added.destination?.startsWith("account:") != true || added.source != null -> null
+        added.type == FinancialTransactionType.REFUND.name && StatementLineReading.namesSalary(added.merchant) -> FinancialTransactionType.INCOME to StatementLineKind.SALARY
+        added.type == FinancialTransactionType.INCOME.name && StatementLineReading.fromHisCard(added.merchant) -> FinancialTransactionType.SELF_TRANSFER to StatementLineKind.CASH_DEPOSIT
+        else -> null
+    }
 
     /** What is already here from a later moment than [actuals] stays: an old file is no news. */
     private fun notOlder(actuals: StatementActuals): StatementActuals {

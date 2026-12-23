@@ -30,7 +30,7 @@ internal class PrimaryFieldExtractor(
         .removeSuffix("(?![\\p{L}\\p{N}_])") + "(?![\\p{L}_])"
     private val negativeBalances by lazy {
         (if (allowNegativeBalance) labels(ExtractionField.AVAILABLE_BALANCE) else emptyList()).flatMap { label ->
-            Regex("(?m)^ *" + role(label) + "[ \\t]*:?[ \\t]*" + MoneyGrammar.NEGATIVE_BALANCE)
+            KnownExpressions.of("(?m)^ *" + role(label) + "[ \\t]*:?[ \\t]*" + MoneyGrammar.NEGATIVE_BALANCE)
                 .findAll(source.text).mapNotNull { match -> MoneyGrammar.read(match)?.let { Hit(it, match.range) } }.toList()
         }
     }
@@ -45,19 +45,19 @@ internal class PrimaryFieldExtractor(
         // with that role is only malformed when no other line gives the principal.
         val wordOnlyAmountMentions = mutableListOf<IntRange>()
         val hits = labels(field).flatMap { label ->
-            val pattern = Regex("(?m)^ *" + role(label) + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE)
-            val reverse = Regex("(?m)^ *" + MoneyGrammar.VALUE + "[ \\t]*:[ \\t]*" + source.phrase(label).pattern + " *$")
+            val pattern = KnownExpressions.of("(?m)^ *" + role(label) + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE)
+            val reverse = KnownExpressions.of("(?m)^ *" + MoneyGrammar.VALUE + "[ \\t]*:[ \\t]*" + source.phrase(label).pattern + " *$")
             val matches = pattern.findAll(source.text).toList() + reverse.findAll(source.text).toList()
             val bareCurrency = currency ?: fallbackCurrency
             val separate = if (field == ExtractionField.AMOUNT && bareCurrency != null) {
-                val prefix = Regex("(?m)^ *" + role(label) + "[ \\t]*:?[ \\t]*([^\\n\\r]+)$")
+                val prefix = KnownExpressions.of("(?m)^ *" + role(label) + "[ \\t]*:?[ \\t]*([^\\n\\r]+)$")
                     .findAll(source.text).mapNotNull { row ->
                         MoneyGrammar.withCurrency(row.groupValues[1].trim(), bareCurrency)?.let {
                             if (currency == null) usedAccountCurrencyForAmount = true
                             Hit(it, row.range)
                         }
                     }.filterNot { overlaps(it.range) }.toList()
-                val suffix = Regex("(?m)^ *([^\\n\\r:]+?) *: *" + source.phrase(label).pattern + " *$")
+                val suffix = KnownExpressions.of("(?m)^ *([^\\n\\r:]+?) *: *" + source.phrase(label).pattern + " *$")
                     .findAll(source.text).mapNotNull { row ->
                         MoneyGrammar.withCurrency(row.groupValues[1].trim(), bareCurrency)?.let {
                             if (currency == null) usedAccountCurrencyForAmount = true
@@ -66,9 +66,9 @@ internal class PrimaryFieldExtractor(
                     }.filterNot { overlaps(it.range) }.toList()
                 prefix + suffix
             } else emptyList()
-            Regex("(?m)^ *" + role(label)).findAll(source.text).forEach { mention ->
+            KnownExpressions.of("(?m)^ *" + role(label)).findAll(source.text).forEach { mention ->
                 val longerRole = ExtractionField.entries.flatMap(labels).any { other -> SourceText(other).text.length > SourceText(label).text.length &&
-                    Regex("(?m)^ *" + source.phrase(other).pattern).find(source.text, mention.range.first)?.range?.first == mention.range.first }
+                    KnownExpressions.of("(?m)^ *" + source.phrase(other).pattern).find(source.text, mention.range.first)?.range?.first == mention.range.first }
                 if (!longerRole && (field != ExtractionField.AMOUNT || !overlaps(mention.range)) && matches.none { it.range.first == mention.range.first } && separate.none { it.range.first == mention.range.first } &&
                     !(field == ExtractionField.AVAILABLE_BALANCE && negativeBalances.any { it.range.first == mention.range.first })) {
                     val rest = source.text.substring(mention.range.last + 1).substringBefore('\n')
@@ -83,15 +83,15 @@ internal class PrimaryFieldExtractor(
                 if (value == null) { problem("INVALID_MONEY", Blocker.VALIDATION_ERROR); null }
                 else Hit(value, match.range)
             }
-        } + (if (allowStandalone && field == ExtractionField.AMOUNT) Regex("(?m)^ *" + MoneyGrammar.VALUE + " *$")
+        } + (if (allowStandalone && field == ExtractionField.AMOUNT) KnownExpressions.of("(?m)^ *" + MoneyGrammar.VALUE + " *$")
             .findAll(source.text).mapNotNull { match -> MoneyGrammar.read(match)?.let { Hit(it, match.range) } }.toList() else emptyList()) +
             titlePrefixes.flatMap { prefix ->
-                Regex("(?m)^ *" + source.phrase(prefix).pattern + "(?::[ \\t]*|[ \\t]+)(?:ب *|بمبلغ *)?" + MoneyGrammar.VALUE)
+                KnownExpressions.of("(?m)^ *" + source.phrase(prefix).pattern + "(?::[ \\t]*|[ \\t]+)(?:ب *|بمبلغ *)?" + MoneyGrammar.VALUE)
                     .findAll(source.text).filter { source.text.substring(0, it.range.first).isBlank() }
                     .mapNotNull { match -> MoneyGrammar.read(match)?.let { Hit(it, match.range) } }.toList()
             }
         val inline = if (field != ExtractionField.AMOUNT || inlineAmountRoles.isEmpty()) emptyList() else
-            Regex("(?<![\\p{L}\\p{N}_])و?(?:" + inlineAmountRoles.joinToString("|") { Regex.escape(SourceText(it).text) } + ")[ \\t]*" + MoneyGrammar.VALUE)
+            KnownExpressions.of("(?<![\\p{L}\\p{N}_])و?(?:" + inlineAmountRoles.joinToString("|") { Regex.escape(SourceText(it).text) } + ")[ \\t]*" + MoneyGrammar.VALUE)
                 .findAll(source.text).filterNot { match -> overlaps(match.range) || hits.any { it.range.last >= match.range.first && match.range.last >= it.range.first } }
                 .mapNotNull { match -> MoneyGrammar.read(match)?.let { Hit(it, match.range) } }.toList()
         val allHits = hits + inline
@@ -105,13 +105,13 @@ internal class PrimaryFieldExtractor(
 
     /** `بـ BANKX1234 CITY`: the short role opens a place whose code carries digits. A currency word there is still a broken amount. */
     private fun isPlace(label: String, rest: String): Boolean = SourceText(label).text == PLACE_ROLE &&
-        PLACE.containsMatchIn(rest) && !Regex("^[ \\t]*:?[ \\t]*${MoneyGrammar.CURRENCY}(?![\\p{L}])").containsMatchIn(rest)
+        PLACE.containsMatchIn(rest) && !KnownExpressions.of("^[ \\t]*:?[ \\t]*${MoneyGrammar.CURRENCY}(?![\\p{L}])").containsMatchIn(rest)
 
     fun identifier(field: ExtractionField): String? {
         val hits = labels(field).flatMap { label ->
             referencePattern(label).findAll(source.text).mapNotNull {
                 val value = it.groupValues[1].trimEnd('*', 'x')
-                value.takeLast(4).takeIf { suffix -> suffix.matches(Regex("[0-9]{4}")) }
+                value.takeLast(4).takeIf { suffix -> suffix.matches(KnownExpressions.of("[0-9]{4}")) }
                     ?.let { suffix -> Hit(suffix, it.groups[1]!!.range) }
             }.toList()
         }
@@ -124,12 +124,12 @@ internal class PrimaryFieldExtractor(
         return identifiers.firstOrNull()?.value
     }
 
-    private fun referencePattern(label: String) = Regex("(?m)^ *" + role(label) +
+    private fun referencePattern(label: String) = KnownExpressions.of("(?m)^ *" + role(label) +
         "[ \\t]*:?[ \\t]*\\(?((?:[a-z]{2})?[*x0-9]{1,34})(?![\\p{L}\\p{N}_])")
 
     private fun madaCardMatches(): List<MatchResult> =
         if (labels(ExtractionField.CARD).any { SourceText(it).text == "مدي" }) {
-            Regex("(?m)^ *(?:مدي-ابل|شراء +pos-مدي) *[*x]*([0-9]{4})[*x]*(?![\\p{L}\\p{N}_])")
+            KnownExpressions.of("(?m)^ *(?:مدي-ابل|شراء +pos-مدي) *[*x]*([0-9]{4})[*x]*(?![\\p{L}\\p{N}_])")
                 .findAll(source.text).toList()
         } else emptyList()
 
@@ -181,7 +181,7 @@ internal class PrimaryFieldExtractor(
         // Explicit Mada roles may be part of the purchase title or name a wallet token.
         // Retain the observed reference; this never aliases it to a physical card.
         val mada = madaCardMatches()
-        val pattern = Regex("(?m)^ *(?:بطاقة|card) *: *(?:credit|debit|ائتمانية|مدى)(?: +| *\\n+ *)(?:رقم|number) *: *([*x]*[0-9]{4})[*x]*(?![\\p{L}\\p{N}_*])")
+        val pattern = KnownExpressions.of("(?m)^ *(?:بطاقة|card) *: *(?:credit|debit|ائتمانية|مدى)(?: +| *\\n+ *)(?:رقم|number) *: *([*x]*[0-9]{4})[*x]*(?![\\p{L}\\p{N}_*])")
         val hits = pattern.findAll(source.text).toList()
         val values = (listOfNotNull(labeledCard) + hits.map { it.groupValues[1].takeLast(4) } + mada.map { it.groupValues[1] }).distinct()
         if (values.size > 1) problem("CONFLICTING_CARD", Blocker.CONFLICTING_FACTS)
@@ -194,10 +194,10 @@ internal class PrimaryFieldExtractor(
         val merchants = labels(ExtractionField.MERCHANT).flatMap { label ->
             // An Arabic label may touch a name written in Latin letters (`منSHOP`): the change of script ends the word.
             val touching = if (label.any { it in 'A'..'z' }) "" else "|" + source.phrase(label).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + "(?=[A-Za-z])"
-            Regex("(?m)^ *(?:" + source.phrase(label).pattern + "(?:[ \\t]*:[ \\t]*|[ \\t]+)" + touching + ")([^\\n\\r]+)").findAll(source.text).map { match ->
+            KnownExpressions.of("(?m)^ *(?:" + source.phrase(label).pattern + "(?:[ \\t]*:[ \\t]*|[ \\t]+)" + touching + ")([^\\n\\r]+)").findAll(source.text).map { match ->
                 val range = match.groups[1]!!.range
                 // A masked card/account suffix is a reference, not a merchant name.
-                if (source.text.substring(range).trim().matches(Regex("[*x]*[0-9]{4}[*x]*"))) return@map null
+                if (source.text.substring(range).trim().matches(KnownExpressions.of("[*x]*[0-9]{4}[*x]*"))) return@map null
                 evidence += source.evidence("extract.merchant", "MERCHANT", range)
                 source.original(range).trim()
             }.filterNotNull().toList()

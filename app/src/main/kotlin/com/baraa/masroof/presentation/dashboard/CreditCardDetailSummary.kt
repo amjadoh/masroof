@@ -40,7 +40,7 @@ fun CreditCardDetailSummaryCard(
     val dueDate = statement?.dueDate
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         val bankName = com.baraa.masroof.application.locale.AppDigits.display(com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank))
-        val shownDue = facility?.companionDue?.amount?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) }
+        val shownDue = facility?.nextDueShown?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) }
         GlanceCardFace(
             bankId = row.bank.id,
             initial = bankInitial(bankName),
@@ -64,7 +64,7 @@ fun CreditCardDetailSummaryCard(
             com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)
             val shared = facility != null && facility.primaryLast4 != row.last4
             MasroofDetailRow(stringResource(if (shared) R.string.reference_shared_due_amount else R.string.approved_due_amount),
-                facility?.companionDue?.amount?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) } ?: unavailable,
+                facility?.nextDueShown?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) } ?: unavailable,
                 guidance = if (facility != null && facility.primaryLast4 != row.last4) stringResource(R.string.approved_shared_due) else null,
                 valueColor = com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors.liability)
             MasroofDetailRow(stringResource(R.string.approved_due_date), dueDate?.let(date::format) ?: unavailable)

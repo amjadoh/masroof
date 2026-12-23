@@ -44,6 +44,7 @@ class DashboardProjectionBuilder(
         com.baraa.masroof.application.commitment.PaymentScheduleSource.NONE,
     private val loanMarks: LoanMarkStore = LoanMarkStore.NONE,
     private val onLoansRead: (LoansOverview) -> Unit = {},
+    private val names: DueNames = DueNames.PLAIN,
 ) {
     private val cardsProjection = CardsDashboardProjection(
         financialTransactionRepository = financialTransactionRepository,
@@ -58,6 +59,7 @@ class DashboardProjectionBuilder(
         paymentSchedules = paymentSchedules,
         loanMarks = loanMarks,
         onLoansRead = onLoansRead,
+        names = names,
     )
 
     /** [transactions] are the selected period's stored transactions. */
@@ -119,6 +121,7 @@ class DashboardProjectionBuilder(
             dues = runCatching { cardDueSource.dues(built.creditFacilities.facilities.map { it.primary }) }
                 .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
             now = clock.instant(),
+            today = context.today,
         ))
     }
 

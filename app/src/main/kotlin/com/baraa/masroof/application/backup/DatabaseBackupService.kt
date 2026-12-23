@@ -417,7 +417,9 @@ class DatabaseBackupService(
                     check(readIdentityHash(copy) == MasroofDatabase.IDENTITY_HASH) { "The kept ledger is not whole" }
                     val formats = File(directory, FORMATS_FILE).takeIf { it.isFile }?.readText()
                     com.baraa.masroof.application.backup.MessagePatternBackup.validate(formats)
-                    installOnIo(copy, capturePreferences().copy(messagePatterns = formats), progress, beforeThis = {}, cleanStaging = onReturned)
+                    val balances = File(directory, BALANCES_FILE).takeIf { it.isFile }?.readText()
+                    val settings = capturePreferences().copy(messagePatterns = formats).let { if (balances == null) it else it.copy(accountOpeningBalances = balances.ifEmpty { null }) }
+                    installOnIo(copy, settings, progress, beforeThis = {}, cleanStaging = onReturned)
                 } catch (error: Exception) {
                     logImportFailure(BackupFailureCategory.IMPORT_FAILED, AppLogService.describe(error))
                     if (progress.closed && !progress.restartAttempted) restart(BackupImportOutcome.Failed)
@@ -781,7 +783,7 @@ class DatabaseBackupService(
      * Written once: a copy that is there already is the older ledger and is never replaced. Nothing leaves the app's own storage.
      * Throws when the copy is not whole.
      */
-    suspend fun keepLedgerCopy(directory: File, files: List<File>): Unit = withContext(Dispatchers.IO) {
+    suspend fun keepLedgerCopy(directory: File, files: List<File>, withBalances: Boolean = false): Unit = withContext(Dispatchers.IO) {
         operationMutex.withLock {
             databaseAccessGate.withAccess {
                 if (directory.isDirectory) return@withAccess
@@ -792,6 +794,7 @@ class DatabaseBackupService(
                 writeConsistentSnapshot(copy)
                 verifyIsolatedSnapshot(copy)
                 for (file in files) if (file.isFile) file.copyTo(File(making, file.name))
+                if (withBalances) File(making, BALANCES_FILE).writeText(capturePreferences().accountOpeningBalances.orEmpty())
                 // The name appears only on a whole copy, so one that was interrupted is made again.
                 check(making.renameTo(directory)) { "Cannot finish the ledger copy" }
             }
@@ -938,6 +941,8 @@ class DatabaseBackupService(
 
     companion object {
         private const val FORMATS_FILE = "definitions.json"
+        /** The balances he or a statement set; an empty one says there were none. */
+        private const val BALANCES_FILE = "opening-balances.json"
         const val EXTRA_RESTORE_FAILED = "com.baraa.masroof.restore_failed"
         internal fun defaultRestartProcess(appContext: Context, failed: Boolean = false) {
             val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)

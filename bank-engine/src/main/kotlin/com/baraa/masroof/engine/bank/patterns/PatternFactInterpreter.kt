@@ -106,24 +106,12 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
         val matches = taught.filter { it.first.factContract != null }
         val roles = definition.currentPatterns.filter { it.roleProfile != null && it.sender in definition.senders }
         val roleResult = if (roles.isEmpty()) null else {
-            val profiles = roles.map { requireNotNull(it.roleProfile) }
-            val profile = profiles.first()
-            if (profiles.any { it.network != profile.network || it.schema != profile.schema }) {
+            val reader = roleReader(definition, roles, bank, familyAssist)
+            if (reader == null) {
                 observe?.invoke(taught)
                 return unresolved("PATTERN_PROFILE_CONFLICT", Blocker.CONFLICTING_FACTS)
             }
-            // Confirmed bank setup (a bound account with a declared currency) fills its roles inside the rule.
-            val defaults = roles.mapNotNull { pattern -> pattern.factContract?.takeIf { it.version >= 2 && it.currency != null &&
-                (it.accountBindings.isNotEmpty() || it.family == MessageFamily.FINANCING_INSTALLMENT && it.currency != null) &&
-                it.accountBindings.all { binding -> binding.bank == bank } }?.let { contract ->
-                pattern.id to RuleFactDefaults(
-                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.SOURCE }?.let { AccountReference(it.bank, it.last4) },
-                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.DESTINATION }?.let { AccountReference(it.bank, it.last4) },
-                    contract.currency,
-                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.SOURCE }?.observedValue,
-                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.DESTINATION }?.observedValue)
-            } }.toMap()
-            RuleInterpreter(profile.copy(rules = profiles.flatMap { it.rules }), familyAssist, defaults).interpretRouted(input, bank)
+            reader.interpretRouted(input, bank)
         }
         val roleMatches = roles.filter { pattern -> roleResult?.evidence?.any { it.field == "family" && it.ruleId == pattern.id } == true }
         val activeRoles = roleMatches.filter { it.enabled }
@@ -273,6 +261,34 @@ class PatternFactInterpreter(configuration: MessagePatternConfiguration) {
             if (blockers.isEmpty()) ParseStatus.SUCCESS else ParseStatus.REVIEW_REQUIRED,
             Confidence(1.0, emptyList()), evidence, blockers, diagnostics,
             patternProvenance = PatternProvenance(fingerprint, pattern.id, pattern.revision, definitionFacts.toSet(), receiptTime))
+    }
+
+    private class RoleReader(val assist: FamilyAssist?, val interpreter: RuleInterpreter?)
+
+    /** The configuration never changes here, so a bank's rules are put together once and not for every message. */
+    private val roleReaders = java.util.concurrent.ConcurrentHashMap<String, RoleReader>()
+
+    /** Null when the bank's rules do not belong together. */
+    private fun roleReader(definition: BankMessagePatterns, roles: List<SavedMessagePattern>, bank: BankId, assist: FamilyAssist?): RuleInterpreter? {
+        roleReaders[definition.bankId]?.takeIf { it.assist === assist }?.let { return it.interpreter }
+        val profiles = roles.map { requireNotNull(it.roleProfile) }
+        val profile = profiles.first()
+        val interpreter = if (profiles.any { it.network != profile.network || it.schema != profile.schema }) null else {
+            // Confirmed bank setup (a bound account with a declared currency) fills its roles inside the rule.
+            val defaults = roles.mapNotNull { pattern -> pattern.factContract?.takeIf { it.version >= 2 && it.currency != null &&
+                (it.accountBindings.isNotEmpty() || it.family == MessageFamily.FINANCING_INSTALLMENT && it.currency != null) &&
+                it.accountBindings.all { binding -> binding.bank == bank } }?.let { contract ->
+                pattern.id to RuleFactDefaults(
+                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.SOURCE }?.let { AccountReference(it.bank, it.last4) },
+                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.DESTINATION }?.let { AccountReference(it.bank, it.last4) },
+                    contract.currency,
+                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.SOURCE }?.observedValue,
+                    contract.accountBindings.singleOrNull { it.role == PatternAccountRole.DESTINATION }?.observedValue)
+            } }.toMap()
+            RuleInterpreter(profile.copy(rules = profiles.flatMap { it.rules }), assist, defaults)
+        }
+        roleReaders[definition.bankId] = RoleReader(assist, interpreter)
+        return interpreter
     }
 
     private val bankNames: Set<String> = snapshot.banks.flatMap { bank ->

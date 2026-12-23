@@ -73,7 +73,7 @@ class HistoryCorrectionTest {
             val before = all(c)
             // It stops while messages are read again, then while the movements are being made.
             for (stop in listOf<(HistoryCorrectionParts) -> HistoryCorrection>(
-                { it.correction(readAgain = { n, raw -> if (n == 9) error("stopped") else c.processStoredSmsUseCase.rereadForCorrection(raw) }) },
+                { it.correction(readAgain = { n, raw -> if (n >= 9) error("stopped") else c.processStoredSmsUseCase.rereadForCorrection(raw) }) },
                 { it.correction(afterReconcile = { error("stopped") }) },
             )) {
                 assertTrue(runCatching { stop(HistoryCorrectionParts(c)).run() }.isFailure)
@@ -292,6 +292,48 @@ class HistoryCorrectionTest {
             val preferences = c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE)
             assertEquals("the correction stays marked as done", 1, preferences.getInt("history_corrected", 0))
             assertNull("the way back is used once", c.ledgerBeforeCorrection())
+        }
+    }
+
+    /**
+     * A ledger corrected already is still changed by a later version (waiting messages, a bank's one account, salaries):
+     * all of it is kept first, nothing starts without that, and going back brings back what lies beside the ledger too.
+     */
+    @Test
+    fun aCorrectedLedgerIsKeptBeforeALaterVersionChangesItAndHeCanGoBackToAllOfIt() {
+        older { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            val decisions = File(c.applicationContext.filesDir, "auto-review/decisions.json")
+            fun kept() = c.ledgerCopies.listFiles().orEmpty().filter { it.name.startsWith("u") }
+            fun opening(amount: String) = c.accountOpeningBalanceStore.save(com.baraa.masroof.application.dashboard.AccountOpeningBalance(UpgradeLedger.SNB, "2345", amount, "SAR", "2026-05-01"))
+            opening("500.00")
+            val before = all(c)
+            val decided = decisions.takeIf { it.isFile }?.readText()
+            // No room for it: neither pass starts.
+            val aside = File(c.ledgerCopies.parentFile, "aside")
+            assertTrue(c.ledgerCopies.renameTo(aside))
+            c.ledgerCopies.writeText("in the way")
+            c.rereadWaitingAfterUpdateBestEffort()
+            c.runAutoReviewBestEffort()
+            assertEquals(before, all(c))
+            assertEquals(decided, decisions.takeIf { it.isFile }?.readText())
+            assertTrue(c.ledgerCopies.delete() && aside.renameTo(c.ledgerCopies))
+
+            c.rereadWaitingAfterUpdateBestEffort()
+            c.runAutoReviewBestEffort()
+            assertTrue("the passes decided something", decisions.readText() != decided)
+            c.runAutoReviewBestEffort()
+            val copy = kept().single()
+            assertEquals(copy, c.ledgerBeforeCorrection())
+            opening("999.00")
+
+            assertEquals(com.baraa.masroof.application.backup.BackupImportOutcome.SuccessNeedsRestart, c.returnToLedgerBeforeCorrection())
+            assertEquals(decided, decisions.takeIf { it.isFile }?.readText())
+            assertEquals("500.00", c.accountOpeningBalanceStore.load().single { it.maskedNumber == "2345" }.amount)
+            SQLiteDatabase.openDatabase(c.applicationContext.getDatabasePath("masroof.db").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT COUNT(*) FROM financial_transaction", null).use { it.moveToFirst(); assertEquals(before.size, it.getInt(0)) }
+            }
+            assertTrue("the way back before the correction is there again", c.ledgerBeforeCorrection()!!.name.startsWith("v"))
         }
     }
 

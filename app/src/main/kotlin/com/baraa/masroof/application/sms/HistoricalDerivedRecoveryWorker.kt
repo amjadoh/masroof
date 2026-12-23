@@ -46,12 +46,12 @@ class HistoricalDerivedRecoveryWorker(
             if (!startupReady()) {
                 Result.retry()
             } else {
-                try {
+                val settled = try {
                     recovery.recoverPending()
                 } finally {
                     onFinished()
                 }
-                Result.success()
+                if (settled) Result.success() else Result.retry()
             }
         } catch (_: DatabaseRestartRequiredException) {
             Result.retry()

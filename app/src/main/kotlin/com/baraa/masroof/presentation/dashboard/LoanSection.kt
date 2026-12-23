@@ -26,7 +26,7 @@ fun LoanSummaryTile(loan: LoanOverview, modifier: Modifier = Modifier, onClick: 
     menu: (@Composable () -> Unit)? = null) {
     val date = DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0])
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
-    EntitySummaryCard(loan.displayLabel, "", MasroofIcons.moneyMovement,
+    EntitySummaryCard(loan.label(), "", MasroofIcons.moneyMovement,
         MasroofThemeExtras.extendedColors.liability, modifier, onClick, actionLabel = stringResource(R.string.reference_loan_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), menu = menu) {
         LoanLateLines(loan)
         if (loan.end != null) MasroofBadge(stringResource(R.string.schedule_done), com.baraa.masroof.presentation.common.MasroofCardAccent.Inflow,
@@ -70,7 +70,7 @@ fun LoanDetailSummaryCard(
     val date = DateTimeFormatter.ofPattern("d MMM", locale)
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        MasroofHeroCard(loan.displayLabel + " · " + stringResource(R.string.approved_loan_remaining),
+        MasroofHeroCard(loan.label() + " · " + stringResource(R.string.approved_loan_remaining),
             loan.remainingBalance?.let { formatLocalizedMoney(it) } ?: unavailable,
             subtitle = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), role = MasroofHeroRole.Liability)
         MasroofCard {

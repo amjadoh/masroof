@@ -46,6 +46,8 @@ data class AutoDecisionRecord(
     val ownMove: Boolean = false,
     /** For [KIND_STATEMENT_LINE_COVERED]: the line as the owner added it, to put it back. */
     val removedLine: RemovedStatementLine? = null,
+    /** Written before what it decides is done, and cleared after: the next start finishes one that was stopped. */
+    val unfinished: Boolean = false,
 ) {
     /** A set-aside that still hides a waiting message. */
     val activeQuiet: Boolean get() = kind == KIND_MESSAGE_QUIETED && undoneAtEpochMillis == null && settledAtEpochMillis == null
@@ -69,12 +71,16 @@ data class AutoDecisionRecord(
         /** A card taken as the owner's from the account it debits. [accountLast4] holds the card's last four. */
         const val KIND_CARD_ADDED = "CARD_ADDED"
         const val KIND_STATEMENT_LINE_COVERED = "STATEMENT_LINE_COVERED"
+        /** A transfer with the owner's own name on its other side. [patternId] holds the other account's message, when it told of the same move. */
+        const val KIND_OWN_TRANSFER = "OWN_TRANSFER"
         const val REASON_CARD_BALANCE = "CARD_BALANCE"
         const val REASON_SAME_OPERATION = "SAME_OPERATION"
         const val REASON_CARD_LIMIT = "CARD_LIMIT"
         const val REASON_DEBITS_MATCH = "DEBITS_MATCH"
         /** The bank's message names the owner's account by its last digits. */
         const val REASON_OWN_REFERENCE = "OWN_REFERENCE"
+        /** The bank's one account was taken as the one its short messages are about. */
+        const val REASON_ONLY_ACCOUNT = "ONLY_ACCOUNT"
         const val REASON_OWNER_NAME = "OWNER_NAME"
         const val REASON_KNOWN_FORMAT = "KNOWN_FORMAT"
     }

@@ -60,6 +60,8 @@ data class CommitmentDashboardRow(
     val scheduleRemaining: Money? = null,
     /** False while the amount or the number of payments is worked out, not stated. */
     val scheduleConfirmed: Boolean = true,
+    /** Card spending no statement asks for yet: an estimate until the bank's statement says it. */
+    val beforeStatement: Boolean = false,
     /** The loan or the whole schedule ended with this payment. */
     val paidOff: Boolean = false,
 ) {
@@ -118,6 +120,7 @@ object CommitmentsOverviewBuilder {
         settlements: List<FinancialTransaction> = emptyList(),
         /** Every payment of the stored payment schedules, with what the movements show about it. */
         scheduledPayments: List<ScheduledPaymentState> = emptyList(),
+        names: DueNames = DueNames.PLAIN,
     ): CommitmentsOverview {
         val sources = transactions.associateBy { it.id }
         val start = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
@@ -162,10 +165,11 @@ object CommitmentsOverviewBuilder {
                     primaryCurrency = primaryCurrency,
                     sarEquivalents = sarEquivalents,
                     zoneId = zoneId,
+                    names = names,
                 ),
             )
-            addAll(buildLoanRows(loansOverview, salaryPeriod, zoneId))
-            addAll(buildOverdraftRows(accountBalances, primaryCurrency))
+            addAll(buildLoanRows(loansOverview, salaryPeriod, zoneId, names))
+            addAll(buildOverdraftRows(accountBalances, primaryCurrency, names))
             addAll(buildScheduleRows(scheduledPayments, salaryPeriod, primaryCurrency))
         }.sortedWith(DISPLAY_ORDER)
 
@@ -225,12 +229,12 @@ object CommitmentsOverviewBuilder {
             }
 
     /** Each overdrawn account is a commitment for its shortfall until its balance is back to zero. */
-    internal fun buildOverdraftRows(balances: List<AccountBalance>, primaryCurrency: Currency): List<CommitmentDashboardRow> =
+    internal fun buildOverdraftRows(balances: List<AccountBalance>, primaryCurrency: Currency, names: DueNames = DueNames.PLAIN): List<CommitmentDashboardRow> =
         balances.filter { it.balance.amount.signum() < 0 && it.balance.currency == primaryCurrency }.map { balance ->
             CommitmentDashboardRow(
                 key = "overdraft:${balance.bank.id}:${balance.maskedNumber}",
                 source = CommitmentDashboardSource.ACCOUNT_OVERDRAFT,
-                displayName = balance.maskedNumber.takeLast(4),
+                displayName = names.account(balance.bank, balance.maskedNumber.takeLast(4)),
                 amount = Money(balance.balance.amount.negate().setScale(Money.SCALE, RoundingMode.HALF_EVEN), primaryCurrency),
                 expectedDate = null,
                 status = CommitmentPaymentStatus.UNPAID,
@@ -358,11 +362,24 @@ object CommitmentsOverviewBuilder {
         primaryCurrency: Currency,
         sarEquivalents: Map<String, Money>,
         zoneId: ZoneId,
+        names: DueNames,
     ): List<CommitmentDashboardRow> =
         creditFacilities.facilities.mapNotNull { facility ->
+            val due = facility.beforeClose?.takeIf { isStatementDueInPeriod(it, salaryPeriod, zoneId) } ?: return@mapNotNull null
+            CommitmentDashboardRow(
+                key = "credit:${facility.bank.id}:${facility.primaryLast4}#${due.dueDate}",
+                source = CommitmentDashboardSource.CREDIT_CARD,
+                displayName = names.afterStatement(names.card(facility.bank, facility.primaryLast4)),
+                amount = due.amount,
+                expectedDate = due.dueDate,
+                status = CommitmentPaymentStatus.UNPAID,
+                creditFacilityKey = "${facility.bank.id}:${facility.primaryLast4}",
+                beforeStatement = true,
+            )
+        } + creditFacilities.facilities.mapNotNull { facility ->
             val due = facility.facilityDue ?: return@mapNotNull null
             if (!isStatementDueInPeriod(due, salaryPeriod, zoneId)) return@mapNotNull null
-            val paid = hasSatisfiedFacilityDue(
+            val paid = facility.statementLeft?.amount?.signum() == 0 || hasSatisfiedFacilityDue(
                 facility = facility,
                 due = due,
                 transactions = transactions,
@@ -372,8 +389,9 @@ object CommitmentsOverviewBuilder {
             CommitmentDashboardRow(
                 key = "credit:${facility.bank.id}:${facility.primaryLast4}",
                 source = CommitmentDashboardSource.CREDIT_CARD,
-                displayName = facility.primaryLast4,
-                amount = due.amount,
+                displayName = names.card(facility.bank, facility.primaryLast4),
+                // Part of it paid: only the rest is still to pay, and what came after the statement stands in its own row.
+                amount = if (paid) due.amount else facility.statementLeft?.takeIf { it.amount.signum() > 0 } ?: due.amount,
                 expectedDate = due.dueDate,
                 status = if (paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
                 creditFacilityKey = "${facility.bank.id}:${facility.primaryLast4}",
@@ -415,13 +433,15 @@ object CommitmentsOverviewBuilder {
         loansOverview: LoansOverview,
         salaryPeriod: FinancialPeriod,
         zoneId: ZoneId,
+        names: DueNames,
     ): List<CommitmentDashboardRow> =
-        loansOverview.loans.flatMap { loan -> loanRows(loan, salaryPeriod, zoneId) }
+        loansOverview.loans.flatMap { loan -> loanRows(loan, salaryPeriod, zoneId, names) }
 
-    private fun loanRows(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId): List<CommitmentDashboardRow> {
+    private fun loanRows(loan: LoanOverview, salaryPeriod: FinancialPeriod, zoneId: ZoneId, names: DueNames): List<CommitmentDashboardRow> {
         val key = "loan:${loan.bank.id}:${loan.loanType.name}"
+        val name = if (loan.displayLabel == RegistryDisplayLabels.loanTypeLabel(loan.loanType)) names.loan(loan.bank, loan.loanType) else loan.displayLabel
         fun row(key: String, amount: Money, on: LocalDate?, paid: Boolean) = CommitmentDashboardRow(
-            key = key, source = CommitmentDashboardSource.LOAN, displayName = loan.displayLabel, amount = amount, expectedDate = on,
+            key = key, source = CommitmentDashboardSource.LOAN, displayName = name, amount = amount, expectedDate = on,
             status = if (paid) CommitmentPaymentStatus.PAID else CommitmentPaymentStatus.UNPAID,
             loanKey = "${loan.bank.id}:${loan.loanType.name}", paidOff = paid && loan.end != null,
         )

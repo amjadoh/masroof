@@ -214,7 +214,7 @@ data class MoneyAtAGlance(
             FinancialTransactionType.FEE, FinancialTransactionType.LOAN_REPAYMENT)
 
         fun cards(credit: CreditFacilitiesOverview): List<CardGlance> = credit.facilities.map { facility ->
-            val due = facility.facilityDue
+            val due = facility.nextDue
             CardGlance(
                 bank = facility.bank,
                 last4 = facility.primaryLast4,
@@ -223,7 +223,7 @@ data class MoneyAtAGlance(
                 dueAmount = due?.amount
                     ?: facility.currentOwed?.takeIf { it.amount.signum() > 0 }?.let { Money.of(it.amount, it.currency) },
                 dueDate = due?.dueDate,
-                dueConfirmed = due != null,
+                dueConfirmed = due != null && due !== facility.beforeClose,
             )
         }
 
@@ -364,7 +364,7 @@ object CommitmentDues {
         // below zero, so a shortfall is never a confirmed debt.
         row.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> DueCertainty.DOUBTFUL
         // A statement says so.
-        row.source == CommitmentDashboardSource.CREDIT_CARD -> DueCertainty.CONFIRMED
+        row.source == CommitmentDashboardSource.CREDIT_CARD && !row.beforeStatement -> DueCertainty.CONFIRMED
         else -> DueCertainty.EXPECTED
     }
 

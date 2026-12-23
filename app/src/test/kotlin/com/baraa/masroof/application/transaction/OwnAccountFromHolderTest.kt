@@ -79,6 +79,7 @@ class OwnAccountFromHolderTest {
             reviewRepository = RoomReviewRepository(db.reviewItemDao()),
             zoneId = ZoneId.of("Asia/Riyadh"),
             ownAccountFromHolder = finder,
+            joins = joined,
         )
     }
 
@@ -227,6 +228,193 @@ class OwnAccountFromHolderTest {
     private suspend fun incoming(id: String, amount: String, fromLast4: String, sender: String?, local: String) =
         leg(id, SNB, MessageFamily.TRANSFER_IN, amount, AccountReference(Bank.UNKNOWN, fromLast4), MAIN, sender, local)
 
+    private val decisions by lazy { com.baraa.masroof.data.autoreview.AutoDecisionStore(java.io.File.createTempFile("decisions", ".json").apply { delete(); deleteOnExit() }) }
+
+    private fun byName() = OwnerNamedTransfers(ftRepo, accounts, RoomReviewRepository(db.reviewItemDao()),
+        com.baraa.masroof.data.repository.RoomUserCorrectionRepository(db.userCorrectionDao()), decisions, { finder.ownerNames() }, parsed = parsedRepo, joins = joined)
+
+    private val joined = object : MessageJoinLog {
+        val kept = hashSetOf<String>()
+        override fun allowed(rawSmsId: String) = true
+        override fun stands(rawSmsId: String) = rawSmsId in kept || decisions.load().records.any { it.undoneAtEpochMillis == null && it.patternId != null && (it.rawSmsId == rawSmsId || it.patternId == rawSmsId) }
+        override fun beforeJoin(kept: com.baraa.masroof.domain.model.FinancialTransaction, joining: ParsedEvent) { this.kept += joining.rawSmsId }
+    }
+
+    /** Regression: he sent himself 4000 from his wallet; one message named him and the other named nobody: spending and income. */
+    @Test
+    fun aTransferInTheOwnersNameAndTheMoneyThatArrivedAreOneMoveOfHisAndUndoPartsThem() = runBlocking<Unit> {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        leg("sent", BARQ, MessageFamily.TRANSFER_OUT, "4000.00", WALLET, null, OWNER, "2026-06-20T21:43:00")
+        leg("came", SNB, MessageFamily.TRANSFER_IN, "4000.00", null, MAIN, null, "2026-06-20T21:46:00")
+        // The same sum to someone else, and one that arrived from someone else by name, are not his.
+        leg("other", BARQ, MessageFamily.TRANSFER_OUT, "4000.00", WALLET, null, "OTHER PERSON NAME", "2026-06-22T21:43:00")
+        leg("gift", SNB, MessageFamily.TRANSFER_IN, "4000.00", null, MAIN, "OTHER PERSON NAME", "2026-06-20T22:00:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_OUT, ftRepo.findByRawSmsId("sent")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("came")?.type)
+
+        assertEquals(1, byName().run())
+        val move = requireNotNull(ftRepo.findByRawSmsId("sent"))
+        assertEquals(move.id, ftRepo.findByRawSmsId("came")?.id)
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, move.type)
+        assertEquals("account:BANK_BARQ:8765" to "account:BANK_SNB:4321", move.sourceContainerId to move.destinationContainerId)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_OUT, ftRepo.findByRawSmsId("other")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("gift")?.type)
+        reconciliation.reconcileStoredEvents()
+        assertEquals("a later pass keeps it", move.id, ftRepo.findByRawSmsId("came")?.id)
+        assertEquals(0, byName().run())
+
+        assertTrue(byName().undo(decisions.load().records.single()))
+        reconciliation.reconcileStoredEvents()
+        assertEquals(0, byName().run())
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_OUT, ftRepo.findByRawSmsId("sent")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("came")?.type)
+    }
+
+    /** Regression: the sending bank told of a move to his wallet, and the wallet's own message stood as income beside it. */
+    @Test
+    fun moneyThatArrivesWhereHisOwnMoveWentIsThatMoveAndNotIncome() = runBlocking {
+        // Read when the wallet's message was not there yet; the sum holds the bank's fee.
+        leg("move", SNB, MessageFamily.TRANSFER_OUT, "5000.50", MAIN, WALLET, null, "2026-04-27T21:09:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("move")?.type)
+        leg("arrived", BARQ, MessageFamily.TRANSFER_IN, "5000.00", null, WALLET, null, "2026-04-27T21:50:00")
+        leg("later", BARQ, MessageFamily.TRANSFER_IN, "5000.00", null, WALLET, null, "2026-04-27T23:10:00")
+        reconciliation.reconcileStoredEvents()
+        val apart = ftRepo.findByRawSmsId("arrived")?.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN
+        assertEquals(if (apart) 1 else 0, byName().run())
+        assertEquals(ftRepo.findByRawSmsId("move")?.id, ftRepo.findByRawSmsId("arrived")?.id)
+        assertEquals("5000.50", ftRepo.findByRawSmsId("arrived")?.amount?.amount?.toPlainString())
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("later")?.type)
+        // The next pass reads both again, 41 minutes apart, and leaves them one.
+        reconciliation.reconcileStoredEvents()
+        assertEquals(ftRepo.findByRawSmsId("move")?.id, ftRepo.findByRawSmsId("arrived")?.id)
+        assertEquals(0, byName().run())
+        assertTrue("this proves nothing when the messages pair by themselves", apart)
+    }
+
+    /** Regression: the first message made the move his at once, and the other bank's, minutes later, stood as income for good. */
+    @Test
+    fun theOtherBanksMessageJoinsTheMoveWhicheverOfTheTwoCameFirst() = runBlocking<Unit> {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        suspend fun check(first: String, second: String, late: Boolean) {
+            val move = requireNotNull(ftRepo.findByRawSmsId(first))
+            assertEquals(move.id, ftRepo.findByRawSmsId(second)?.id)
+            assertEquals(FinancialTransactionType.SELF_TRANSFER, move.type)
+            assertEquals("account:BANK_BARQ:8765" to "account:BANK_SNB:4321", move.sourceContainerId to move.destinationContainerId)
+            reconciliation.reconcileStoredEvents()
+            assertEquals("a later pass keeps it, late=$late", move.id, ftRepo.findByRawSmsId(second)?.id)
+            assertEquals(0, byName().run())
+            val record = decisions.load().records.single { it.rawSmsId == first }
+            assertEquals(second, record.patternId)
+            assertTrue(byName().undo(record))
+            reconciliation.reconcileStoredEvents()
+            assertEquals(0, byName().run())
+            assertTrue(ftRepo.findByRawSmsId(first)?.id != ftRepo.findByRawSmsId(second)?.id)
+            assertTrue(listOf(first, second).none { ftRepo.findByRawSmsId(it)?.type == FinancialTransactionType.SELF_TRANSFER })
+            decisions.update { log -> log.copy(records = log.records.map { if (it.id == record.id) it.copy(undoneAtEpochMillis = 1) else it }) }
+        }
+        leg("sent", BARQ, MessageFamily.TRANSFER_OUT, "4000.00", WALLET, null, OWNER, "2026-06-20T21:43:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(1, byName().run())
+        assertEquals("nothing new, nothing changes", 0, byName().run())
+        leg("came", SNB, MessageFamily.TRANSFER_IN, "4000.00", null, MAIN, null, "2026-06-20T21:46:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(1, byName().run())
+        check("sent", "came", late = false)
+
+        // The money's message first, the sender's after it, and further apart than two messages pair by themselves.
+        leg("came-first", SNB, MessageFamily.TRANSFER_IN, "4100.00", null, MAIN, OWNER, "2026-06-25T21:46:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(1, byName().run())
+        leg("sent-after", BARQ, MessageFamily.TRANSFER_OUT, "4100.00", WALLET, null, null, "2026-06-25T21:05:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(1, byName().run())
+        check("came-first", "sent-after", late = true)
+    }
+
+    /** Money that is his by the name, and then the sender's message that names both of his accounts. */
+    @Test
+    fun aHalfThatIsHisByNameJoinsTheMoveThatNamesBothAccountsLater() = runBlocking<Unit> {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        leg("came", BARQ, MessageFamily.TRANSFER_IN, "700.00", null, WALLET, OWNER, "2026-07-28T20:46:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(1, byName().run())
+        leg("move", SNB, MessageFamily.TRANSFER_OUT, "700.50", MAIN, WALLET, null, "2026-07-28T20:06:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(1, byName().run())
+        val move = requireNotNull(ftRepo.findByRawSmsId("move"))
+        assertEquals(move.id, ftRepo.findByRawSmsId("came")?.id)
+        assertEquals("700.50", move.amount.amount.toPlainString())
+        assertTrue("the join's own record undoes it", decisions.load().records.none { it.rawSmsId == "came" })
+        reconciliation.reconcileStoredEvents()
+        assertEquals(move.id, ftRepo.findByRawSmsId("came")?.id)
+        assertEquals(0, byName().run())
+    }
+
+    @Test
+    fun hisNameInBothMessagesGivesTheMoneyADayAndInOneAnHour() = runBlocking<Unit> {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        leg("sent-a", BARQ, MessageFamily.TRANSFER_OUT, "410.00", WALLET, null, OWNER, "2026-06-20T10:00:00")
+        leg("came-a", SNB, MessageFamily.TRANSFER_IN, "410.00", null, MAIN, OWNER, "2026-06-20T18:00:00")
+        leg("sent-b", BARQ, MessageFamily.TRANSFER_OUT, "420.00", WALLET, null, OWNER, "2026-06-21T10:00:00")
+        leg("came-b", SNB, MessageFamily.TRANSFER_IN, "420.00", null, MAIN, null, "2026-06-21T18:00:00")
+        // Money cannot arrive an hour before it left.
+        leg("move", SNB, MessageFamily.TRANSFER_OUT, "430.00", MAIN, WALLET, null, "2026-06-22T10:50:00")
+        leg("before", BARQ, MessageFamily.TRANSFER_IN, "430.00", null, WALLET, null, "2026-06-22T10:10:00")
+        // A message that prints no time only says when it came: this one came late, after the money's own.
+        leg("move-late", SNB, MessageFamily.TRANSFER_OUT, "440.00", MAIN, WALLET, null, "2026-06-23T10:26:00", printsTime = false)
+        leg("came-d", BARQ, MessageFamily.TRANSFER_IN, "440.00", null, WALLET, null, "2026-06-23T10:10:00")
+        reconciliation.reconcileStoredEvents()
+        byName().run()
+        assertEquals(ftRepo.findByRawSmsId("move-late")?.id, ftRepo.findByRawSmsId("came-d")?.id)
+        assertEquals(ftRepo.findByRawSmsId("sent-a")?.id, ftRepo.findByRawSmsId("came-a")?.id)
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId("sent-b")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("came-b")?.type)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("before")?.type)
+    }
+
+    @Test
+    fun aMoveTheOwnerDecidedHimselfTakesNoOtherMessage() = runBlocking<Unit> {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        leg("move", SNB, MessageFamily.TRANSFER_OUT, "500.00", MAIN, WALLET, null, "2026-06-22T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        leg("arrived", BARQ, MessageFamily.TRANSFER_IN, "500.00", null, WALLET, null, "2026-06-22T10:40:00")
+        reconciliation.reconcileStoredEvents()
+        val move = requireNotNull(ftRepo.findByRawSmsId("move"))
+        com.baraa.masroof.data.repository.RoomUserCorrectionRepository(db.userCorrectionDao()).save(com.baraa.masroof.domain.model.UserCorrection(
+            id = "his", targetRawSmsId = "move", correctedType = null, correctedAmount = null, correctedMerchant = null, correctedCounterparty = "HIS OWN NOTE", createdAt = Instant.EPOCH))
+        assertEquals(0, byName().run())
+        assertEquals(move, ftRepo.findByRawSmsId("move"))
+    }
+
+    @Test
+    fun aTransferInHisNameAloneIsHisButNotWhenSomeoneElseCarriesTheNameOrTwoFit() = runBlocking<Unit> {
+        ownPair("pair", "300.00", "2026-05-10T09:00:00")
+        leg("alone", SNB, MessageFamily.TRANSFER_IN, "900.00", null, MAIN, OWNER, "2026-05-24T10:03:00")
+        // Two sums arrived that could be this one: it is his, and neither of them is taken for it.
+        leg("sent", BARQ, MessageFamily.TRANSFER_OUT, "100.00", WALLET, null, OWNER, "2026-04-19T14:55:00")
+        leg("a", SNB, MessageFamily.TRANSFER_IN, "100.00", null, MAIN, null, "2026-04-19T14:56:00")
+        leg("b", SNB, MessageFamily.TRANSFER_IN, "100.00", null, MAIN, null, "2026-04-19T15:40:00")
+        reconciliation.reconcileStoredEvents()
+        assertEquals(2, byName().run())
+        for (id in listOf("alone", "sent")) assertEquals(id, FinancialTransactionType.SELF_TRANSFER, ftRepo.findByRawSmsId(id)?.type)
+        for (id in listOf("a", "b")) assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId(id)?.type)
+        val record = decisions.load().records.single { it.rawSmsId == "alone" }
+        assertTrue(byName().undo(record))
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("alone")?.type)
+
+        // The same name on an account he said is not his: the name proves nothing any more.
+        val stranger = AccountReference(BARQ, "5555")
+        accounts.observe(stranger, "pair-in")
+        accounts.setOwnership(stranger, OwnershipStatus.EXTERNAL)
+        leg("namesake", SNB, MessageFamily.TRANSFER_IN, "70.00", stranger, MAIN, OWNER, "2026-07-01T10:00:00")
+        leg("unsure", SNB, MessageFamily.TRANSFER_IN, "80.00", null, MAIN, OWNER, "2026-07-02T10:00:00")
+        reconciliation.reconcileStoredEvents()
+        byName().run()
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.findByRawSmsId("unsure")?.type)
+    }
+
     /** The wallet's outgoing message and the bank's incoming one, a minute apart, both naming the owner. */
     private suspend fun ownPair(id: String, amount: String, local: String, name: String = OWNER) {
         leg("$id-out", BARQ, MessageFamily.TRANSFER_OUT, amount, WALLET, AccountReference(SNB, null), name, local)
@@ -235,7 +423,7 @@ class OwnAccountFromHolderTest {
     }
 
     private suspend fun leg(id: String, bank: Bank, family: MessageFamily, amount: String, source: AccountReference?,
-        destination: AccountReference?, counterparty: String?, local: String, body: String = "fictional $id") {
+        destination: AccountReference?, counterparty: String?, local: String, body: String = "fictional $id", printsTime: Boolean = true) {
         val at = LocalDateTime.parse(local)
         val receivedAt: Instant = at.atZone(ZoneId.of("Asia/Riyadh")).toInstant()
         rawRepo.insertIfAbsent(RawSms(id, bank.id, body, receivedAt, id, SmsBodyHasher.sha256Hex(body)))
@@ -245,10 +433,10 @@ class OwnAccountFromHolderTest {
                 direction = if (family == MessageFamily.TRANSFER_IN) MoneyDirection.INCOMING else MoneyDirection.OUTGOING,
                 amount = Money.of(amount, Currency.SAR), purchaseChannel = null,
                 sourceAccountRef = source, destinationAccountRef = destination, cardRef = null,
-                merchant = null, counterparty = counterparty, occurredAt = null, bankNetworkType = BankNetworkType.INTER_BANK,
+                merchant = null, counterparty = counterparty, occurredAt = receivedAt.takeUnless { printsTime }, bankNetworkType = BankNetworkType.INTER_BANK,
                 confidence = Confidence(1.0, emptyList()), parseStatus = ParseStatus.SUCCESS,
             ),
-            ParsedEventDetails(occurredAtLocal = at),
+            ParsedEventDetails(occurredAtLocal = at.takeIf { printsTime }),
         )
     }
 

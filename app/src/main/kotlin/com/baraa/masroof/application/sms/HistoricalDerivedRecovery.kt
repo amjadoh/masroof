@@ -32,10 +32,24 @@ class HistoricalDerivedRecovery(
     private val reviewQueueUpdater: ReviewQueueUpdater? = null,
     private val rawSmsRepository: RawSmsRepository? = null,
     private val appLogService: AppLogService? = null,
+    /** Runs the pass when no correction or other whole-ledger pass runs: those mark messages as they go and settle them themselves. */
+    private val alone: suspend (suspend () -> Unit) -> Unit = { pass -> pass() },
 ) {
-    suspend fun recoverPending() {
+    /** False when messages still wait after every round: the caller asks for another run. */
+    suspend fun recoverPending(): Boolean {
+        var settled = false
+        alone {
+            // Messages a scan marked while this one worked are taken in the next round, never an error of it.
+            for (round in 1..MAX_ROUNDS) if (!recoverOnce()) { settled = true; break }
+            if (!settled) settled = processingRetryRepository.listRetryableRawSmsIds(ProcessingRetryMode.HISTORICAL_BATCH).isEmpty()
+        }
+        return settled
+    }
+
+    /** False when nothing waited. */
+    private suspend fun recoverOnce(): Boolean {
         val ids = processingRetryRepository.listRetryableRawSmsIds(ProcessingRetryMode.HISTORICAL_BATCH)
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return false
         val discovery = ownershipDiscovery
         if (discovery != null) {
             for (record in parsedEventRepository.listByRawSmsIds(ids)) {
@@ -60,13 +74,16 @@ class HistoricalDerivedRecovery(
             )
         }
         processingRetryRepository.clear(ids)
-        if (processingRetryRepository.listRetryableRawSmsIds(ProcessingRetryMode.HISTORICAL_BATCH).isNotEmpty()) {
-            throw IllegalStateException("historical recovery still has retry rows")
-        }
+        check(processingRetryRepository.listRetryableRawSmsIds(ProcessingRetryMode.HISTORICAL_BATCH).none { it in ids }) { "historical recovery still has retry rows" }
+        return true
     }
 
     private suspend fun idsInArrivalOrder(ids: List<String>): List<String> {
         val receivedAt = rawSmsRepository?.getByIds(ids)?.associate { it.id to it.receivedAt } ?: return ids
         return ids.sortedWith(compareBy({ receivedAt[it] ?: Instant.MAX }, { it }))
+    }
+
+    private companion object {
+        const val MAX_ROUNDS = 5
     }
 }

@@ -85,10 +85,10 @@ fun CreditFacilityCard(facility: CreditFacilityOverview, cardNetworksByLast4: Ma
                     row.snapshot?.negativeAvailableBalance?.let { "−${formatLocalizedMoney(it)}" }
                         ?: row.snapshot?.availableBalance?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
                 com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.approved_due_amount),
-                    facility.companionDue?.amount?.let { formatLocalizedMoney(it) } ?: facility.facilityDue?.amount?.let { formatLocalizedMoney(it) } ?: unavailable,
+                    facility.nextDueShown?.let { formatLocalizedMoney(it) } ?: unavailable,
                     guidance = if (row.last4 != facility.primaryLast4) stringResource(R.string.approved_shared_due) else null, valueColor = MasroofThemeExtras.extendedColors.liability, dense = true)
-                com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.approved_due_date), facility.facilityDue?.dueDate?.let(date::format) ?: unavailable, dense = true)
-                if (row.last4 == facility.primaryLast4 && facility.companionDue == null) {
+                com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.approved_due_date), facility.nextDue?.dueDate?.let(date::format) ?: unavailable, dense = true)
+                if (row.last4 == facility.primaryLast4 && (facility.companionDue == null || facility.beforeClose != null)) {
                     com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.credit_current_owed),
                         facility.currentOwed?.let { formatLocalizedMoney(it) } ?: unavailable,
                         guidance = stringResource(R.string.credit_current_owed_guidance),

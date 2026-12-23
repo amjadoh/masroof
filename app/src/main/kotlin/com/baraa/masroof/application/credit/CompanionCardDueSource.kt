@@ -17,6 +17,6 @@ fun CardCompanionWorkflow.asCardDueSource(): CardDueSource = CardDueSource { row
         )
     }
     dues(rows.map { it.bank to it.last4 }, facts).mapValues { (_, due) ->
-        CompanionDue(SignedMoneyAmount(BigDecimal.valueOf(due.amountHalalas, 2), Currency.SAR), due.payBy)
+        CompanionDue(SignedMoneyAmount(BigDecimal.valueOf(due.amountHalalas, 2), Currency.SAR), due.payBy, due.closeOn)
     }
 }

@@ -32,6 +32,38 @@ class MessagePatternStoreTest {
         assertTrue(adapters.snapshot().isEmpty())
     }
 
+    /** A long pass reads the file once; what the app itself writes in the middle is seen at once, and after it every load reads again. */
+    @Test fun aLongPassReadsTheFileOnceAndStillSeesEveryWriteOfTheStore() = withFile { file ->
+        val store = MessagePatternStore(file)
+        store.saveBank(0, bank(pattern("STC", "STC Bank")))
+        kotlinx.coroutines.runBlocking {
+            store.readingOnce {
+                val first = store.load()
+                val stored = file.readText()
+                file.writeText("{}")
+                assertSame(first, store.load())
+                file.writeText(stored)
+                store.saveBank(first.generation, bank(pattern("OTHER", "Other Bank")))
+                assertEquals(2, store.load().banks.size)
+            }
+        }
+        file.writeText("{}")
+        assertThrows(Exception::class.java) { store.load() }
+    }
+
+    @Test fun aLongPassGivesBackWhatItKeptInMemory() = withFile { file ->
+        val store = MessagePatternStore(file)
+        kotlinx.coroutines.runBlocking {
+            store.readingOnce {
+                com.baraa.masroof.engine.bank.interpretation.RuleInterpreter(com.baraa.masroof.engine.bank.BankRuleSchema(1, 1, listOf(com.baraa.masroof.engine.bank.BankRule("test",
+                    com.baraa.masroof.engine.bank.MessageFamily.PURCHASE, listOf("Purchase"))))).interpretRouted(com.baraa.masroof.engine.bank.MessageInput("m", "STC Bank", "Purchase\nAmount:10 SAR",
+                    java.time.Instant.EPOCH, true), com.baraa.masroof.finance.value.BankId("STC"))
+                assertTrue(com.baraa.masroof.engine.bank.interpretation.ReadingMemory.kept > 0)
+            }
+        }
+        assertEquals(0, com.baraa.masroof.engine.bank.interpretation.ReadingMemory.kept)
+    }
+
     @Test fun deletionRemovesEveryRevisionOnlyFromItsBankAndSurvivesReloadAndFailedWrites() = withFile { file ->
         val first = pattern("STC", "STC Bank")
         val other = pattern("OTHER", "Other Bank")

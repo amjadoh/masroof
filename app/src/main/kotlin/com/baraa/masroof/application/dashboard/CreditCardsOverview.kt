@@ -88,7 +88,7 @@ fun CreditCardDashboardRow.statementDueFor(facility: CreditFacilityOverview? = n
     val matchingFacility = facility?.takeIf { candidate ->
         candidate.bank == bank && candidate.allCards.any { it.bank == bank && it.last4 == last4 }
     }
-    return matchingFacility?.facilityDue ?: resolveLatestStatementDue(listOf(this))
+    return matchingFacility?.nextDue ?: resolveLatestStatementDue(listOf(this))
 }
 
 internal fun sumCreditCardSpending(

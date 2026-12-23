@@ -432,6 +432,53 @@
   - القاعدة: قاعدة وحدة للي يدخل المجموع (`MoneyAtAGlance.countsAsOwed`)، والعنوان يقول آخر يوم.
   - الاختبار: `MoneyAtAGlanceTest.theMonthAndTheWeekAddUpTheSameCommitmentsOverDifferentDays`.
 
+### القاعدة الفعلية على الجوال (0.4.3)
+
+- **القياس على السيرفر كان بإعداد أكمل من جوال المالك، فالمشكوك طلع عنده كثير وعندنا قليل.**
+  - السبب: القياس يبني قاعدة جديدة ويعرّف حساب كل بنك من شاشة «ربط الرسائل». والمالك أكد ملكية الحساب بس، وما فتح الشاشة.
+  - القاعدة: القبول على نسخة احتياطية مصدّرة من الجوال نفسه (`MASROOF_PRIVATE_BACKUP`)، ومعها مسار الترقية: القاعدة بعد الكشوف بالنسخة القديمة ثم النسخة الجديدة فوقها.
+- **رسايل بنك ما تسمي الحساب بقت مشكوكة مع إن له حساب واحد هناك.**
+  - القاعدة: البنك اللي ما له إلا حساب واحد معروف وهو للمالك ينربط به لحاله، ينكتب في السجل، والتراجع يوقفه للأبد. حساب ثاني معروف (له أو لغيره) = ما نخمّن.
+  - الاختبارات: `AutoReviewWorkflowTest.theOnlyAccountOfABankReceivesItsMessagesWithoutTheOwnerSettingItUpAndUndoStopsIt` و`aBankWithASecondKnownAccountIsNotSetUpByGuessing`.
+- **كل الرواتب مشكوكة.**
+  - السبب: قاعدة قديمة عند المالك وقاعدة جديدة من التطبيق تقرا نفس العنوان، والثنتين مربوطة بنفس الحساب، وحدة منها بأرقامه بعد. انحسب هذا تعارض.
+  - القاعدة: قاعدتين بنفس الحساب والعملة متفقتين. التعارض لو اختلف الحساب أو العملة أو الأرقام.
+  - الاختبار: `RolePatternsTest.twoRulesOfOneFamilyLinkedToTheSameAccountAgreeAndToDifferentAccountsConflict`.
+- **رواتب انكتبت «استرجاع» لأن اسم جهة العمل فيه كلمة «وزارة».**
+  - القاعدة: سطر وارد يقول راتب هو راتب قبل أي كلمة ثانية فيه. واللي انكتب غلط بنسخة أقدم يتصحح لحاله، والتراجع عن الكشف يبقى يشيله.
+  - الاختبارات: `StatementPlannerTest` و`StatementUploadsTest.aSalaryAnOlderVersionWroteAsMoneyReturnedBecomesIncomeAndTheUploadStillTakesItBack`.
+- **مشكوك قديم يلاحقه مع إن رصيده انقرا من البنك بعده.**
+  - القاعدة: المشكوك من شهر فات، وحسابه له رصيد معروف بعده، ما ينحسب ولا يطلع إلا في سجل القرارات ومعه سببه. واللي يحرك رصيد اليوم أو هالشهر يبقى ظاهر لين ينصلح، وما نخفيه.
+  - الاختبار: `AutoReviewWorkflowTest.anOldDoubtBeforeAKnownBalanceIsOnlyInTheLogAndOneThatMovesTheBalanceNowStillCounts`.
+- **سداد تمويل ما عاد يتابعه يسأل كل مرة.**
+  - القاعدة: البنك قال حسابه دفع قسط، فهو سداد دين، حتى لو التمويل نفسه انشال من قائمته. والتمويل ما يرجع للقائمة بسببه.
+  - الاختبار: `TransactionReconciliationServiceTest.financingInstallment_doesNotReconfirmExternalLoan`.
+- **كل اللي على البطاقة طلع مستحق في تاريخ آخر كشف.**
+  - القاعدة: مبلغ الكشف في تاريخه (مؤكد). واللي انشرى بعده لحاله بيوم إقفال الكشف الجاي (متوقع). والتذكير لكل واحد بيومه.
+  - الاختبار: `CardStatementDueTest`.
+- **أسماء المواعيد إنجليزي أو أربع أرقام بس.**
+  - القاعدة: أي اسم يطلع للمالك يجي من `DueNames`: تسميته هو أول، ثم نوعه واسم البنك المختصر بلغة التطبيق. رمز البنك الداخلي ما يطلع أبداً.
+  - الاختبار: `CardStatementDueTest.namesCarryTheBankAndNeverAnEnglishTypeOrBareDigits`.
+- **تصحيح القديم دقايق على السيرفر وثلث ساعة على الجوال.**
+  - السبب: لكل رسالة: ملف الصيغ ينقري كامل كم مرة، ومئات التعابير تنبني من جديد، وكتابة لحالها، ومع كل كتابة ينعاد تحليل سنة كاملة. ولكل حركة تنحسب بصمة كل القواعد.
+  - القاعدة: المرور على كل الرسايل يقرا الصيغ مرة (`MessagePatternStore.readingOnce`)، والتعابير محفوظة (`KnownExpressions`)، والقراءة بدفعات خمسين، والتحليل ينتظر لين يخلص.
+  - الاختبارات: `MessagePatternStoreTest.aLongPassReadsTheFileOnceAndStillSeesEveryWriteOfTheStore` و`HistoryCorrectionTest.aPassThatStopsAnywhereLosesNothingAndTheNextOneFinishes`.
+- **عامل الاسترجاع يفشل كل عشر دقايق.**
+  - السبب: يشتغل جنب التصحيح، والتصحيح يعلّم رسايل وهو يمشي، والعامل يعتبر أي علامة باقية فشل.
+  - القاعدة: ما يشتغل مع تصحيح أو كشف في نفس الوقت، واللي ينعلّم وهو شغال ياخذه في الجولة الجاية.
+  - الاختبار: `HistoricalDerivedRecoveryTest.messagesMarkedWhileItWorkedAreTakenInTheNextRoundAndAreNoFailure`.
+
+- **مراجعة 0.4.3 لقت تسع أشياء قبل النشر.**
+  - سداد جزء من الكشف: الصف يعرض الباقي بس، ومجموع صفوف البطاقة يساوي اللي عليها. والمبلغ جنب تاريخ هو مبلغ ذاك التاريخ. الاختبارات: `CardStatementDueTest`.
+  - «راتب» كلمة كاملة، مو جزء من كلمة («مراتب»)، والمسترجع مو راتب. الاختبارات: `StatementPlannerTest` و`StatementUploadsTest.moneyReturnedStaysMoneyReturnedWhenTheSalariesAreCorrected`.
+  - أي نسخة تغيّر دفتر موجود لحالها تحفظ نسخة قبلها (الدفتر والصيغ والقرارات وسجل الكشوف والأرصدة)، وبدونها ما يبدأ شي. ارفع `UPDATE_CHANGES_VERSION`. الاختبار: `HistoryCorrectionTest.aCorrectedLedgerIsKeptBeforeALaterVersionChangesItAndHeCanGoBackToAllOfIt`.
+  - القرار التلقائي ينكتب قبل التنفيذ ويكمل لو وقف، ويوقف لو تغيّر اللي انبنى عليه. الاختبارات: `AutoReviewWorkflowTest`.
+
+- **حوالات بين حساباته انحسبت صرف ودخل، وسحب من بطاقته انحسب دخل.**
+  - السبب: القواعد كانت تبي رقم الحساب الثاني، وبعض الرسايل والكشوف تكتب اسمه بس، أو رمز البنك المرسل واسمه.
+  - القاعدة: حوالة خارجية طرفها الثاني اسم المالك (اسم كتبه بنكين على تحويل بين حساباته) تحويل لنفسه، ولو جنبها مبلغ وصل حساب ثاني له خلال يوم وما يناسبها غيره فهم حركة وحدة. المبلغ المتساوي لحاله ما يثبت شي. وفي الكشف: الاسم بعد رمز بنك ثاني هو المرسل، وأي مكان ثاني ممكن يكون المستلم. و«إيداع من بطاقة ائتمان» دين مو دخل.
+  - الاختبارات: `OwnAccountFromHolderTest.aTransferInTheOwnersNameAndTheMoneyThatArrivedAreOneMoveOfHisAndUndoPartsThem` و`aTransferInHisNameAloneIsHisButNotWhenSomeoneElseCarriesTheNameOrTwoFit`، و`StatementPlannerTest.cashFromHisCardIsOneMoveOfHisWithOrWithoutTheCardsStatement` و`moneyHeSentHimselfIsKnownByHisNameAfterTheSendingBanksCode`، و`StatementUploadsTest.cashFromHisCardAnOlderVersionWroteAsIncomeIsHisOwnMoneyAndTheUploadStillTakesItBack`.
+
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 
 كل واحد منها يحتاج إصلاح واختبار رجوع قبل ما يتشال من هنا.

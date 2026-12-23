@@ -51,7 +51,7 @@ data class AutoDecisionView(
     val doubtful: Boolean get() = quietReason?.doubtful == true
 }
 
-enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED, UNSEEN_MOVEMENT, STATEMENT_LINE_COVERED, CARD_ADDED }
+enum class AutoDecisionKind { PATTERN_APPROVED, MESSAGE_QUIETED, ACCOUNT_ADDED, CARD_PAYMENT_PROVEN, LOAN_BILLER_LEARNED, MESSAGES_JOINED, LOAN_CLOSED, UNSEEN_MOVEMENT, STATEMENT_LINE_COVERED, CARD_ADDED, OWN_TRANSFER }
 
 enum class AutoUndoResult { UNDONE, NOT_FOUND, ALREADY_UNDONE, CHANGED_SINCE }
 
@@ -112,6 +112,13 @@ class AutoReviewWorkflow(
     private val undoProof: suspend (AutoDecisionRecord) -> Boolean = { false },
     /** Messages a bank statement already counted by its own line. */
     private val coveredByStatement: () -> Set<String> = { emptySet() },
+    /** `bankId:number` of each account with a balance known from his bank, and the first moment that still moves it. */
+    private val balanceKnownFrom: () -> Map<String, Instant> = { emptyMap() },
+    /** The start of the month he is looking at now. */
+    private val currentPeriodFrom: () -> Instant = {
+        com.baraa.masroof.domain.period.FinancialPeriodPolicy.toInclusiveStartInstant(
+            com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(java.time.LocalDate.now()).startDate, java.time.ZoneId.systemDefault())
+    },
 ) : AutoReviewReader, DoubtfulMovementSource {
     private val mutex = Mutex()
     @Volatile private var lastStillAsks: List<PatternStillAsks> = emptyList()
@@ -138,8 +145,11 @@ class AutoReviewWorkflow(
     /**
      * Every set-aside message that named an amount and a movement, as a doubtful movement of that amount. It stands
      * while the message is still set aside: undone, read completely or posted, it leaves here in the same pass.
+     *
+     * One from a month gone by, on an account whose balance was read from the bank after it, changes neither his cash nor
+     * what he owes now. It stays in the decision log with its reason, and is not counted or shown anywhere else.
      */
-    override suspend fun standing(): List<DoubtfulMovement> = coveredByStatement().let { covered -> decisions.load().records.mapNotNull { record ->
+    override suspend fun standing(): List<DoubtfulMovement> = (coveredByStatement() to settledSince()).let { (covered, settled) -> decisions.load().records.mapNotNull { record ->
         val incoming = record.incoming?.takeIf { record.activeQuiet } ?: return@mapNotNull null
         if (record.rawSmsId in covered) return@mapNotNull null
         // Posted since the last pass: the real transaction counts now, so this one must not count beside it.
@@ -147,6 +157,7 @@ class AutoReviewWorkflow(
         val amount = record.amount?.let { value -> runCatching { Money.of(value, Currency.valueOf(record.currency ?: "SAR")) }.getOrNull() }
             ?: return@mapNotNull null
         val at = Instant.ofEpochMilli(record.messageAtEpochMillis ?: record.atEpochMillis)
+        if (settled(record.bankId, record.accountLast4, at)) return@mapNotNull null
         // Another message of the same operation was read completely and posted (the code message and the purchase,
         // or a bank's two notices): the posted one counts, so this copy must not count beside it. The money must move
         // the same way: a transfer in, then the same amount out minutes later, are two operations.
@@ -155,6 +166,17 @@ class AutoReviewWorkflow(
                     (if (incoming) posted.destinationContainerId else posted.sourceContainerId)?.contains(":${record.bankId}:") == true) }) return@mapNotNull null
         DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove)
     } }
+
+    private fun settledSince(): (String?, String?, Instant) -> Boolean {
+        val known = balanceKnownFrom()
+        if (known.isEmpty()) return { _, _, _ -> false }
+        val period = currentPeriodFrom()
+        return { bank, account, at ->
+            // A message that names no account may be about any account of its bank; one that names its own is about that one alone.
+            val from = if (account != null) known["$bank:$account"] else known.filterKeys { it.substringBefore(':') == bank }.values.minOrNull()
+            from != null && at < from && at < period
+        }
+    }
 
     override suspend fun decisions(limit: Int): List<AutoDecisionView> =
         decisions.load().records.asReversed().take(limit).map { it.toView() }
@@ -175,7 +197,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_ACCOUNT_ADDED -> undoAccount(record)
             AutoDecisionRecord.KIND_CARD_PAYMENT_PROVEN, AutoDecisionRecord.KIND_LOAN_BILLER_LEARNED,
             AutoDecisionRecord.KIND_MESSAGES_JOINED, AutoDecisionRecord.KIND_LOAN_CLOSED,
-            AutoDecisionRecord.KIND_UNSEEN_MOVEMENT, AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED, AutoDecisionRecord.KIND_CARD_ADDED -> undoProof(record)
+            AutoDecisionRecord.KIND_UNSEEN_MOVEMENT, AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED, AutoDecisionRecord.KIND_CARD_ADDED, AutoDecisionRecord.KIND_OWN_TRANSFER -> undoProof(record)
             else -> false
         }
         if (!ok) return@withLock AutoUndoResult.CHANGED_SINCE
@@ -327,6 +349,7 @@ class AutoReviewWorkflow(
             AutoDecisionRecord.KIND_UNSEEN_MOVEMENT -> AutoDecisionKind.UNSEEN_MOVEMENT
             AutoDecisionRecord.KIND_STATEMENT_LINE_COVERED -> AutoDecisionKind.STATEMENT_LINE_COVERED
             AutoDecisionRecord.KIND_CARD_ADDED -> AutoDecisionKind.CARD_ADDED
+            AutoDecisionRecord.KIND_OWN_TRANSFER -> AutoDecisionKind.OWN_TRANSFER
             else -> AutoDecisionKind.MESSAGE_QUIETED
         },
         at = Instant.ofEpochMilli(atEpochMillis),

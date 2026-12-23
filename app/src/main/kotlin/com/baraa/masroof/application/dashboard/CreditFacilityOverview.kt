@@ -24,7 +24,23 @@ data class CreditFacilityOverview(
     val currentOwed: SignedMoneyAmount? = null,
     /** Set when the primary card has a companion limit; [facilityDue] then holds its positive part. */
     val companionDue: CompanionDue? = null,
+    /** What was bought after the statement in [facilityDue]: by the day the running statement closes, not by that statement's date. */
+    val beforeClose: StatementDueSnapshot? = null,
+    /** What is still to pay of the statement in [facilityDue]; set together with [beforeClose]. */
+    val statementLeft: Money? = null,
 ) {
+    /** What is to be paid next: the statement while something of it is left, then what came after it. */
+    val nextDue: StatementDueSnapshot?
+        get() = when {
+            statementLeft == null || facilityDue == null -> facilityDue
+            statementLeft.amount.signum() == 0 -> beforeClose ?: facilityDue
+            else -> facilityDue.copy(amount = statementLeft)
+        }
+
+    /** The amount that belongs beside the date of [nextDue]: never the whole debt on a statement's date. A credit is negative. */
+    val nextDueShown: SignedMoneyAmount?
+        get() = companionDue?.amount?.takeIf { beforeClose == null } ?: nextDue?.amount?.let { SignedMoneyAmount(it.amount, it.currency) }
+
     val allCards: List<CreditCardDashboardRow>
         get() = listOf(primary) + supplementaries
 

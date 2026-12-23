@@ -84,14 +84,23 @@ object CardDueReminders {
     private const val TAG = "masroof-card-due"
     private const val PREFS = "card_due_reminders"
 
-    data class Reminder(val key: String, val last4: String, val amount: BigDecimal, val payBy: LocalDate)
+    data class Reminder(val key: String, val last4: String, val amount: BigDecimal, val payBy: LocalDate,
+        /** The date of a statement already issued, not the day the running one closes. */
+        val statement: Boolean = false)
 
-    /** Cards owing a positive amount whose statement closes today or tomorrow. */
-    fun due(facilities: List<CreditFacilityOverview>, today: LocalDate): List<Reminder> = facilities.mapNotNull { facility ->
-        val due = facility.companionDue ?: return@mapNotNull null
-        if (due.amount.amount.signum() <= 0) return@mapNotNull null
-        if (due.payBy.isBefore(today) || due.payBy.isAfter(today.plusDays(1))) return@mapNotNull null
-        Reminder("${facility.bank.id}:${facility.primaryLast4}:${due.payBy}", facility.primaryLast4, due.amount.amount, due.payBy)
+    /**
+     * Cards with a positive amount to pay today or tomorrow: the statement's own amount by its date, and what was bought
+     * after it by the day the running statement closes. Never one amount on the other's day.
+     */
+    fun due(facilities: List<CreditFacilityOverview>, today: LocalDate): List<Reminder> = facilities.flatMap { facility ->
+        val due = facility.companionDue ?: return@flatMap emptyList()
+        val after = facility.beforeClose
+        val parts = if (after == null) listOf(Triple(due.amount.amount, due.payBy, false))
+            else listOf(Triple(facility.statementLeft?.amount ?: BigDecimal.ZERO, facility.facilityDue?.dueDate, true), Triple(after.amount.amount, after.dueDate, false))
+        parts.mapNotNull { (amount, payBy, statement) ->
+            if (payBy == null || amount.signum() <= 0 || payBy.isBefore(today) || payBy.isAfter(today.plusDays(1))) null
+            else Reminder("${facility.bank.id}:${facility.primaryLast4}:$payBy", facility.primaryLast4, amount, payBy, statement)
+        }
     }
 
     fun publish(context: Context, facilities: List<CreditFacilityOverview>, today: LocalDate) {
@@ -113,7 +122,12 @@ object CardDueReminders {
             val pending = PendingIntent.getActivity(context, reminder.key.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val text = context.getString(
-                if (reminder.payBy == today) R.string.cc_reminder_today else R.string.cc_reminder_tomorrow,
+                when {
+                    reminder.statement && reminder.payBy == today -> R.string.cc_reminder_statement_today
+                    reminder.statement -> R.string.cc_reminder_statement_tomorrow
+                    reminder.payBy == today -> R.string.cc_reminder_today
+                    else -> R.string.cc_reminder_tomorrow
+                },
                 reminder.amount.setScale(2).toPlainString(),
                 reminder.last4,
             )

@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.statement
 
 import com.baraa.masroof.core.text.ArabicTextFolding
+import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.statement.BankStatementEntry
 import com.baraa.masroof.domain.statement.StatementDirection
 import com.baraa.masroof.domain.statement.StatementMatchPolicy.QualifiedAccount
@@ -21,14 +22,15 @@ object StatementLineReading {
     private val RETURNED = Regex("عكس|\\brevers")
     private val PLAN = Regex("\\bepp\\b|\\bdeal \\d")
     private val ATM = Regex("صراف|سحب نقدي|\\batm\\b|cash withdrawal|cash advance")
-    private val SALARY = Regex("رواتب|راتب|payroll|\\bsalary\\b")
+    private val SALARY = Regex("(?<![\\u0621-\\u064A])[وفبل]?(?:ال|ل)?(?:رواتب|راتب)(?![\\u0621-\\u064A])|payroll|\\bsalary\\b")
     private val CARD_PAID = Regex("credit card payment|payment received|transfer to visa|transfer to .{0,6}card|سداد بطاقه|card *:? *\\d{6}\\*+\\d{4} payment")
     private val BILL = Regex("bill payment|\\bsadad \\d|سداد فاتوره|سداد فواتير|مدفوعات حكوميه|وزاره")
     private val LOAN = Regex("loan|قسط|تمويل|murabaha")
     private val REFUND = Regex("refund|استرداد|استرجاع|مرتجع|cash ?back|reward|مكافاه")
     private val PURCHASE = Regex("شراء|نقاط بيع|\\bpos\\b|posid|mada|e-comm|e-commerce|\\bpurchase|\\blocal\\b(?!.{0,3}transfer)|\\bint\\. ")
     private val TRANSFER = Regex("حواله|تحويل|transfer|instant payment|\\bips")
-    private val DEPOSIT = Regex("ايداع نقدي|cash deposit")
+    private val DEPOSIT = Regex("ايداع نقدي|cash deposit|ايداع من بطاقه|deposit from .{0,8}card")
+    private val FROM_CARD = Regex("ايداع من بطاقه|deposit from .{0,8}card")
     private val INSIDE_BANK = Regex("داخلي|داخليه|internal transfer")
 
     private val LONG_NUMBER = Regex("(?<![\\dA-Za-z])(SA\\d{2}(\\d{2})\\d{18}|\\d{10,24})(?!\\d)")
@@ -49,18 +51,56 @@ object StatementLineReading {
             FEE_WORDS.containsMatchIn(own) && !PURCHASE.containsMatchIn(own.replace(FEE_WORDS, " ")) && !LOAN.containsMatchIn(own) ->
                 if (credit || RETURNED.containsMatchIn(own)) StatementLineKind.FEE_RETURNED else StatementLineKind.FEE
             CARD_PAID.containsMatchIn(text) -> StatementLineKind.CARD_PAYMENT
+            // Cash he took from his card into this account is a debt of his, like cash he put in is his own: never income.
             DEPOSIT.containsMatchIn(text) -> StatementLineKind.CASH_DEPOSIT
             ATM.containsMatchIn(text) -> StatementLineKind.CASH_WITHDRAWAL
             credit && REFUND.containsMatchIn(text) -> StatementLineKind.REFUND
+            // The employer's own name may be a word of another kind (a ministry, a financing company).
+            credit && !entry.onCard && SALARY.containsMatchIn(text) -> StatementLineKind.SALARY
             BILL.containsMatchIn(text) -> StatementLineKind.BILL
             LOAN.containsMatchIn(text) -> StatementLineKind.LOAN
             PURCHASE.containsMatchIn(text) -> if (credit) StatementLineKind.REFUND else StatementLineKind.PURCHASE
-            credit && SALARY.containsMatchIn(text) -> StatementLineKind.SALARY
             TRANSFER.containsMatchIn(text) -> StatementLineKind.TRANSFER
             entry.onCard -> if (credit) StatementLineKind.REFUND else StatementLineKind.PURCHASE
             else -> StatementLineKind.OTHER
         }
     }
+
+    /** The wording kept with a movement says it was a salary, and not one that was returned. */
+    fun namesSalary(name: String?): Boolean = name != null && fold(name).let { SALARY.containsMatchIn(it) && !REFUND.containsMatchIn(it) && !RETURNED.containsMatchIn(it) }
+
+    /** Money that came into an account from the owner's credit card. */
+    fun fromHisCard(wording: String?): Boolean = wording != null && FROM_CARD.containsMatchIn(fold(wording))
+
+    /**
+     * The bank whose code stands right before one of the owner's names: a bank writes «SA<code> <sender>», so the money
+     * came from his own account there. Null when the name follows anything else, for it may be the one it reached, and
+     * when another father's name stands inside it: others share his first name and his family's.
+     */
+    fun sentByOwnerFrom(entry: BankStatementEntry, ownerNames: Set<String>): Bank? {
+        val printed = tokens(entry)
+        val names = ownerNames.map(::words).filter { it.size >= 2 }
+        fun his(after: List<String>): Boolean = names.any { own ->
+            val family = after.take(OWNER_NAME_WORDS + 1).indexOf(own.last())
+            after.firstOrNull() == own.first() && family >= 1 &&
+                (family == 1 || names.any { it.size > 2 && it.first() == own.first() && it.last() == own.last() && sameSpelling(it[1], after[1]) })
+        }
+        return printed.indices.firstNotNullOfOrNull { i ->
+            val bank = printed[i].let { BANK_CODE.matchEntire(it) }?.let { BANK_CODES[it.groupValues[1]] } ?: return@firstNotNullOfOrNull null
+            Bank(bank).takeIf { his(printed.drop(i + 1)) }
+        }
+    }
+
+    /** Banks write one Arabic name in different Latin vowels: its consonants tell it. */
+    private fun sameSpelling(a: String, b: String): Boolean {
+        fun consonants(word: String) = word.filterNot { it in "aeiouy" }.replace(Regex("(.)\\1+"), "$1")
+        return a == b || consonants(a).let { it.length >= 3 && it == consonants(b) }
+    }
+
+    private val BANK_CODE = Regex("(?:sa)?([a-z]{4})(?:sa[a-z0-9]{2,5})?")
+    /** The banks' international codes, as transfers print them. */
+    private val BANK_CODES = mapOf("ebil" to "BANK_EMIRATES_NBD", "inma" to "BANK_ALINMA", "ncbk" to "BANK_SNB", "rjhi" to "BANK_ALRAJHI", "sabb" to "BANK_SAB",
+        "ribl" to "BANK_RIYAD", "arnb" to "BANK_ANB", "bjaz" to "BANK_ALJAZIRA", "albi" to "BANK_ALBILAD", "bsfr" to "BANK_BSF")
 
     /** The line is worded as a transfer, whatever it paid. */
     fun isTransfer(entry: BankStatementEntry): Boolean = TRANSFER.containsMatchIn(fold(entry.description))

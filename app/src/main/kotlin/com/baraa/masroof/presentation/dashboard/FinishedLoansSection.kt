@@ -82,7 +82,7 @@ internal fun FinishedLoansSection(loans: List<LoanOverview>, actions: OwedItemAc
             style = MasroofGlance.caption)
         loans.forEach { loan ->
             val end = loan.end ?: return@forEach
-            FinishedRow(loan.displayLabel + " · " + com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank),
+            FinishedRow(loan.label() + " · " + com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank),
                 loan.recordedPaid?.let { formatLocalizedMoney(it) }.orEmpty(), end.on, endedBy(end)) { LoanMenu(loan, actions) }
         }
     }

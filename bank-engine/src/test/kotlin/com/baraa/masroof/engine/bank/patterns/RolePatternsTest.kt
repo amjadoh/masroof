@@ -45,6 +45,25 @@ class RolePatternsTest {
         assertEquals(ParseStatus.SUCCESS, parse(bank.copy(patterns = bank.patterns + taught)).status)
     }
 
+    /**
+     * Regression: a rule the app was given earlier and a newer built-in one read the same salary title. Both were linked to
+     * his account, one of them also by its digits, and every salary stayed unread for it.
+     */
+    @Test fun twoRulesOfOneFamilyLinkedToTheSameAccountAgreeAndToDifferentAccountsConflict() {
+        fun network(id: String, last4: String, digits: String?) = RuleLibrary.current().let { schema ->
+            schema.copy(rules = listOf(BankRule(id, MessageFamily.TRANSFER_IN, listOf("Salary deposit"), direction = MoneyDirection.INCOMING,
+                labels = mapOf(ExtractionField.AMOUNT to listOf("Amount"), ExtractionField.DESTINATION_ACCOUNT to listOf("Account")))))
+        }.asMessagePatterns(bank.bankId, listOf("OTHER")).patterns.single().copy(factContract = PatternFactContract(MessageFamily.TRANSFER_IN, MoneyDirection.INCOMING,
+            com.baraa.masroof.finance.value.Currency.SAR, version = 2, accountBindings = listOf(PatternAccountBinding(PatternAccountRole.DESTINATION,
+                BankId(bank.bankId), last4, digits?.let { "destination_account" }, digits))))
+        val salary = "Salary deposit\nAmount:9100 SAR\nAccount:7788*\nOn:2026-10-15 12:30"
+        val same = parse(bank.copy(patterns = listOf(network("older", "7788", "7788"), network("newer", "7788", null))), salary)
+        assertEquals(ParseStatus.SUCCESS, same.status, same.diagnostics.toString())
+        assertEquals("7788", same.facts.destinationAccount?.maskedNumber)
+        val other = parse(bank.copy(patterns = listOf(network("older", "7788", null), network("newer", "5566", null))), salary)
+        assertTrue(Blocker.CONFLICTING_FACTS in other.blockers)
+    }
+
     @Test fun roleProfilesOwnTheirCollectionsAndRejectAContradictoryContract() {
         val phrases = mutableListOf("purchase")
         val schema = RuleLibrary.current().copy(rules = listOf(RuleLibrary.current().rules.first().copy(phrases = phrases)))

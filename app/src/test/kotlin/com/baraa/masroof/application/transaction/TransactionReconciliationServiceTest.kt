@@ -883,8 +883,11 @@ class TransactionReconciliationServiceTest : ReconciliationTestFixture() {
             OwnershipStatus.EXTERNAL,
             loans.resolve(LoanReference(Bank.BANK_ALJAZIRA, LoanType.PERSONAL)),
         )
+        // The money still left his account to settle a debt: posted as a repayment, and nothing asks him about it.
+        val tx = ftRepo.listAll().single()
+        assertEquals(FinancialTransactionType.LOAN_REPAYMENT, tx.type)
+        assertEquals(FinancialContainerIdFactory.accountId(Bank.BANK_ALJAZIRA, "3001"), tx.sourceContainerId)
     }
-
 
     /** A FEE row the heal cannot turn into a repayment is kept as is, not counted as a failure on every pass. */
     @Test

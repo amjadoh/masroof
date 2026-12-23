@@ -17,7 +17,11 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
     private var decodedRaw: String? = null
     private var decoded: MessagePatternConfiguration? = null
 
+    /** Passes that read many messages in a row, and whether the file was written since the last full read. */
+    private var holds = 0
+
     fun load(): MessagePatternConfiguration = synchronized(lock) {
+        if (holds > 0) decoded?.let { return@synchronized it }
         val raw = captureRaw()
         // Generation and file timestamps alone cannot distinguish restores or external replacements.
         if (raw == decodedRaw) decoded?.let { return@synchronized it }
@@ -25,6 +29,18 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
         decodedRaw = raw
         decoded = configuration
         configuration
+    }
+
+    /**
+     * For one long pass over the messages: the file is read once and not again for each message (hundreds of kilobytes,
+     * several times a message, kept a phone collecting garbage for minutes). Every write goes through this store and is
+     * seen at once, also in the middle of the pass.
+     */
+    suspend fun <T> readingOnce(pass: suspend () -> T): T {
+        synchronized(lock) { decodedRaw = null; decoded = null; holds++ }
+        try { return pass() } finally {
+            if (synchronized(lock) { --holds } == 0) com.baraa.masroof.engine.bank.interpretation.ReadingMemory.release()
+        }
     }
 
     /** Startup-only before this container admits work; interactive installation uses the exclusive access gate. */
@@ -131,6 +147,8 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
         } else if (file.exists() && (!file.isFile || !file.delete())) {
             throw IOException("Cannot clear pattern configuration")
         }
+        decodedRaw = null
+        decoded = null
     }
 
     private fun replace(raw: String) {
@@ -144,6 +162,8 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
             }
             beforeReplace()
             Files.move(temporary, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            decodedRaw = null
+            decoded = null
         } finally { Files.deleteIfExists(temporary) }
     }
 

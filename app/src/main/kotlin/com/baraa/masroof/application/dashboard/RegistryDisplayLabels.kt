@@ -41,11 +41,14 @@ object RegistryDisplayLabels {
     fun loanLabel(entry: LoanRegistryEntry): String {
         val custom = entry.displayName?.trim().orEmpty()
         if (custom.isNotEmpty()) return custom
-        return when (entry.loanType) {
-            LoanType.PERSONAL -> "Personal loan"
-            LoanType.AUTO -> "Auto loan"
-            LoanType.MORTGAGE -> "Mortgage"
-        }
+        return loanTypeLabel(entry.loanType)
+    }
+
+    /** What a loan with no name of the owner's carries inside the read model; screens show it in the app's language. */
+    fun loanTypeLabel(type: LoanType): String = when (type) {
+        LoanType.PERSONAL -> "Personal loan"
+        LoanType.AUTO -> "Auto loan"
+        LoanType.MORTGAGE -> "Mortgage"
     }
 
     private fun accountLast4(maskedNumber: String): String {

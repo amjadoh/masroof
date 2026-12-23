@@ -16,6 +16,7 @@ import com.baraa.masroof.data.statement.StoredUpload
 import com.baraa.masroof.domain.model.AccountReference
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.FinancialTransaction
+import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.OwnershipStatus
 import com.baraa.masroof.domain.statement.StatementMatchPolicy.QualifiedAccount
 import com.baraa.masroof.domain.statement.StatementParseResult
@@ -52,6 +53,54 @@ import java.util.UUID
 @Config(sdk = [28])
 class StatementUploadsTest {
     private val zone = ZoneId.of("Asia/Riyadh")
+
+    /** Regression: a salary from an employer whose name reads like a biller's was written as money returned. */
+    @Test fun aSalaryAnOlderVersionWroteAsMoneyReturnedBecomesIncomeAndTheUploadStillTakesItBack() = fixture { c ->
+        account(c)
+        settle(c)
+        val before = rows(c)
+        c.statementUploads.apply(c.statementUploads.preview(listOf(csv("2026-10-05,CREDIT,9100.00,وزارة الاختبار PAYROLL ايداع رواتب", closing = "9100.00"))))
+        val salary = rows(c).single { it.amount.amount.toPlainString() == "9100.00" }
+        assertEquals(FinancialTransactionType.INCOME, salary.type)
+        // As the older version left it, in the ledger and in the journal.
+        c.financialTransactionRepository.update(salary.copy(type = FinancialTransactionType.REFUND))
+        c.statementJournal.update { log -> log.copy(uploads = log.uploads.map { upload -> upload.copy(added = upload.added.map { it.copy(type = "REFUND") }) }) }
+        assertEquals(1, c.statementUploads.correctKinds())
+        assertEquals(salary, rows(c).single { it.id == salary.id })
+        assertEquals(0, c.statementUploads.correctKinds())
+        assertEquals(0, c.statementUploads.undoLast()!!.kept)
+        assertEquals(before, rows(c))
+    }
+
+    @Test fun cashFromHisCardAnOlderVersionWroteAsIncomeIsHisOwnMoneyAndTheUploadStillTakesItBack() = fixture { c ->
+        account(c)
+        settle(c)
+        val before = rows(c)
+        c.statementUploads.apply(c.statementUploads.preview(listOf(csv("2026-10-05,CREDIT,4500.00,ايداع من بطاقة ائتمان", closing = "4500.00"))))
+        val cash = rows(c).single { it !in before }
+        assertEquals(FinancialTransactionType.SELF_TRANSFER, cash.type)
+        c.financialTransactionRepository.update(cash.copy(type = FinancialTransactionType.INCOME))
+        c.statementJournal.update { log -> log.copy(uploads = log.uploads.map { upload -> upload.copy(added = upload.added.map { it.copy(type = "INCOME") }) }) }
+        assertEquals(1, c.statementUploads.correctKinds())
+        assertEquals(cash, rows(c).single { it.id == cash.id })
+        // One he gave another type himself stays his.
+        c.financialTransactionRepository.update(cash.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN))
+        assertEquals(0, c.statementUploads.correctKinds())
+        c.financialTransactionRepository.update(cash)
+        assertEquals(0, c.statementUploads.undoLast()!!.kept)
+        assertEquals(before, rows(c))
+    }
+
+    /** Regression: money back that only sounded like a salary was made income. */
+    @Test fun moneyReturnedStaysMoneyReturnedWhenTheSalariesAreCorrected() = fixture { c ->
+        account(c)
+        settle(c)
+        c.statementUploads.apply(c.statementUploads.preview(listOf(csv("2026-10-05,CREDIT,250.00,استرجاع راتب", "2026-10-06,CREDIT,90.00,شراء عبر نقاط بيع مراتب الاختبار", closing = "340.00"))))
+        val before = rows(c)
+        assertEquals(setOf(FinancialTransactionType.REFUND), before.map { it.type }.toSet())
+        assertEquals(0, c.statementUploads.correctKinds())
+        assertEquals(before, rows(c))
+    }
 
     @Test fun applyingMakesEveryLineMatchAndUndoPutsBackExactlyWhatWas() = fixture { c ->
         account(c)
@@ -413,7 +462,7 @@ class StatementUploadsTest {
         val card = com.baraa.masroof.domain.model.CardReference(Bank(BANK), "4545")
         c.cardRegistryRepository.setOwnership(card, com.baraa.masroof.domain.model.OwnershipStatus.OWNED)
         listOf("11.00" to 3, "12.00" to 6, "13.00" to 9).forEach { (amount, day) ->
-            c.financialTransactionRepository.saveWithoutSms(FinancialTransaction("card-$day", com.baraa.masroof.domain.model.FinancialTransactionType.EXPENSE,
+            c.financialTransactionRepository.saveWithoutSms(FinancialTransaction("card-$day", FinancialTransactionType.EXPENSE,
                 com.baraa.masroof.core.money.Money.of(amount, com.baraa.masroof.core.money.Currency.SAR), Instant.parse("2026-10-%02dT09:00:00Z".format(day)),
                 "card:$BANK:4545", null, "Shop", null, null, emptyList(), occurredAtZone = zone.id))
         }
@@ -435,7 +484,7 @@ class StatementUploadsTest {
         val card = com.baraa.masroof.domain.model.CardReference(Bank(BANK), "4646")
         c.cardRegistryRepository.setOwnership(card, com.baraa.masroof.domain.model.OwnershipStatus.OWNED)
         c.cardRegistryRepository.updateCardType(card, com.baraa.masroof.domain.model.CardType.PREPAID)
-        c.financialTransactionRepository.saveWithoutSms(FinancialTransaction("top-up", com.baraa.masroof.domain.model.FinancialTransactionType.SELF_TRANSFER,
+        c.financialTransactionRepository.saveWithoutSms(FinancialTransaction("top-up", FinancialTransactionType.SELF_TRANSFER,
             com.baraa.masroof.core.money.Money.of("70.00", com.baraa.masroof.core.money.Currency.SAR), Instant.parse("2026-10-04T09:00:00Z"),
             "account:$BANK:2345", "card:$BANK:4646", null, null, null, emptyList(), occurredAtZone = zone.id))
         val before = rows(c)

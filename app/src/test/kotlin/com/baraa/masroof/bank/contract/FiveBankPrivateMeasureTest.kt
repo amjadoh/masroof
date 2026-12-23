@@ -136,17 +136,24 @@ class FiveBankPrivateMeasureTest {
         }
         val context = TestStorageContext(host, STORAGE)
         val older = System.getenv("MASROOF_PRIVATE_LEDGER")?.takeIf { it.isNotBlank() }?.let(::File)
+        // A ledger kept whole at the end of an earlier run (`MASROOF_PRIVATE_KEEP_AFTER`) comes with its own settings too.
+        val whole = older != null && File(older, "prefs").isDirectory
+        if (older != null && whole) File(older, "prefs").copyRecursively(preferenceFiles(host), overwrite = true)
         if (older != null) {
             older.listFiles().orEmpty().filter { it.name.startsWith("masroof.db") }.forEach { it.copyTo(context.getDatabasePath(it.name), overwrite = true) }
             File(older, "definitions.json").copyTo(File(context.filesDir, "message-patterns/definitions.json"), overwrite = true)
             // A ledger a version with the correction already corrected comes with that version's own files and is not corrected again.
             File(older, "files").takeIf { it.isDirectory }?.copyRecursively(context.filesDir, overwrite = true)
+        }
+        if (older != null && !whole) {
             if (File(older, "corrected").exists()) context.getSharedPreferences("auto_review", Context.MODE_PRIVATE).edit().putInt("history_corrected", 1).commit()
             // The older version finished its own one-time repair on its first start; the files do not carry that mark.
             context.getSharedPreferences(com.baraa.masroof.application.maintenance.MaintenancePreferences.PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putInt(com.baraa.masroof.application.maintenance.MaintenancePreferences.KEY_TRANSFER_INTEGRITY_REPAIR_VERSION,
                     com.baraa.masroof.application.maintenance.TransferIntegrityRepairCoordinator.CURRENT_VERSION).commit()
         }
+        val backup = System.getenv("MASROOF_PRIVATE_BACKUP")?.takeIf { it.isNotBlank() }?.let(::File)
+        if (backup != null) restoreBackup(host, context, inbox, backup, System.getenv("MASROOF_PRIVATE_BACKUP_CORRECT") == "1")
         val container = AppContainer(context, smsDataSourceOverride = inbox)
         try {
             WorkManagerTestInitHelper.initializeTestWorkManager(host,
@@ -154,7 +161,7 @@ class FiveBankPrivateMeasureTest {
             // The passes run here, at the points the phone runs them, so the result does not depend on timing.
             container.autoReviewEnabled = false
             runBlocking {
-                if (older != null) measureUpdated(container, messages, target)
+                if (older != null || backup != null) measureUpdated(container, messages, target)
                 else measure(container, messages, OwnerSetUp(accounts, notMine, cardTypes), liveDays, target)
             }
         } finally {
@@ -164,6 +171,30 @@ class FiveBankPrivateMeasureTest {
             TimeZone.setDefault(zoneBefore)
         }
         assertTrue(target.isFile)
+    }
+
+    /**
+     * `MASROOF_PRIVATE_BACKUP`: a backup the phone itself exported, its passphrase in the file `pw` beside it. It is put in
+     * place by the app's own restore. A backup made after the correction is measured as it is, unless
+     * `MASROOF_PRIVATE_BACKUP_CORRECT=1` asks for the correction again, to time it.
+     */
+    private fun restoreBackup(host: Context, context: Context, inbox: SmsDataSource, backup: File, correct: Boolean) {
+        val container = AppContainer(context, smsDataSourceOverride = inbox, restartAfterRestore = {})
+        try {
+            WorkManagerTestInitHelper.initializeTestWorkManager(host,
+                Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(container.workerFactory).build())
+            container.autoReviewEnabled = false
+            runBlocking {
+                container.runStartupMaintenance()
+                assertEquals(StartupMaintenanceOutcome.READY, withTimeout(120_000) { container.awaitStartupMaintenance() })
+                assertEquals(com.baraa.masroof.application.backup.BackupImportOutcome.SuccessNeedsRestart, container.databaseBackupService.importFrom(
+                    android.net.Uri.fromFile(backup), File(backup.parentFile, "pw").readText().trim().toCharArray(), false))
+            }
+        } finally {
+            runCatching { container.close() }
+            runCatching { WorkManagerTestInitHelper.closeWorkDatabase() }
+        }
+        if (!correct) context.getSharedPreferences("auto_review", Context.MODE_PRIVATE).edit().putInt("history_corrected", 1).commit()
     }
 
     /** What the owner chooses on the phone; keys are `BANK_ID:last4`. */
@@ -215,8 +246,12 @@ class FiveBankPrivateMeasureTest {
         }
         val started = System.nanoTime()
         steps["2_correction"] = container.correctHistoryAfterUpdateBestEffort().toString() + " seconds=" + (System.nanoTime() - started) / 1_000_000_000
+        val waiting = System.nanoTime()
+        container.rereadWaitingAfterUpdateBestEffort()
+        steps["2_waiting_read_seconds"] = ((System.nanoTime() - waiting) / 1_000_000_000).toString()
         steps["3_refresh"] = refresh(container)
         steps["4_auto_review"] = autoReview(container)
+        steps["4_doubtful"] = container.autoReviewWorkflow.standing().let { all -> "${all.size} " + all.filter { it.amount.currency == Currency.SAR }.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount.amount } }
         steps["2_log"] = container.appLogService.readAll().map { it.message }.filter { "istory" in it }.joinToString("; ")
         steps["5_asks"] = asks(container)
         val gone = before - posted()
@@ -234,8 +269,29 @@ class FiveBankPrivateMeasureTest {
         uploadStatements(container, steps)
         steps["9_asks_after_upload"] = asks(container)
         readInHisBanks(container, steps)
+        steps["D_auto_review"] = autoReview(container)
+        // `MASROOF_PRIVATE_CARD_LIMITS` (`BANK_ID:last4=limit,...`): what he typed on the card's own screen, which no backup carries.
+        System.getenv("MASROOF_PRIVATE_CARD_LIMITS")?.split(',')?.filter { '=' in it }?.forEach { entry ->
+            val (card, limit) = entry.split('=')
+            val bank = com.baraa.masroof.domain.model.Bank.fromId(card.substringBefore(':'))
+            container.cardCompanionWorkflow.setLimit(bank, card.substringAfter(':'), BigDecimal(limit))
+            container.cardCompanionWorkflow.load(bank, card.substringAfter(':'), com.baraa.masroof.application.credit.CardCompanionWorkflow.SmsFacts())
+        }
+        val overview = container.dashboardService.loadCurrentOverview()
+        steps["D_card_dues"] = (overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows).filter { it.source == com.baraa.masroof.application.dashboard.CommitmentDashboardSource.CREDIT_CARD }
+            .map { "${it.amount.amount} ${it.expectedDate} ${it.status} estimate=${it.beforeStatement}" }.toString()
+        steps["D_asks"] = asks(container)
+        System.getenv("MASROOF_PRIVATE_KEEP_AFTER")?.takeIf { it.isNotBlank() }?.let(::File)?.let { kept ->
+            kept.deleteRecursively()
+            container.databaseBackupService.keepLedgerCopy(kept, listOf(File(container.applicationContext.filesDir, "message-patterns/definitions.json")))
+            container.applicationContext.filesDir.copyRecursively(File(kept, "files"), overwrite = true)
+            preferenceFiles(ApplicationProvider.getApplicationContext()).listFiles { file -> file.name.startsWith(STORAGE) }.orEmpty()
+                .forEach { it.copyTo(File(kept, "prefs/${it.name}"), overwrite = true) }
+        }
         report(container, messages, steps, emptyList(), target)
     }
+
+    private fun preferenceFiles(host: Context) = File(host.dataDir, "shared_prefs")
 
     /** Everything a screen or a notification would ask him, by where it shows. */
     private suspend fun asks(container: AppContainer): String {
@@ -252,6 +308,11 @@ class FiveBankPrivateMeasureTest {
             "settings_loans" to container.loanRegistryRepository.listAll().count { it.ownership == OwnershipStatus.UNKNOWN },
             "foreign_left_out" to overview.summary.excludedOtherCurrencyCount, "alerts" to alerts,
             "loans_late" to overview.loansOverview?.loans.orEmpty().sumOf { loan -> loan.dues.orEmpty().count { it.late } },
+            "home_doubt_line" to (com.baraa.masroof.application.dashboard.DoubtfulMovements.total(overview.doubtfulMovements)?.amount ?: "none"),
+            "home_statement_ask" to container.balanceDrift.find().map { "${it.bankId}:${it.difference}" },
+            "home_shortfalls" to (overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows).count { it.source == com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT },
+            "home_no_name_or_english" to (overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows).filter { it.source != com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE &&
+                it.source != com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER }.map { it.displayName }.distinct(),
             "doubtful_counted" to container.autoReviewWorkflow.standing().size).joinToString(" ") { "${it.first}=${it.second}" }
     }
 

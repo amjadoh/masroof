@@ -101,7 +101,7 @@ class CardCompanionWorkflow(
     }
 
     /** One card's signed amount due and the date to pay it by. */
-    data class Due(val amountHalalas: Long, val payBy: LocalDate)
+    data class Due(val amountHalalas: Long, val payBy: LocalDate, val closeOn: LocalDate = payBy)
 
     /**
      * Read-only amount due for each card that has a limit, for the dashboard and reminders.
@@ -117,7 +117,7 @@ class CardCompanionWorkflow(
             val key = cardKey(bank, last4)
             val fact = facts[key] ?: SmsFacts()
             val position = CardCompanionCalculator.compute(input(profile, fact, movementsOf(ledger, bank, last4), now))
-            position.amountDue?.let { key to Due(it, position.payBy) }
+            position.amountDue?.let { key to Due(it, position.payBy, position.purchaseGoal) }
         }.toMap()
     }
 

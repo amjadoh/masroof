@@ -179,6 +179,16 @@ object TransactionClassifier {
             )
         }
 
+        // The bank itself says his account paid an installment. A financing he follows no more (paid off, or removed from
+        // his list) changes nothing about that: the money left him, and it settled a debt.
+        if (source.ownership == OwnershipStatus.OWNED) {
+            return classified(
+                type = FinancialTransactionType.LOAN_REPAYMENT,
+                transferOwnership = ownership,
+                reasons = listOf("owned_account_to_loan_not_followed", "not_a_new_expense", "loan_type_$loanType"),
+            )
+        }
+
         return needsReview(
             tentativeType = FinancialTransactionType.LOAN_REPAYMENT,
             transferOwnership = ownership,

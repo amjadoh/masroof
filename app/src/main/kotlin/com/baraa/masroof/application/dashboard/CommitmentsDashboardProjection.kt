@@ -31,6 +31,7 @@ class CommitmentsDashboardProjection(
     private val loanMarks: LoanMarkStore = LoanMarkStore.NONE,
     /** Told of every loan as read, so an end the app found by itself is written in the decision log. */
     private val onLoansRead: (LoansOverview) -> Unit = {},
+    private val names: DueNames = DueNames.PLAIN,
 ) {
     suspend fun build(
         context: DashboardProjectionContext,
@@ -97,8 +98,17 @@ class CommitmentsDashboardProjection(
                 paymentHistory = paymentHistory,
                 settlements = settlements,
                 scheduledPayments = scheduledPayments(context),
+                names = ownNames(context),
             ),
         )
+    }
+
+    /** The owner's own name for a card or an account wins over the bank's name and the digits. */
+    private fun ownNames(context: DashboardProjectionContext): DueNames = object : DueNames by names {
+        override fun card(bank: com.baraa.masroof.domain.model.Bank, last4: String): String =
+            context.cardRegistry.firstOrNull { it.bank == bank && it.last4 == last4 }?.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: names.card(bank, last4)
+        override fun account(bank: com.baraa.masroof.domain.model.Bank, last4: String): String =
+            context.ownedAccounts.firstOrNull { it.bank == bank && it.maskedNumber.endsWith(last4) }?.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: names.account(bank, last4)
     }
 
     /**

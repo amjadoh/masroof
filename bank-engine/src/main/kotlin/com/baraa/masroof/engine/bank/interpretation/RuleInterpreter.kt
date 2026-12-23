@@ -97,7 +97,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         val title = rawTitle.trimStart()
         val roleLabels = (snapshot.rules.flatMap { it.labels.values.flatten() + it.detailLabels.values.flatten() } +
             snapshot.network.sourceBankLabels + snapshot.network.destinationBankLabels + snapshot.network.networkLabels + ObservationExtractor.roleHeaders().values.flatten() + SECONDARY).distinct()
-        val rolePrefixes = roleLabels.map { Regex("^" + source.phrase(it).pattern) }
+        val rolePrefixes = roleLabels.map { KnownExpressions.of("^" + source.phrase(it).pattern) }
         fun roleEnd(text: String) = rolePrefixes.mapNotNull { it.find(text)?.range?.last?.plus(1) }.maxOrNull() ?: 0
         val roleEnd = roleEnd(title)
         // Arabic conjunctions may join two independent family cues; never hide that collision.
@@ -105,7 +105,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             .flatMap { source.phrase(it).findAll(title).toList() }
             .filter { roleEnd == 0 || (it.range.first == 0 &&
                 (it.range.last + 1 > roleEnd || balanceTitle && it.range.last + 1 == roleEnd)) }
-        if (Regex("^ *اسم المستفيد *: *[^\\n]+\\n+ *الاسم المختصر *: *[^\\n]+\\n+ *حالة *: *(?:غير نشط|نشط) *(?:\\n+ *(?:حساب|بنك|في) *: *[^\\n]+)*$").matches(source.text.trim())) {
+        if (KnownExpressions.of("^ *اسم المستفيد *: *[^\\n]+\\n+ *الاسم المختصر *: *[^\\n]+\\n+ *حالة *: *(?:غير نشط|نشط) *(?:\\n+ *(?:حساب|بنك|في) *: *[^\\n]+)*$").matches(source.text.trim())) {
             evidence += source.evidence("notice.beneficiary.directory", "family", 0..(source.text.length - 1))
             return result(Facts(MessageFamily.NON_FINANCIAL), ParseStatus.NON_FINANCIAL)
         }
@@ -145,9 +145,8 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             matching = snapshot.rules // Review-only extraction of labelled facts; never automatic authority.
         }
         val familyPhrases = matching.flatMap {it.phrases} + listOfNotNull(title.takeIf {inference!=null})
-        val defaults = matching.takeIf { family != MessageFamily.UNKNOWN }.orEmpty().mapNotNull { confirmedDefaults[it.id] }.distinct().let {
-            if (it.size > 1) problem("CONFIRMED_DEFAULT_CONFLICT", Blocker.CONFLICTING_FACTS)
-            it.singleOrNull()
+        val defaults = matching.takeIf { family != MessageFamily.UNKNOWN }.orEmpty().mapNotNull { confirmedDefaults[it.id] }.distinct().let { all ->
+            agreed(all).also { if (all.isNotEmpty() && it == null) problem("CONFIRMED_DEFAULT_CONFLICT", Blocker.CONFLICTING_FACTS) }
         }
         val matchingTitleSpans = matching.flatMap { spansByRule.getValue(it) }
         // A second bare movement cue still conflicts; moving it into a party field does not.
@@ -216,7 +215,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         val secondaryRanges = details.reserved.toMutableList()
         // Reserve all known secondary roles even when the selected rule does not expose them.
         SECONDARY.forEach { label ->
-            Regex("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).forEach { secondaryRanges += it.range }
+            KnownExpressions.of("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).forEach { secondaryRanges += it.range }
         }
         val primary = PrimaryFieldExtractor(source, ::labels, currency, secondaryRanges, evidence, ::problem, defaults?.currency?.name,
             matching.any { it.observations["balance.signed"].orEmpty().isNotEmpty() }, inlineAmountRoles = AMOUNT_ROLES,
@@ -233,7 +232,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
         val granted = if (financingSentence && family == MessageFamily.NON_FINANCIAL) primary.money(ExtractionField.AMOUNT) else null
         // A withdrawal states what the machine gave and what it charged on two lines: two amounts, never one.
         val withdrawalFee = if (family != MessageFamily.WITHDRAWAL) null else matching.flatMap { it.observations["fee.withdrawal"].orEmpty() }.distinct()
-            .flatMap { label -> Regex("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).toList() }
+            .flatMap { label -> KnownExpressions.of("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).toList() }
             .mapNotNull { match -> evidence += source.evidence("extract.money.withdrawal-fee", "FEE", match.range); MoneyGrammar.read(match) }.distinct().singleOrNull()
         // The fee line of a transfer is read already as the message's one fee: a rule that says so gives it to the transfer.
         val statedTransferFee = details.fee?.takeIf { family == MessageFamily.TRANSFER_OUT && matching.any { rule -> rule.observations["fee.transfer"].orEmpty()
@@ -312,7 +311,20 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
     }
 
     companion object {
-        const val VERSION = "bank-rules-independent-v22"
+        const val VERSION = "bank-rules-independent-v23"
+
+        /**
+         * Two rules of one family may read the same title: one the owner's app was given earlier, one it ships now. When
+         * both are linked to the same account and currency they say the same thing, also when only one of them is linked
+         * by the digits the message writes. Null when they name different accounts, currencies or digits.
+         */
+        private fun agreed(all: List<RuleFactDefaults>): RuleFactDefaults? {
+            val first = all.firstOrNull() ?: return null
+            val sources = all.mapNotNull { it.sourceObservedValue }.distinct()
+            val destinations = all.mapNotNull { it.destinationObservedValue }.distinct()
+            if (sources.size > 1 || destinations.size > 1 || all.any { it.source != first.source || it.destination != first.destination || it.currency != first.currency }) return null
+            return first.copy(sourceObservedValue = sources.singleOrNull(), destinationObservedValue = destinations.singleOrNull())
+        }
         private const val MAX_BODY = 16000
         private val INCOMING = listOf("حوالة واردة", "حوالة مالية واردة", "حوالة فورية واردة", "تحويل وارد", "incoming transfer", "fund transfer credited", "salary credited")
         private val OUTGOING = listOf("حوالة صادرة", "حوالة مالية صادرة", "حوالة فورية صادرة", "تحويل صادر", "outgoing transfer", "fund transfer debited", "transfer sent")
@@ -334,7 +346,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             if (family != MessageFamily.TRANSFER_IN) return null
             return sourceLabels.distinct().flatMap { label ->
                 // The label may touch the account digits, so its word-boundary guard is dropped as role prefixes do.
-                Regex("(?m)^ *" + source.phrase(label).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + SENDER_AFTER_ACCOUNT)
+                KnownExpressions.of("(?m)^ *" + source.phrase(label).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + SENDER_AFTER_ACCOUNT)
                     .findAll(source.text).map { source.original(it.groups["name"]!!.range).trim() }.toList()
             }.filter { name -> name.any(Char::isLetter) && name.length <= 160 && NOT_A_NAME.none { name.lowercase().startsWith(it) } }
                 .distinct().singleOrNull()

@@ -54,6 +54,25 @@ class AutoReviewWorkflowTest {
         }
     }
 
+    /** What an old message could not say no longer matters once the bank's own balance came after it; anything later still does. */
+    @Test fun anOldDoubtBeforeAKnownBalanceIsOnlyInTheLogAndOneThatMovesTheBalanceNowStillCounts() = runBlocking {
+        fixture { c ->
+            val snb = com.baraa.masroof.domain.model.AccountReference(com.baraa.masroof.domain.model.Bank("BANK_SNB"), "1234")
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(snb)
+            c.processRawSmsUseCase.ingest(sms("large", SNB, largeMove))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(1, c.autoReviewWorkflow.standing().size)
+            fun known(day: String) = c.accountOpeningBalanceStore.save(com.baraa.masroof.application.dashboard.AccountOpeningBalance("BANK_SNB", "1234", "500.00", "SAR", day))
+            known("2026-10-01")
+            assertEquals("it moves the balance he sees", 1, c.autoReviewWorkflow.standing().size)
+            known("2026-10-20")
+            assertTrue(c.autoReviewWorkflow.standing().isEmpty())
+            assertEquals(null, c.autoReviewWorkflow.needsYou().doubtfulAmount)
+            // Kept with its reason, not forgotten.
+            assertEquals(QuietReason.LARGE_UNREADABLE, c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.MESSAGE_QUIETED }.quietReason)
+        }
+    }
+
     @Test fun nothingAsksAndEverythingStaysInTheQueue() = runBlocking {
         fixture { c ->
             c.processRawSmsUseCase.ingest(sms("notice", SNB, notice))
@@ -142,9 +161,10 @@ class AutoReviewWorkflowTest {
             assertEquals(PatternApprovalStatus.PREVIEW_ONLY, status(c, "stc-internal-out"))
 
             val report = c.autoReviewWorkflow.runPass()
-            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), 1, report.approvedPatterns)
+            assertEquals(c.autoReviewWorkflow.needsYou().patterns.toString(), 2, report.approvedPatterns)
             assertEquals(PatternApprovalStatus.APPROVED, status(c, "stc-internal-out"))
-            val approved = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.PATTERN_APPROVED }
+            // Two decisions, each undone by itself: the bank's one account, and this format.
+            val approved = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.PATTERN_APPROVED && it.patternLabel != null }
             assertEquals("7788", approved.accountLast4)
             assertEquals(ParseStatus.SUCCESS, c.parsedEventRepository.findByRawSmsId("stc-1")!!.event.parseStatus)
             val posted = c.financialTransactionRepository.listAll()
@@ -212,6 +232,91 @@ class AutoReviewWorkflowTest {
                 assertNotNull(id, tx)
                 assertEquals(id, "account:BANK_STC:7123", tx!!.sourceContainerId)
             }
+        }
+    }
+
+    /**
+     * Regression: he owned one account at the bank but never opened the screen that says the bank's short messages are
+     * about it, so every message that names no account stayed doubtful for good. One account is no choice to wait for.
+     */
+    @Test fun theOnlyAccountOfABankReceivesItsMessagesWithoutTheOwnerSettingItUpAndUndoStopsIt() = runBlocking {
+        fixture { c ->
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(com.baraa.masroof.domain.model.AccountReference(com.baraa.masroof.domain.model.Bank("BANK_EMIRATES_NBD"), "1234"))
+            c.processRawSmsUseCase.ingest(sms("out", "EmiratesNBD", "حوالة صادرة\nمن: XX1234\nمبلغ: 90.00 SAR"))
+            assertNull(c.financialTransactionRepository.findByRawSmsId("out"))
+            c.autoReviewWorkflow.runPass()
+            assertEquals("account:BANK_EMIRATES_NBD:1234", c.financialTransactionRepository.findByRawSmsId("out")?.sourceContainerId)
+            assertEquals(0, c.autoReviewWorkflow.standing().size)
+            assertEquals(0, c.autoReviewWorkflow.needsYou().total)
+            // Written once, undone once, and never made again by itself.
+            val made = c.autoReviewWorkflow.decisions().single { it.kind == AutoDecisionKind.PATTERN_APPROVED }
+            assertEquals("1234", made.accountLast4)
+            c.autoReviewWorkflow.runPass()
+            assertEquals(1, c.autoReviewWorkflow.decisions().count { it.kind == AutoDecisionKind.PATTERN_APPROVED })
+            assertEquals(AutoUndoResult.UNDONE, c.autoReviewWorkflow.undo(made.id))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(1, c.autoReviewWorkflow.decisions().count { it.kind == AutoDecisionKind.PATTERN_APPROVED })
+        }
+    }
+
+    @Test fun aSecondAccountThatAppearsLaterStopsTheLinkMadeWhenThereWasOnlyOne() = runBlocking {
+        fixture { c ->
+            val bank = com.baraa.masroof.domain.model.Bank("BANK_EMIRATES_NBD")
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(com.baraa.masroof.domain.model.AccountReference(bank, "1234"))
+            c.autoReviewWorkflow.runPass()
+            assertNotNull(c.messagePatternsWorkflow.bankAccountSetup(bank.id).selectedAccountId)
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(com.baraa.masroof.domain.model.AccountReference(bank, "5678"))
+            c.autoReviewWorkflow.runPass()
+            assertNull(c.messagePatternsWorkflow.bankAccountSetup(bank.id).selectedAccountId)
+            // Which one it is belongs to him from now on: his choice is not taken off again.
+            val w = c.messagePatternsWorkflow
+            w.configureBankAccount(w.load().generation, bank.id, w.bankAccountSetup(bank.id).accounts.single { it.last4 == "1234" }.id, "SAR", personalLoan = false)
+            c.autoReviewWorkflow.runPass()
+            assertNotNull(w.bankAccountSetup(bank.id).selectedAccountId)
+        }
+    }
+
+    /** The app was stopped between writing the decision and doing it: the next pass finishes the same decision. */
+    @Test fun anAccountSetUpThatWasStoppedIsFinishedByTheNextPass() = runBlocking {
+        fixture { c ->
+            val bank = com.baraa.masroof.domain.model.Bank("BANK_EMIRATES_NBD")
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(com.baraa.masroof.domain.model.AccountReference(bank, "1234"))
+            c.processRawSmsUseCase.ingest(sms("out", "EmiratesNBD", "حوالة صادرة\nمن: XX1234\nمبلغ: 90.00 SAR"))
+            fun kept() = c.autoDecisionStore.load().records.filter { it.reason == com.baraa.masroof.data.autoreview.AutoDecisionRecord.REASON_ONLY_ACCOUNT }
+            c.autoDecisionStore.update { it.copy(records = it.records + com.baraa.masroof.data.autoreview.AutoDecisionRecord("stopped", "PATTERN_APPROVED", 1L, bank.id,
+                com.baraa.masroof.data.autoreview.AutoDecisionRecord.REASON_ONLY_ACCOUNT, patternId = "account-setup", accountLast4 = "1234", unfinished = true)) }
+            // Stopped later still: the account is set, its waiting message is not read yet.
+            val w = c.messagePatternsWorkflow
+            val approval = AppContainer::class.java.getDeclaredField("patternApprovalWorkflow\$delegate").apply { isAccessible = true }.get(c)
+                .let { (it as Lazy<*>).value } as com.baraa.masroof.application.patterns.PatternApprovalWorkflow
+            approval.setUpOnlyAccount(bank.id, w.bankAccountSetup(bank.id).accounts.single())
+            assertNull(c.financialTransactionRepository.findByRawSmsId("out"))
+            c.autoReviewWorkflow.runPass()
+            assertNotNull(c.financialTransactionRepository.findByRawSmsId("out"))
+            assertEquals(listOf("stopped" to false), kept().map { it.id to it.unfinished })
+        }
+    }
+
+    @Test fun anAccountNamedByADoubtIsNotSettledByAnotherAccountsBalance() = runBlocking {
+        fixture { c ->
+            val at = Instant.parse("2026-10-15T10:00:00Z").toEpochMilli()
+            c.autoDecisionStore.update { it.copy(records = it.records + com.baraa.masroof.data.autoreview.AutoDecisionRecord("named", "MESSAGE_QUIETED", at, "BANK_SNB", QuietReason.LARGE_UNREADABLE.name,
+                amount = "7500.00", currency = "SAR", incoming = false, messageAtEpochMillis = at, accountLast4 = "1234")) }
+            fun known(last4: String) = c.accountOpeningBalanceStore.save(com.baraa.masroof.application.dashboard.AccountOpeningBalance("BANK_SNB", last4, "500.00", "SAR", "2026-10-20"))
+            known("5678")
+            assertEquals(1, c.autoReviewWorkflow.standing().size)
+            known("1234")
+            assertTrue(c.autoReviewWorkflow.standing().isEmpty())
+        }
+    }
+
+    @Test fun aBankWithASecondKnownAccountIsNotSetUpByGuessing() = runBlocking {
+        fixture { c ->
+            val bank = com.baraa.masroof.domain.model.Bank("BANK_EMIRATES_NBD")
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(com.baraa.masroof.domain.model.AccountReference(bank, "1234"))
+            c.onboardingOwnershipWorkflow.markAccountExternal(com.baraa.masroof.domain.model.AccountReference(bank, "5678"))
+            c.autoReviewWorkflow.runPass()
+            assertNull(c.messagePatternsWorkflow.bankAccountSetup(bank.id).selectedAccountId)
         }
     }
 

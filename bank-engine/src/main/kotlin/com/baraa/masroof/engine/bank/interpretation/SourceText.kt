@@ -35,12 +35,12 @@ internal class SourceText(private val original: String) {
 
     /** Segment explicit English and Arabic purchase clauses without changing any original evidence offset. */
     fun segmentInlinePurchase(): SourceText {
-        val english = Regex("^ *(?:online|internet) purchase(?: apple pay)? +(?:credit card|debit card|card) *:?").containsMatchIn(text)
-        val arabic = Regex("^ *شراء عبر (?:نقاط البيع|الانترنت) *\\n+ *باستخدام بطاقة[^\\n]+(?:لدي|بمبلغ)").containsMatchIn(text)
+        val english = KnownExpressions.of("^ *(?:online|internet) purchase(?: apple pay)? +(?:credit card|debit card|card) *:?").containsMatchIn(text)
+        val arabic = KnownExpressions.of("^ *شراء عبر (?:نقاط البيع|الانترنت) *\\n+ *باستخدام بطاقة[^\\n]+(?:لدي|بمبلغ)").containsMatchIn(text)
         if (!english && !arabic) return this
         val terms = if (arabic) listOf("لدى", "بمبلغ", "في") else
             listOf("available balance is", "available balance", "credit card", "debit card", "due amount", "of", "at", "on")
-        val pattern = Regex(terms.joinToString("|") { phrase(it).pattern })
+        val pattern = KnownExpressions.of(terms.joinToString("|") { phrase(it).pattern })
         val boundaries = pattern.findAll(text).map { it.range.first }.filter { it > 0 && text[it - 1] != '\n' }.toSet()
         val oldText = text; val oldStarts = starts.toList(); val oldEnds = ends.toList()
         starts.clear(); ends.clear()
@@ -51,11 +51,10 @@ internal class SourceText(private val original: String) {
         return this
     }
 
-    fun phrase(value: String): Regex = Regex("(?<![\\p{L}\\p{N}_])" +
-        SourceText(value).text.split(Regex("[ \\t]+" )).joinToString("[ \\t]+") { Regex.escape(it) } + "(?![\\p{L}\\p{N}_])")
+    fun phrase(value: String): Regex = KnownExpressions.phrase(value)
 
     /** A role label may touch the digits of its value (`بمبلغ120`), but never a longer word. */
-    fun role(value: String): Regex = Regex(phrase(value).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + "(?![\\p{L}_])")
+    fun role(value: String): Regex = KnownExpressions.of(phrase(value).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + "(?![\\p{L}_])")
 
     fun evidence(rule: String, field: String, range: IntRange): Evidence =
         Evidence(rule, field, starts[range.first], ends[range.last])
@@ -65,4 +64,39 @@ internal class SourceText(private val original: String) {
 
 /** Comparison key for an entire role value, shared by observations and bank aliases. */
 internal fun roleValueKey(value: String): String =
-    SourceText(value).text.trim().replace(Regex("[ \\t]+"), " ")
+    SourceText(value).text.trim().replace(KnownExpressions.of("[ \\t]+"), " ")
+
+/**
+ * The expressions of the rules' own words, compiled once. A bank's rules have hundreds, and compiling all of them again
+ * for every message was most of the time a phone spent reading its history, and most of the garbage it collected.
+ * Bounded: a word taken from a message can land here too, so a full cache starts over instead of growing.
+ */
+internal object KnownExpressions {
+    private const val MOST = 8_192
+    private val compiled = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private val phrases = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private val SPACES = Regex("[ \\t]+")
+
+    fun of(pattern: String): Regex = compiled[pattern] ?: Regex(pattern).also { keep(compiled, pattern, it) }
+
+    fun phrase(value: String): Regex = phrases[value] ?: Regex("(?<![\\p{L}\\p{N}_])" +
+        SourceText(value).text.split(SPACES).joinToString("[ \\t]+") { Regex.escape(it) } + "(?![\\p{L}\\p{N}_])").also { keep(phrases, value, it) }
+
+    val size: Int get() = compiled.size + phrases.size
+
+    fun forget() {
+        compiled.clear()
+        phrases.clear()
+    }
+
+    private fun keep(cache: java.util.concurrent.ConcurrentHashMap<String, Regex>, key: String, value: Regex) {
+        if (cache.size >= MOST) cache.clear()
+        cache[key] = value
+    }
+}
+
+/** What reading many messages in a row keeps in memory, given back when the pass is over. */
+object ReadingMemory {
+    val kept: Int get() = KnownExpressions.size
+    fun release() = KnownExpressions.forget()
+}

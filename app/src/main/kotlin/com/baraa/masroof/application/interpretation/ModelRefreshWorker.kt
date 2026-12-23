@@ -27,6 +27,7 @@ class ModelRefreshWorker(context: Context, params: WorkerParameters) : Coroutine
             val expected = inputData.getString("interpretationVersion")
             val versionMatches = service != null && if (expected != null) expected == service.refreshVersion
                 else inputData.getString("modelVersion") == service.modelVersion
+            var settled = true
             val complete = if (service != null && versionMatches) ModelRefreshWorkflow(
                 reviews = container.reviewRepository,
                 parsed = container.parsedEventRepository,
@@ -36,15 +37,15 @@ class ModelRefreshWorker(context: Context, params: WorkerParameters) : Coroutine
                 mayRefresh = service::mayRefresh,
                 needsRefresh = service.refreshFilter(readHistory = false),
                 inTransaction = { container.withDatabaseTransaction(it) },
-                recoverDerived = { container.historicalDerivedRecovery.recoverPending() },
+                recoverDerived = { settled = container.historicalDerivedRecovery.recoverPending() },
                 clock = container.clock,
             ).refresh() else {
                 // Committed derived work survives model changes or unavailable assistance.
-                container.historicalDerivedRecovery.recoverPending()
+                settled = container.historicalDerivedRecovery.recoverPending()
                 true
             }
             container.maintenanceCompletionSignal.notifyCompleted()
-            if (complete) Result.success() else Result.retry()
+            if (complete && settled) Result.success() else Result.retry()
         }
     } catch (_: DatabaseRestartRequiredException) {
         // Rejected admission to an old container is retryable; genuine coroutine cancellation is not swallowed.

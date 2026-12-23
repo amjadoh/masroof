@@ -76,6 +76,53 @@ class HistoricalDerivedRecoveryTest {
         assertEquals(2, harness.db.financialTransactionDao().count())
     }
 
+    /** Regression: a pass over the whole ledger marked more messages while this one worked, and it failed every ten minutes for it. */
+    @Test
+    fun messagesMarkedWhileItWorkedAreTakenInTheNextRoundAndAreNoFailure() = runBlocking {
+        val first = LiveSmsProcessingHarness.liveSms(at = "2026-08-08T10:00:00Z")
+        val second = LiveSmsProcessingHarness.liveSms(at = "2026-08-08T11:00:00Z")
+        val batch = harness.historicalBatch().startBatch()
+        batch.ingest(first)
+        batch.ingest(second)
+        harness.processingRetryRepo.clear(second.id)
+        val at = Instant.parse("2026-08-11T12:00:00Z")
+        val late = object : com.baraa.masroof.domain.repository.ProcessingRetryRepository by harness.processingRetryRepo {
+            var marked = false
+            override suspend fun clear(rawSmsIds: List<String>) {
+                harness.processingRetryRepo.clear(rawSmsIds)
+                if (!marked) harness.processingRetryRepo.markRequired(second.id, at, ProcessingRetryMode.HISTORICAL_BATCH)
+                marked = true
+            }
+        }
+        var alone = 0
+        HistoricalDerivedRecovery(parsedEventRepository = harness.parsedRepo, processingRetryRepository = late, rawSmsRepository = harness.rawRepo,
+            alone = { pass -> alone++; pass() }).recoverPending()
+
+        assertTrue(harness.processingRetryRepo.listRetryableRawSmsIds().isEmpty())
+        assertEquals(1, alone)
+    }
+
+    /** Messages that are marked as fast as they are settled are left for another run, never forgotten as done. */
+    @Test
+    fun messagesThatStillWaitAfterEveryRoundAskForAnotherRun() = runBlocking {
+        val raw = LiveSmsProcessingHarness.liveSms(at = "2026-08-08T10:00:00Z")
+        harness.historicalBatch().startBatch().ingest(raw)
+        val other = LiveSmsProcessingHarness.liveSms(at = "2026-08-08T11:00:00Z")
+        harness.historicalBatch().startBatch().ingest(other)
+        harness.processingRetryRepo.clear(other.id)
+        val at = Instant.parse("2026-08-11T12:00:00Z")
+        val busy = object : com.baraa.masroof.domain.repository.ProcessingRetryRepository by harness.processingRetryRepo {
+            override suspend fun clear(rawSmsIds: List<String>) {
+                harness.processingRetryRepo.clear(rawSmsIds)
+                harness.processingRetryRepo.markRequired(if (raw.id in rawSmsIds) other.id else raw.id, at, ProcessingRetryMode.HISTORICAL_BATCH)
+            }
+        }
+        val recovery = HistoricalDerivedRecovery(parsedEventRepository = harness.parsedRepo, processingRetryRepository = busy, rawSmsRepository = harness.rawRepo)
+        assertEquals(false, recovery.recoverPending())
+        assertEquals(1, harness.processingRetryRepo.listRetryableRawSmsIds().size)
+        assertEquals(true, harness.derivedRecovery().recoverPending())
+    }
+
     @Test
     fun reviewUpdateFailure_leavesTheRetrySetInPlace() = runBlocking {
         val raw = LiveSmsProcessingHarness.liveSms()

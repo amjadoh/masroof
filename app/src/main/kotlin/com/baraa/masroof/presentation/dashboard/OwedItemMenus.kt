@@ -53,7 +53,7 @@ internal fun LoanMenu(loan: LoanOverview, actions: OwedItemActions?, modifier: M
         add(MasroofMenuItem(stringResource(R.string.loan_write_balance), "menu-write-balance") { writing = true })
         add(MasroofMenuItem(stringResource(R.string.owed_stop), "menu-stop") { undo.apply(stopped) { actions.stopLoan(loan) } })
     }
-    MasroofItemMenu(loan.displayLabel, items, modifier)
+    MasroofItemMenu(loan.label(), items, modifier)
 }
 
 @Composable

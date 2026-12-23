@@ -1781,7 +1781,8 @@ class TransactionReconciliationService(
         )
         if (linked.linkedParsedEventIds.size < 2) return linked.occurredAt != expectedAt
         // A pair carries one leg's time; a leg outside the pairing window was merged onto another movement.
-        return java.time.Duration.between(linked.occurredAt, expectedAt).abs() > TransactionMatcher.windowFor(record.details.transactionReference)
+        return java.time.Duration.between(linked.occurredAt, expectedAt).abs() > TransactionMatcher.windowFor(record.details.transactionReference) &&
+            !joins.stands(event.rawSmsId)
     }
 
     /**

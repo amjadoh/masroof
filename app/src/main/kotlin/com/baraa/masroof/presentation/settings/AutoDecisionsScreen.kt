@@ -78,5 +78,6 @@ private fun title(decision: AutoDecisionView): String = stringResource(when (dec
     AutoDecisionKind.MESSAGES_JOINED -> R.string.auto_decision_joined
     AutoDecisionKind.LOAN_CLOSED -> R.string.auto_decision_loan
     AutoDecisionKind.UNSEEN_MOVEMENT -> R.string.auto_decision_unseen
+    AutoDecisionKind.OWN_TRANSFER -> R.string.auto_decision_own_transfer
     AutoDecisionKind.STATEMENT_LINE_COVERED -> R.string.auto_decision_line
 })

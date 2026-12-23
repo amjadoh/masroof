@@ -53,6 +53,7 @@
     <string name="auto_decision_card">أضاف بطاقة لبطاقاتك، لأنها تخصم من حسابك</string>
     <string name="auto_decision_card_payment">سجّل سداد بطاقة أثبته رصيدها</string>
     <string name="auto_decision_biller">عرف إن هالجهة سداد تمويلك</string>
+    <string name="auto_decision_own_transfer">تحويل باسمك، حسبه بين حساباتك</string>
     <string name="auto_decision_joined">جمع رسالتين لعملية وحدة</string>
     <string name="auto_decision_loan">أقفل قرض خلص سداده</string>
     <string name="auto_decision_unseen">سجّل صرف بان من رصيد البطاقة</string>

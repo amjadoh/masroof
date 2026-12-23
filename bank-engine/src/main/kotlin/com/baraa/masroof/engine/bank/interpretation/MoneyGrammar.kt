@@ -18,7 +18,7 @@ internal object MoneyGrammar {
 
     /** Only explicitly labelled principal currency may complete a bare positive magnitude. */
     fun withCurrency(magnitude: String, currency: String): Money? =
-        magnitude.takeIf { it.matches(Regex(NUMBER)) }?.let { parse("${currency.lowercase(Locale.ROOT)} $it") }
+        magnitude.takeIf { it.matches(KnownExpressions.of(NUMBER)) }?.let { parse("${currency.lowercase(Locale.ROOT)} $it") }
 
     fun read(match: MatchResult): Money? {
         val number = (match.groups["n1"] ?: match.groups["n2"])?.value ?: return null

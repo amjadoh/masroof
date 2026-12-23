@@ -47,6 +47,7 @@
     <string name="auto_decision_card">Added a card to yours, because it debits your account</string>
     <string name="auto_decision_card_payment">Recorded a card payment its balance proved</string>
     <string name="auto_decision_biller">Learned that this biller pays your financing</string>
+    <string name="auto_decision_own_transfer">A transfer in your own name, counted between your accounts</string>
     <string name="auto_decision_joined">Joined two messages of one operation</string>
     <string name="auto_decision_loan">Closed a loan that is paid off</string>
     <string name="auto_decision_unseen">Recorded spending the card balance showed</string>

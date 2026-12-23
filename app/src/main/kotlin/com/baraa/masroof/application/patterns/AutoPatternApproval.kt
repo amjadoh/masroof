@@ -35,7 +35,8 @@ data class AutoPatternApprovalReport(val approved: List<AutoDecisionRecord>, val
  * account, any card a message names is owned, and every waiting message of that format reads completely through
  * the same approval checks the user's own approval runs. Approval then posts through the existing pending pipeline,
  * so the usual duplicate guards apply. A built-in rule is touched for one thing only: when its waiting messages name
- * the paying account by digits that a single owned account ends with, that account is linked to it.
+ * the paying account by digits that a single owned account ends with, that account is linked to it. And a bank with one
+ * account, his, is set up with it: his bank's short messages name none, and there was never another answer to ask him for.
  */
 class AutoPatternApproval(
     private val store: MessagePatternStore,
@@ -44,12 +45,17 @@ class AutoPatternApproval(
     private val approval: PatternApprovalWorkflow,
     private val decisions: AutoDecisionStore,
     private val now: () -> Instant = Instant::now,
+    /** False once the owner went back to his ledger from before the update: what it decided for a bank is not decided again. */
+    private val mayDecideForBanks: () -> Boolean = { true },
+    /** The rules changed under a refresh that was already scheduled for them: it is asked for again. */
+    private val onRulesChanged: () -> Unit = {},
 ) {
     suspend fun run(): AutoPatternApprovalReport {
         val approved = mutableListOf<AutoDecisionRecord>()
         val stillAsks = mutableListOf<PatternStillAsks>()
         val configuration = gate.withAccess { store.load() }
         for (bank in configuration.banks) {
+            setUpOnlyAccount(bank.bankId)?.let { approved += it }
             val candidates = bank.currentPatterns.filter(::awaitsApproval).associateBy { it.id }
             val unlinked = bank.currentPatterns.filter(PatternApprovalWorkflow::readsAnUnlinkedReference).associateBy { it.id }
             if (candidates.isEmpty() && unlinked.isEmpty()) continue
@@ -82,6 +88,40 @@ class AutoPatternApproval(
             }
         }
         return AutoPatternApprovalReport(approved, stillAsks)
+    }
+
+    /** The decision is written first: a stop in the middle leaves it in the log, and the next pass finishes it. */
+    private suspend fun setUpOnlyAccount(bankId: String): AutoDecisionRecord? {
+        val made = decisions.load().records.lastOrNull { it.bankId == bankId && it.reason == AutoDecisionRecord.REASON_ONLY_ACCOUNT &&
+            it.undoneAtEpochMillis == null && it.settledAtEpochMillis == null }
+        if (made?.accountLast4 != null && !approval.isOnlyAccount(bankId, made.accountLast4)) {
+            // Another account is known now: which one a message is about is no longer something the app can say.
+            approval.clearOnlyAccount(bankId, made.accountLast4)
+            change(made.id) { it.copy(settledAtEpochMillis = now().toEpochMilli(), unfinished = false) }
+            return null
+        }
+        if (made != null && !made.unfinished) return null
+        val account = approval.onlyAccountToSetUp(bankId)
+        val record = made ?: run {
+            if (account == null || !mayDecideForBanks() || "$bankId|$ACCOUNT_SETUP" in decisions.load().blockedPatterns) return null
+            AutoDecisionRecord(id = UUID.randomUUID().toString(), kind = AutoDecisionRecord.KIND_PATTERN_APPROVED,
+                atEpochMillis = now().toEpochMilli(), bankId = bankId, reason = AutoDecisionRecord.REASON_ONLY_ACCOUNT,
+                patternId = ACCOUNT_SETUP, accountLast4 = account.last4, unfinished = true).also { new -> decisions.update { it.copy(records = it.records + new) } }
+        }
+        try {
+            if (account != null) approval.setUpOnlyAccount(bankId, account).also { onRulesChanged() }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            decisions.update { log -> log.copy(records = log.records.filterNot { it.id == record.id }) }
+            return null
+        }
+        val applied = pending.apply(bankId, gate.withAccess { store.load() }.generation)
+        val done = record.copy(messageCount = applied.processed, postedCount = applied.posted, unfinished = false)
+        change(record.id) { done }
+        return done
+    }
+
+    private fun change(id: String, to: (AutoDecisionRecord) -> AutoDecisionRecord) {
+        decisions.update { log -> log.copy(records = log.records.map { if (it.id == id) to(it) else it }) }
     }
 
     /**
@@ -118,6 +158,8 @@ class AutoPatternApproval(
         val patternId = record.patternId ?: return false
         val reverted = if (record.reason == AutoDecisionRecord.REASON_OWN_REFERENCE) {
             record.patternRevision != null && approval.unlinkReference(bankId, patternId, record.patternRevision)
+        } else if (record.reason == AutoDecisionRecord.REASON_ONLY_ACCOUNT) {
+            record.accountLast4 != null && (approval.clearOnlyAccount(bankId, record.accountLast4) || record.unfinished)
         } else gate.withExclusiveAccess {
             val current = store.load()
             val bank = current.banks.singleOrNull { it.bankId == bankId } ?: return@withExclusiveAccess false
@@ -219,6 +261,8 @@ class AutoPatternApproval(
     private fun cardSuffix(text: String): String = unmaskedReference(MessageNormalizer().normalize(text).comparisonBody)
 
     companion object {
+        /** Stands in for a pattern id: the decision is about every rule of the bank. */
+        private const val ACCOUNT_SETUP = "account-setup"
         private val CONTEXT_FIELDS = setOf("account_reference", "counterparty_bank", "funding_reference")
 
         /** A taught or bundled format with no approval yet. Built-in role rules always carry their own contract. */

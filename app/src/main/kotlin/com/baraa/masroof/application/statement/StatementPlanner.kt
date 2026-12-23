@@ -190,6 +190,11 @@ class StatementPlanner(private val zone: ZoneId) {
                 // A row of this very line that an undone upload left, because the owner had changed it, is still its row.
                 val fact = facts.settled[line.id]?.let(byId::get)?.also { known += line.id } ?: byId[line.id] ?: continue
                 settle(line, fact.transaction)
+                // The statement's own row of a transfer he sent himself, written before the app could tell: the same file puts it right.
+                if (fact.transaction.id == line.id && !fact.decided && fact.transaction.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN) sentByHim(line)?.let { his ->
+                    changed[line.id] = fact.transaction.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = his.from)
+                    reasons.getOrPut(line.id) { linkedSetOf() } += CorrectionReason.TYPE
+                }
                 // One end of a move between two accounts is taken; the other end still meets its own line.
                 free.firstOrNull { it.tx.id == fact.transaction.id && (it.container == line.account.containerId || it.container == null) }?.let(free::remove)
             }
@@ -467,6 +472,8 @@ class StatementPlanner(private val zone: ZoneId) {
 
         private fun related(out: StatementLine, into: StatementLine): Boolean {
             val named = own(out)?.account
+            // Cash advanced by the card and put into the account: the card's line and the account's are one move.
+            if (out.account.card && StatementLineReading.fromHisCard(into.entry.description)) return out.account.bank == into.account.bank && out.kind == StatementLineKind.CASH_WITHDRAWAL
             if (into.account.card) return into.kind == StatementLineKind.CARD_PAYMENT && out.kind == StatementLineKind.CARD_PAYMENT &&
                 out.account.bank == into.account.bank && (named == null || named == into.account)
             if (listOf(out, into).any { it.kind != StatementLineKind.TRANSFER && it.kind != StatementLineKind.OTHER }) return false
@@ -500,6 +507,20 @@ class StatementPlanner(private val zone: ZoneId) {
             if (line.kind != StatementLineKind.TRANSFER || line.signed.signum() > 0 || facts.ownerNames.isEmpty() || !namesHim(line)) return false
             val alike = transfers.getValue(line.account to (line.signed.signum() < 0))
             return alike.count(::namesHim) * 2 <= alike.size
+        }
+
+        private inner class SentByHim(val from: String?)
+
+        /** Money in that the owner sent from his account in the bank the line names; [SentByHim.from] is that account when he has one there. */
+        private fun sentByHim(line: StatementLine): SentByHim? {
+            fun bank(it: StatementLine) = StatementLineReading.sentByOwnerFrom(it.entry, facts.ownerNames)?.takeIf { bank -> bank != it.account.bank }
+            if (line.kind != StatementLineKind.TRANSFER || line.signed.signum() < 0 || line.account.card || facts.ownerNames.isEmpty()) return null
+            val bank = bank(line) ?: return null
+            val alike = transfers.getValue(line.account to false)
+            if (alike.count { bank(it) != null } * 2 > alike.size) return null
+            val his = byContainer.values.filter { !it.card && it.bank == bank }
+            if (his.isEmpty()) return null
+            return SentByHim(his.singleOrNull()?.containerId?.takeUnless { toldElsewhere(line, it) })
         }
 
         // endregion
@@ -545,6 +566,7 @@ class StatementPlanner(private val zone: ZoneId) {
                 StatementLineKind.TRANSFER, StatementLineKind.OTHER -> when {
                     own != null -> row(line, FinancialTransactionType.SELF_TRANSFER, if (out) here else own, if (out) own else here)
                     named != null || toHimself(line) -> on(FinancialTransactionType.SELF_TRANSFER)
+                    sentByHim(line) != null -> row(line, FinancialTransactionType.SELF_TRANSFER, sentByHim(line)?.from, here)
                     line.kind == StatementLineKind.OTHER -> on(if (out) FinancialTransactionType.EXPENSE else FinancialTransactionType.INCOME)
                     else -> on(if (out) FinancialTransactionType.EXTERNAL_TRANSFER_OUT else FinancialTransactionType.EXTERNAL_TRANSFER_IN)
                 }
@@ -566,6 +588,8 @@ class StatementPlanner(private val zone: ZoneId) {
                 line.kind == StatementLineKind.TRANSFER && named?.sure == true && otherEnd == null -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null,
                     sourceContainerId = if (out) tx.sourceContainerId else named.account.containerId, destinationContainerId = if (out) named.account.containerId else tx.destinationContainerId)
                 line.kind == StatementLineKind.TRANSFER && otherEnd == null && toHimself(line) && (namesOwner(tx) || !TransactionMatcher.isFullHolderName(tx.counterparty)) -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
+                otherEnd == null && sentByHim(line) != null && (namesOwner(tx) || !TransactionMatcher.isFullHolderName(tx.counterparty)) ->
+                    tx.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = sentByHim(line)?.from, categoryId = null)
                 line.kind == StatementLineKind.CARD_PAYMENT && out && named != null ->
                     tx.copy(type = FinancialTransactionType.CREDIT_CARD_PAYMENT, destinationContainerId = named.account.containerId, categoryId = null)
                 line.kind == StatementLineKind.CASH_WITHDRAWAL && out -> tx.copy(type = FinancialTransactionType.CASH_WITHDRAWAL, destinationContainerId = null)
