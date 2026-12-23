@@ -31,7 +31,7 @@ import com.baraa.masroof.application.dashboard.DebitCardOverview
 import com.baraa.masroof.application.dashboard.LoanOverview
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
-import com.baraa.masroof.core.money.SignedMoneyAmount
+import com.baraa.masroof.application.dashboard.SignedMoneyAmount
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
