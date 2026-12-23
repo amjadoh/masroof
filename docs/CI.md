@@ -10,7 +10,7 @@ Dependency versions are pinned in `gradle/libs.versions.toml`; the wrapper pins
 Gradle. Pure JVM dependency boundaries are enforced by
 `build-logic/pure-jvm-boundaries.gradle.kts`. The existing Detekt 2 alpha is a
 tooling-only exception for the Kotlin frontend; production dependencies remain
-stable. See the [source modernization reference](KOTLIN_MODERNIZATION.md#release-reference)
+stable. See the [source modernization reference](archive/KOTLIN_MODERNIZATION.md#release-reference)
 for Kotlin feature stability and the published toolchain compatibility limits.
 
 ## Execution and coverage

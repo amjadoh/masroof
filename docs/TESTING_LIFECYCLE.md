@@ -40,7 +40,7 @@ Pure-module Jupiter migration preserves all 267 original test methods (95 financ
 121 bank-engine, 51 ml-assist). Android/Robolectric tests remain JUnit 4. Added regressions cover
 cancellation propagation, SDK package/runtime separation, transaction-list query refresh,
 duplicate display IDs, foreign-currency totals and explicit money-span scaling. The complete
-baseline contains 2,027 named test methods; [modernization report](KOTLIN_MODERNIZATION.md) records current verification.
+baseline contains 2,027 named test methods; [modernization report](archive/KOTLIN_MODERNIZATION.md) records current verification.
 
 ## Retained lifecycle regression requirements
 

@@ -6,6 +6,6 @@ Bundled JSON assets in `app/src/main/assets/bank-patterns/` define the productio
 
 The old message parser, parsing pipeline, classification resolver, heuristics and extraction helpers are removed from runtime and tests. Tests replay canonical fixtures and financial ledger scenarios through the new engine. Bank-qualified references do not infer ownership. Missing, contradictory or unexecuted facts remain reviewable.
 
-The financial schema and transaction assembler remain unchanged. A parse result is not a posted transaction. See [AGENTS.md](../AGENTS.md) for gating, timezone, completion and retry requirements.
+The financial schema and transaction assembler remain unchanged. A parse result is not a posted transaction. See [RULES.md](RULES.md) for gating, timezone, completion and retry requirements.
 
 See [architecture ownership](ARCHITECTURE.md#message-pattern-ownership) and [pattern facts and write gate](PATTERN_FACT_CONTRACT.md).

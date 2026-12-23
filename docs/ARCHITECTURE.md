@@ -223,7 +223,7 @@ incomplete and durably retryable even if a second pass could succeed.
 
 Encrypted backups retain the existing envelope and accept financial schema 18 only. Optional analysis is included in the durable restore journal for commit/rollback. Restoring an older backup clears stale analysis and rebuilds available results. Learning state is invalidated and reconstructed from retained human decisions.
 
-See [AGENTS.md](../AGENTS.md) for enforced boundaries and [ANALYTICS.md](ANALYTICS.md) for model and alert policy.
+See [RULES.md](RULES.md) for enforced boundaries and [ANALYTICS.md](ANALYTICS.md) for model and alert policy.
 
 ### Closing SQLite-backed services
 

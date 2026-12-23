@@ -1,13 +1,13 @@
 # Remaining qualification work
 
 The delivered personal-insights behavior is described in
-[the design](PERSONAL_INSIGHTS_DESIGN.md) and [analytics policy](ANALYTICS.md).
+[the design](PERSONAL_INSIGHTS_DESIGN.md) and [analytics policy](../ANALYTICS.md).
 Completed implementation plans and execution logs have been removed; the
 unfinished qualification work is retained here without declaring it complete.
 
 - [ ] Qualify base artifacts when sufficient independent reviewed data exists.
   Keep validation and untouched final-test gates unchanged. Use the existing
-  [local learning tools](../ml-assist/tools/README.md) and reproducible family /
+  [local learning tools](../../ml-assist/tools/README.md) and reproducible family /
   recurring training. Private inputs and reports stay outside git and CI.
 - [ ] Close the original personal-insights validation checkpoint against the
   relevant final commit: focused tests, lint/detekt, both APKs, upgrade/restore,
