@@ -208,6 +208,7 @@ private fun MasroofContent(
         // A launch still waiting for Settings to load must not land in a later, unrelated Settings visit.
         if (top.destination != HomeDestination.Settings) pendingSettingsLaunch = null
     }
+    var pendingAccountsBankId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingLoansSummaryLoanKey by rememberSaveable { mutableStateOf<String?>(null) }
     var loansSummaryDetailExitsSummary by rememberSaveable { mutableStateOf(false) }
     var pendingCardsSummaryCardKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -244,6 +245,11 @@ private fun MasroofContent(
     }
 
     // A detail opened straight from another screen backs out of the summary, not to its list.
+    fun openAccounts(bank: String? = null) {
+        pendingAccountsBankId = bank
+        push(HomeDestination.AccountsSummary)
+    }
+
     fun openCards(card: String? = null, debit: String? = null, exitsSummary: Boolean = card != null || debit != null) {
         pendingCardsSummaryCardKey = card
         pendingCardsSummaryDebitKey = debit
@@ -343,7 +349,8 @@ private fun MasroofContent(
                         ),
                     )
                 },
-                onOpenAccountsSummary = { push(HomeDestination.AccountsSummary) },
+                onOpenAccountsSummary = { openAccounts() },
+                onOpenBankAccounts = { openAccounts(bank = it) },
                 onOpenCardsSummary = { openCards() },
                 onOpenLoansSummary = { openLoans() },
                 onOpenMerchantsSummary = { push(HomeDestination.MerchantsSummary) },
@@ -370,6 +377,7 @@ private fun MasroofContent(
             } }
             HomeDestination.AccountsSummary -> AccountsSummaryRoute(
                 viewModel = dashboardViewModel,
+                initialBankId = pendingAccountsBankId,
                 onBack = ::pop,
                 onOpenTransaction = ::openTransaction,
             )
@@ -411,7 +419,7 @@ private fun MasroofContent(
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.LOAN ->
                             openLoans(loan = row.loanKey, exitsSummary = true)
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
-                            push(HomeDestination.AccountsSummary)
+                            openAccounts()
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
                             openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
                         com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->
@@ -484,7 +492,7 @@ private fun MasroofContent(
                 onPendingLaunchConsumed = { pendingSettingsLaunch = null },
                 onBack = ::pop,
                 onOpenReview = { push(HomeDestination.Review) },
-                onOpenAccounts = { push(HomeDestination.AccountsSummary) },
+                onOpenAccounts = { openAccounts() },
                 onOpenReviewExample = { id ->
                     push(HomeDestination.Review)
                     reviewViewModel.setListMode(com.baraa.masroof.presentation.review.ReviewListMode.PENDING)

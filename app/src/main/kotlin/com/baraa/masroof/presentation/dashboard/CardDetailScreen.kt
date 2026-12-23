@@ -24,9 +24,6 @@ fun CardDetailScreen(
     )
     val facility = state.followedCreditFacilities()?.facilities?.firstOrNull { it.allCards.any { card -> card.bank == row.bank && card.last4 == row.last4 } }
     val title = row.displayLabel(state.ownedCards)
-    val cardNetwork = state.ownedCards
-        .find { it.bank == row.bank && it.last4 == row.last4 }
-        ?.cardNetwork
 
     DashboardSummaryScaffold(
         title = androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.reference_card_detail_title),
@@ -34,12 +31,12 @@ fun CardDetailScreen(
         onBack = onBack,
         showPeriod = false,
     ) {
+        CreditCardDetailFace(row = row, facility = facility, position = companionPosition(row))
         CardCompanionSection(row = row, modifier = Modifier.fillMaxWidth())
         CreditCardDetailSummaryCard(
             row = row,
             facility = facility,
             zoneId = ZoneId.systemDefault(),
-            cardNetwork = cardNetwork,
             ownedCards = state.ownedCards,
             modifier = Modifier.fillMaxWidth(),
         )

@@ -185,7 +185,7 @@ fun GlanceBankStrip(
     banks: List<GlanceBank>,
     unknownAmount: String,
     doubtfulDescription: String,
-    onOpen: () -> Unit,
+    onOpen: (GlanceBank) -> Unit,
     onWhyDoubtful: (GlanceBank) -> Unit,
     modifier: Modifier = Modifier,
     allInView: Boolean = false,
@@ -205,7 +205,7 @@ fun GlanceBankStrip(
             }
         }
         val tiles: @Composable () -> Unit = {
-            banks.forEach { bank -> BankTile(bank, unknownAmount, doubtfulDescription, onOpen) { onWhyDoubtful(bank) } }
+            banks.forEach { bank -> BankTile(bank, unknownAmount, doubtfulDescription, { onOpen(bank) }) { onWhyDoubtful(bank) } }
         }
         if (allInView) GlanceEvenTiles(MasroofSpacing.carouselGap, starts, Modifier.testTag("home-bank-strip"), MasroofGlance.bankTileMin, tiles)
         else GlanceStrip(starts, MasroofSpacing.screenHorizontal, Modifier.testTag("home-bank-strip")) {

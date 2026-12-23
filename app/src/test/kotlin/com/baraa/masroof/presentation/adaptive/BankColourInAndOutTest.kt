@@ -42,8 +42,7 @@ import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
 import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
-import com.baraa.masroof.presentation.dashboard.CompanionCardFace
-import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.CreditCardDetailFace
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailScreen
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.HomeCardFace
@@ -59,7 +58,6 @@ import com.baraa.masroof.ui.theme.MasroofTheme
 import com.baraa.masroof.ui.theme.approvedHeroColors
 import java.io.File
 import java.time.LocalDate
-import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,8 +92,7 @@ class BankColourInAndOutTest {
                 AccountOutflow(Currency.SAR, zero, zero, zero, zero, zero, zero, zero, zero))
             val pages = listOf<Pair<String, @Composable () -> Unit>>(
                 "home" to { HomeCardFace(card, null) },
-                "visa" to { CompanionCardFace(card, position) },
-                "card" to { CreditCardDetailSummaryCard(card, ZoneId.of("Asia/Riyadh")) },
+                "visa" to { CreditCardDetailFace(card, position = position) },
                 "debit" to { DebitCardDetailSummaryCard(debit, null) },
                 "loan" to { LoanDetailSummaryCard(loan) },
                 "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },

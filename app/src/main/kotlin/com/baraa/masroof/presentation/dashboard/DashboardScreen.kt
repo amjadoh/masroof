@@ -59,6 +59,7 @@ fun DashboardRoute(
     onOpenCommitments: () -> Unit = onOpenSettings,
     onManageCardsInSettings: () -> Unit = onOpenSettings,
     onOpenAccountsSummary: () -> Unit = onOpenSettings,
+    onOpenBankAccounts: (String) -> Unit = { onOpenAccountsSummary() },
     onOpenCardsSummary: () -> Unit = onOpenSettings,
     onOpenLoansSummary: () -> Unit = onOpenSettings,
     onOpenMerchantsSummary: () -> Unit = {},
@@ -92,6 +93,7 @@ fun DashboardRoute(
         onOpenCommitments = onOpenCommitments,
         onManageCardsInSettings = onManageCardsInSettings,
         onOpenAccountsSummary = onOpenAccountsSummary,
+        onOpenBankAccounts = onOpenBankAccounts,
         onOpenCardsSummary = onOpenCardsSummary,
         onOpenLoansSummary = onOpenLoansSummary,
         onOpenMerchantsSummary = onOpenMerchantsSummary,
@@ -128,6 +130,7 @@ internal fun DashboardScreen(
     onOpenCommitments: () -> Unit,
     onManageCardsInSettings: () -> Unit,
     onOpenAccountsSummary: () -> Unit,
+    onOpenBankAccounts: (String) -> Unit,
     onOpenCardsSummary: () -> Unit,
     onOpenLoansSummary: () -> Unit,
     onOpenMerchantsSummary: () -> Unit,
@@ -276,6 +279,7 @@ internal fun DashboardScreen(
                                 onManageCardsInSettings = onManageCardsInSettings,
                                 onOpenCommitments = onOpenCommitments,
                                 onOpenAccountsSummary = onOpenAccountsSummary,
+                                onOpenBankAccounts = onOpenBankAccounts,
                                 onOpenCardsSummary = onOpenCardsSummary,
                                 onOpenLoansSummary = onOpenLoansSummary,
                                 onOpenMerchantsSummary = onOpenMerchantsSummary,
@@ -313,6 +317,7 @@ private fun DashboardCustomizableSections(
     onManageCardsInSettings: () -> Unit,
     onOpenCommitments: () -> Unit,
     onOpenAccountsSummary: () -> Unit,
+    onOpenBankAccounts: (String) -> Unit,
     onOpenCardsSummary: () -> Unit,
     onOpenLoansSummary: () -> Unit,
     onOpenMerchantsSummary: () -> Unit,
@@ -341,7 +346,7 @@ private fun DashboardCustomizableSections(
                     // All the cash; swipe it for in and out against last month.
                     HomeDoubtLine(state.glance?.doubtfulReading, onOpenDoubtful, Modifier.padding(bottom = MasroofGlance.tightGap))
                     com.baraa.masroof.presentation.statement.StatementAskLine(Modifier.padding(bottom = MasroofGlance.tightGap))
-                    HomeCashCard(state, onOpenAccountsSummary, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
+                    HomeCashCard(state, onOpenAccountsSummary, onOpenBankAccounts, onOpenDoubtful, onOpenExpenseDetails, onOpenIncomeDetails,
                         Modifier.coachMarkTarget(com.baraa.masroof.presentation.navigation.HomeTour.SUMMARY))
                     com.baraa.masroof.presentation.statement.PrepaidMoneyLine(Modifier.padding(top = MasroofGlance.tightGap))
                 }

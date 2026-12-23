@@ -163,7 +163,7 @@ internal fun HomeDoubtLine(amount: Money?, onOpen: () -> Unit, modifier: Modifie
  * out. Under both: a split bar and a tile per bank.
  */
 @Composable
-internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, onOpenDoubtful: () -> Unit,
+internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, onOpenBank: (String) -> Unit, onOpenDoubtful: () -> Unit,
     onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier) {
     val glance = state.glance
     val total = glance?.cashTotal
@@ -196,7 +196,7 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
             banks = banks.map { bankTile(it, whole) },
             unknownAmount = stringResource(R.string.home_balance_unknown),
             doubtfulDescription = stringResource(R.string.data_state_doubtful),
-            onOpen = onOpenAccounts,
+            onOpen = { onOpenBank(it.bankId) },
             onWhyDoubtful = { askedAbout = it.bankId },
             allInView = masroofWideWindow(),
         )

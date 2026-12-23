@@ -25,6 +25,8 @@ import com.baraa.masroof.ui.theme.MasroofThemeExtras
 @Composable
 fun AccountsSummaryRoute(
     viewModel: DashboardViewModel,
+    /** Set when a bank tile was tapped: that bank's only account opens directly, several are listed alone. */
+    initialBankId: String? = null,
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
 ) {
@@ -32,13 +34,15 @@ fun AccountsSummaryRoute(
     val balanceCheck by viewModel.balanceCheck.collectAsState()
     var selectedAccountKey by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val selectedAccount = selectedAccountKey?.let { key ->
-        state.ownedAccounts.find { ownedAccountKey(it) == key }
-    }
+    // Kept per visit: a later visit without a bank must not change this one.
+    val bankId by rememberSaveable { mutableStateOf(initialBankId) }
+    val bankAccounts = state.ownedAccounts.filter { it.bank.id == bankId }
+    val selectedAccount = openedAccount(state.ownedAccounts, bankId, selectedAccountKey)
+    val closeAccount = { if (selectedAccountKey != null) selectedAccountKey = null else onBack() }
 
     BackHandler {
         when {
-            selectedAccount != null -> selectedAccountKey = null
+            selectedAccount != null -> closeAccount()
             else -> onBack()
         }
     }
@@ -48,7 +52,7 @@ fun AccountsSummaryRoute(
             AccountDetailScreen(
                 account = selectedAccount,
                 state = state,
-                onBack = { selectedAccountKey = null },
+                onBack = closeAccount,
                 onOpenTransaction = onOpenTransaction,
                 balanceCheck = if (viewModel.canCheckBalance) BalanceCheckActions(
                     result = balanceCheck,
@@ -57,7 +61,7 @@ fun AccountsSummaryRoute(
                     onDismiss = viewModel::dismissBalanceCheck,
                 ) else null,
                 onTakeBackAutoAdded = state.autoAddedAccounts[ownedAccountKey(selectedAccount)]?.let { decisionId ->
-                    { viewModel.undoAutoDecision(decisionId) { selectedAccountKey = null } }
+                    { viewModel.undoAutoDecision(decisionId) { closeAccount() } }
                 },
             )
         }
@@ -67,12 +71,17 @@ fun AccountsSummaryRoute(
                 state = state,
                 onBack = onBack,
                 onOpenAccount = { account -> selectedAccountKey = ownedAccountKey(account) },
+                bankId = bankId?.takeIf { bankAccounts.isNotEmpty() },
             )
         }
     }
 }
 
-private fun ownedAccountKey(account: OwnedAccountUi): String =
+/** The account to show: the one picked from the list, else the only account of the bank whose tile was tapped. */
+internal fun openedAccount(accounts: List<OwnedAccountUi>, bankId: String?, pickedKey: String?): OwnedAccountUi? =
+    pickedKey?.let { key -> accounts.find { ownedAccountKey(it) == key } } ?: accounts.filter { it.bank.id == bankId }.singleOrNull()
+
+internal fun ownedAccountKey(account: OwnedAccountUi): String =
     "${account.bank.id}:${account.maskedNumber}"
 
 @Composable
@@ -80,15 +89,19 @@ fun AccountsSummaryScreen(
     state: DashboardUiState,
     onBack: () -> Unit,
     onOpenAccount: (OwnedAccountUi) -> Unit,
+    /** Lists this bank's accounts alone, without the totals of all banks. */
+    bankId: String? = null,
 ) {
+    val shown = if (bankId == null) state.ownedAccounts else state.ownedAccounts.filter { it.bank.id == bankId }
     DashboardSummaryScaffold(
-        title = stringResource(R.string.dashboard_accounts_summary_screen_title),
+        title = shown.firstOrNull()?.takeIf { bankId != null }?.let { com.baraa.masroof.presentation.settings.settingsBankLabel(it.bank) }
+            ?: stringResource(R.string.dashboard_accounts_summary_screen_title),
         state = state,
         onBack = onBack,
         columns = true,
     ) {
         com.baraa.masroof.ui.components.MasroofColumns {
-        com.baraa.masroof.presentation.common.MasroofColumnPart {
+        if (bankId == null) com.baraa.masroof.presentation.common.MasroofColumnPart {
         DashboardSummaryHeroCard(
             spec = accountsSummaryHeroSpec(
                 fleet = resolveDashboardAccountsFleet(
@@ -101,12 +114,12 @@ fun AccountsSummaryScreen(
         SpendingTrendSection(state.spendingTrends?.accounts, stringResource(R.string.approved_accounts_daily),
             explanation = stringResource(R.string.reference_accounts_scope), role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account, chartKey = "accounts")
         }
-        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
+        com.baraa.masroof.presentation.common.MasroofColumnPart(second = bankId == null) {
         MasroofSectionHeader(title = stringResource(R.string.reference_followed_accounts))
 
         val hierarchy = state.bankHierarchy
         when {
-            state.ownedAccounts.isEmpty() -> {
+            shown.isEmpty() -> {
                 Text(
                     stringResource(R.string.dashboard_accounts_summary_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -120,7 +133,7 @@ fun AccountsSummaryScreen(
                         .map { it.bank to it.maskedNumber } +
                         bankTree.currentAccounts.map { it.bank to it.maskedNumber }
                     accounts.forEach { (bank, maskedNumber) ->
-                        resolveOwnedAccountUi(state.ownedAccounts, bank, maskedNumber)?.let { account ->
+                        resolveOwnedAccountUi(shown, bank, maskedNumber)?.let { account ->
                             AccountsSummaryAccountCard(
                                 account = account,
                                 onlyAccountInBank = state.ownedAccounts.count { it.bank == account.bank } == 1,
@@ -133,7 +146,7 @@ fun AccountsSummaryScreen(
             }
 
             else -> {
-                state.ownedAccounts.forEach { account ->
+                shown.forEach { account ->
                     AccountsSummaryAccountCard(
                         account = account,
                         onlyAccountInBank = state.ownedAccounts.count { it.bank == account.bank } == 1,

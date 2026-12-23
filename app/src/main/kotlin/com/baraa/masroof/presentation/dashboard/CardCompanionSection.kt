@@ -1,8 +1,6 @@
 package com.baraa.masroof.presentation.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -46,8 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.baraa.masroof.R
 import com.baraa.masroof.application.credit.CardCompanionWorkflow
@@ -76,8 +70,15 @@ import java.time.temporal.ChronoUnit
 /** Provided by MainActivity so the card detail screen can host the companion without threading it through navigation. */
 val LocalCardCompanionViewModel = staticCompositionLocalOf<CardCompanionViewModel?> { null }
 
+/** The tracker's position for [row], for the card face above the tracker. Null until it is loaded. */
+@Composable
+internal fun companionPosition(row: CreditCardDashboardRow): CompanionPosition? {
+    val state by (LocalCardCompanionViewModel.current ?: return null).uiState.collectAsState()
+    return state.snapshot?.takeIf { it.cardKey == CardCompanionWorkflow.cardKey(row.bank, row.last4) }?.position
+}
+
 /**
- * The SAB Visa tracker, inside Masroof: card face, what to pay and by when, installment months
+ * The SAB Visa tracker, inside Masroof, under the one card face: what to pay and by when, installment months
  * and the last verified statement. Every number comes from [CompanionPosition]; nothing is summed here.
  */
 @Composable
@@ -97,7 +98,6 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
     val position = snapshot.position
     val today = LocalDate.now(ZoneId.systemDefault())
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        CompanionCardFace(row, position)
         if (position.limit == null || !snapshot.profile.closeDayConfirmed) {
             CardSetupCard(
                 hasLimit = position.limit != null,
@@ -123,122 +123,6 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
             hasLimit = position.limit != null,
             onCloseDay = viewModel::setCloseDay,
             onLimit = viewModel::setLimit,
-        )
-    }
-}
-
-/* ---------- Card face ---------- */
-
-@Composable
-internal fun CompanionCardFace(row: CreditCardDashboardRow, position: CompanionPosition) {
-    var showUsed by rememberSaveable(row.bank.id, row.last4) { mutableStateOf(false) }
-    val shade by animateFloatAsState(position.usedShare, label = "used-share")
-    val firstPlan = position.plans.firstOrNull { !it.finished }
-    val availableLabel = position.available?.let { money(it) } ?: "—"
-    val description = stringResource(R.string.cc_card_description, availableLabel, position.limit?.let { money(it) } ?: "—")
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(MasroofCardFace.aspectRatio)
-            .clip(RoundedCornerShape(MasroofCardFace.corner))
-            .background(com.baraa.masroof.ui.theme.MasroofGlance.bankFace(row.bank.id))
-            .clickable { showUsed = !showUsed }
-            .semantics(mergeDescendants = true) { contentDescription = description }
-            .testTag("companion-card-face"),
-    ) {
-        // Used share is drawn as a darker band growing from the trailing edge: the card is the chart.
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(shade)
-                .align(Alignment.CenterEnd)
-                .background(MasroofCardFace.usedShade),
-        ) {
-            // A dark bank colour hides the shade; the hairline still shows where the used share ends.
-            if (shade > 0f && shade < 1f) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(MasroofSpacing.borderWidth)
-                .background(MasroofCardFace.usedEdge))
-        }
-        Column(
-            Modifier.fillMaxSize().padding(MasroofCardFace.padding),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                MasroofText(
-                    if (CardCompanionViewModel.isSab(row.bank)) "SAB Visa" else stringResource(R.string.cc_credit_card),
-                    color = MasroofCardFace.onInk,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = MasroofFontWeights.bold,
-                )
-                Box(
-                    Modifier
-                        .size(MasroofCardFace.chipWidth, MasroofCardFace.chipHeight)
-                        .clip(RoundedCornerShape(MasroofSpacing.sectionHeaderGap))
-                        .background(MasroofCardFace.gold),
-                )
-            }
-            Crossfade(targetState = showUsed, label = "card-face") { used ->
-                Column {
-                    val value = if (used) position.used?.let { money(it) } else position.available?.let { money(it) }
-                    MasroofText(
-                        value ?: "—",
-                        color = MasroofCardFace.onInk,
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = MasroofFontWeights.bold,
-                    )
-                    val limit = position.limit?.let { money(it) }
-                    val caption = when {
-                        position.available == null -> stringResource(R.string.cc_waiting_balance)
-                        limit == null -> stringResource(R.string.cc_available_no_limit)
-                        used -> stringResource(R.string.cc_used_of, limit)
-                        else -> stringResource(R.string.cc_available_of, limit)
-                    }
-                    MasroofText(
-                        caption + if (position.availableEstimated) " • " + stringResource(R.string.cc_estimated) else "",
-                        color = MasroofCardFace.onInkMuted,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (firstPlan != null) {
-                    PlanDots(firstPlan, Modifier.weight(1f))
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                MasroofText(
-                    "•••• ${row.last4}",
-                    color = MasroofCardFace.onInkMuted,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlanDots(progress: CompanionPlanProgress, modifier: Modifier) {
-    val plan = progress.plan
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofCardFace.dotGap)) {
-        if (plan.months <= MAX_DOTS) {
-            repeat(plan.months) { i ->
-                Box(
-                    Modifier.size(MasroofCardFace.dot).clip(CircleShape)
-                        .background(if (i < progress.billed) MasroofCardFace.gold else MasroofCardFace.onInkFaint),
-                )
-            }
-        } else {
-            LinearProgressIndicator(
-                progress = { progress.billed.toFloat() / plan.months },
-                modifier = Modifier.weight(1f),
-                color = MasroofCardFace.gold,
-                trackColor = MasroofCardFace.onInkFaint,
-            )
-        }
-        MasroofText(
-            "${progress.billed} / ${plan.months}",
-            color = MasroofCardFace.onInkMuted,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(start = MasroofSpacing.sectionHeaderGap),
         )
     }
 }
@@ -584,7 +468,7 @@ private const val MAX_DOTS = 24
 private const val MONTHS_PER_ROW = 6
 
 @Composable
-private fun money(halalas: Long): String {
+internal fun money(halalas: Long): String {
     val text = formatLocalizedMoney(Money(BigDecimal.valueOf(kotlin.math.abs(halalas), 2), Currency.SAR))
     return if (halalas < 0) "−$text" else text
 }

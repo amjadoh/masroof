@@ -204,6 +204,7 @@ class MessagePatternsJourneyTest {
                     MasroofTheme { Surface { MessagePatternsScreen(workflow, "STC", onOpenReview = { openedReview = it }, onBack = {}) } }
                 }
             }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(ar(R.string.pattern_pending_title)).fetchSemanticsNodes().isNotEmpty() }
             click(R.string.pattern_pending_title)
             compose.waitUntil(10_000) { compose.onAllNodesWithText("مبلغ العملية: 250SAR").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("مبلغ العملية: 250SAR").performScrollTo().assertIsDisplayed()

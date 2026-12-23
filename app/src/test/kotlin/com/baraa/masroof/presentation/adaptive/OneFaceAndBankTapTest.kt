@@ -1,0 +1,116 @@
+package com.baraa.masroof.presentation.adaptive
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.baraa.masroof.application.dashboard.CompanionPosition
+import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
+import com.baraa.masroof.application.dashboard.SignedMoneyAmount
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.presentation.common.MasroofScreenBackground
+import com.baraa.masroof.presentation.dashboard.AccountsSummaryScreen
+import com.baraa.masroof.presentation.dashboard.CardDetailScreen
+import com.baraa.masroof.presentation.dashboard.CreditCardDetailFace
+import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.HomeCashCard
+import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
+import com.baraa.masroof.presentation.dashboard.openedAccount
+import com.baraa.masroof.presentation.dashboard.ownedAccountKey
+import com.baraa.masroof.presentation.locale.AppLocaleContext
+import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
+import com.baraa.masroof.ui.theme.MasroofTheme
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The card page has one face of the card, and a bank tile on the home page opens that bank. Invented data. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "ar-ldrtl-w353dp-h1500dp-port-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class OneFaceAndBankTapTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val spent = SignedMoneyAmount.of(Money.of("1250", Currency.SAR))
+    private val sab = Bank("BANK_SAB"); private val snb = Bank("BANK_SNB")
+    private val card = CreditCardDashboardRow(sab, "0000", spent, spent, null, null)
+    private val accounts = listOf(OwnedAccountUi(sab, "1002"), OwnedAccountUi(snb, "1006"), OwnedAccountUi(snb, "1008"))
+    private val position = CompanionPosition(limit = 1_000_000, available = 400_000, availableEstimated = false, availableAt = null, installmentDue = 0,
+        installmentBy = null, purchasesDue = 0, credit = 0, toPay = 0, payBy = LocalDate.of(2026, 1, 20), purchaseGoal = LocalDate.of(2026, 1, 10),
+        plans = emptyList(), latestBill = null)
+
+    @Test fun theCardPageHasOneFace() {
+        show { CardDetailScreen(card, InventedHome.state(), {}, {}) }
+        compose.onAllNodesWithTag("companion-card-face", useUnmergedTree = true).assertCountEquals(1)
+        picture("one-face-page")
+    }
+
+    @Test fun theFaceSaysWhatIsLeft_andATapSaysWhatIsUsed() {
+        show { Column { CreditCardDetailFace(card, position = position); CreditCardDetailSummaryCard(card, ZoneId.of("Asia/Riyadh")) } }
+        compose.onAllNodesWithText("متاح من", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithText("4,000", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        picture("one-face-left")
+        compose.onNodeWithTag("companion-card-face").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("مستخدم من", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithText("6,000", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        picture("one-face-used")
+    }
+
+    @Test fun aBankTileOpensItsOwnBank() {
+        val opened = mutableListOf<String>()
+        show { HomeCashCard(InventedHome.state(), { opened += "all" }, { opened += it }, {}, {}, {}) }
+        compose.onAllNodesWithTag("home-bank-tile").onFirst().performClick()
+        assertEquals(listOf(InventedHome.glance().banks.first().bank.id), opened)
+    }
+
+    @Test fun oneAccountOpensDirectly_severalAreListedAlone() {
+        assertEquals("1002", openedAccount(accounts, sab.id, null)?.maskedNumber)
+        assertNull(openedAccount(accounts, snb.id, null))
+        assertNull(openedAccount(accounts, null, null))
+        assertEquals("1008", openedAccount(accounts, snb.id, ownedAccountKey(accounts[2]))?.maskedNumber)
+        show { AccountsSummaryScreen(InventedHome.state().copy(ownedAccounts = accounts), {}, {}, bankId = snb.id) }
+        compose.onAllNodesWithText("1006", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithText("1008", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithText("1002", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        picture("one-bank-accounts")
+    }
+
+    private fun show(content: @Composable () -> Unit) {
+        compose.setContent {
+            val arabic = AppLocaleContext.wrap(LocalContext.current, "ar")
+            CompositionLocalProvider(LocalContext provides arabic, LocalConfiguration provides arabic.resources.configuration,
+                LocalSettingsBankNames provides InventedHome.names) { MasroofTheme(darkTheme = true) { MasroofScreenBackground { content() } } }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun picture(name: String) = compose.runOnUiThread {
+        val view = compose.activity.findViewById<android.view.View>(android.R.id.content)
+        val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(picture))
+        val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}
