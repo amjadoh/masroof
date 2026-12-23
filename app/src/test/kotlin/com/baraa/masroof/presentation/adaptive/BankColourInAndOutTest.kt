@@ -122,7 +122,7 @@ class BankColourInAndOutTest {
             val loan = LoanOverview(bank, LoanType.PERSONAL, "", null, null, salaryPeriodPayment = spent, salaryPeriodLabel = null)
             val pages = listOf<Triple<String, Boolean, @Composable () -> Unit>>(
                 Triple("card", true) { CardDetailScreen(card, full, {}, {}) },
-                Triple("debit", true) { DebitCardDetailScreen(debit, full, {}, {}) },
+                Triple("debit", true) { DebitCardDetailScreen(debit, state = full, onBack = {}, onOpenTransaction = {}, cardNetwork = null) },
                 Triple("account", true) { AccountDetailScreen(account, full, {}, {}) },
                 Triple("loan-row", false) { LoanSummaryTile(loan) },
             )
