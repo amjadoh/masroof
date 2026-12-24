@@ -431,6 +431,21 @@
 103. **قراءة صندوق كامل نسيت خطوتين تسويهم كل قراءة ثانية.** سطر أضافه المالك بيده انحسب مع رسالته مرتين، وملف الصيغ كان ينقرا من الجهاز مع كل رسالة.
    - القاعدة: أي قراءة جماعية: `statementLinesCovered.observe()` قبلها، وتشتغل داخل `messagePatternStore.readingOnce { }`.
    - الاختبار: `LearnedBankMessagesTest.aLineHeAddedByHandGivesWayAndTheFormatsAreReadFromTheFileOnce`.
+110. **لون البنك كان مخلوط بالبني، وبعض الألوان مخمّنة.** البلاطة برا غير الشريط فوقها، والقائمة رمادية، فما ينعرف البنك من لونه.
+   - القاعدة: لون البنك من أيقونة تطبيقه الرسمية وينرسم بدون خلط في كل مكان. اللي يتغيّر هو الحبر فوقه: أول حبر تباينه 4.5 وفوق. واللون الغامق في الوضع الليلي له خط رفيع حوله، وما ينفتح إلا خطه في الرسم.
+   - الاختبارات: `GlanceContrastTest` (الثلاثة) و`BankColourInAndOutTest.whatIsOpenedKeepsItsBanksColour`.
+111. **مشترى بالفيزا ما انقرا كامل نقص من رصيد الحساب.** البنك له حساب واحد، فالحركة المشكوك فيها راحت عليه وهي على البطاقة.
+   - القاعدة: كل حركة مشكوك فيها يتحدد هل دفعها حساب ولا بطاقة ائتمانية أو مسبقة الدفع (كلام الرسالة، أو نوع البطاقة المسجل). اللي على البطاقة صرف بس وما ينقص رصيد. وسداد البطاقة وشحنها فلوس الحساب.
+   - الاختبارات: `AutoReviewWorkflowTest.aDoubtfulPurchaseOnACreditCardIsSpendingAndLeavesTheAccountAsItIs` و`AutoReviewPolicyTest.whatACreditCardPaidIsSpendingButNoAccountsMoney`.
+112. **تمويل نزل في الحساب انحسب دخل لأن كشفه ما انرفع.** القاعدة كانت تعرف الفلوس اللي تروح لشركة التمويل بس، مو اللي تجي منها.
+   - القاعدة: `FinanceCompanyPolicy.classify` للاتجاهين، من الرسالة والكشف وتصحيح القديم. والراتب يبقى راتب لو المالك يشتغل عندهم.
+   - الاختبارات: `FinanceCompanyPaymentsTest.aFinancingPaidOutToHimRaisesTheBalanceAndIsNotIncome` و`StatementPlannerTest.moneyFromALenderByNameIsTheFinancingAndNotIncome`.
+113. **«أقل من الشهر الماضي» كانت تطلع كل أول شهر.** كم يوم جنب شهر كامل دايماً أقل.
+   - القاعدة: ما نقارن فترة بفترة كاملة قبل ما يمر عليها أسبوع.
+   - الاختبار: `HomeComparisonTest.lastMonthIsComparedOnceThePeriodHasAWeekBehindIt`.
+114. **الأرقام تبان في «التطبيقات المفتوحة» والقفل شغال، والرجوع من المراجعة يطلع من التطبيق.**
+   - القاعدة: أي قفل ينفحص من كل مكان تبان فيه الشاشة، مو من داخل التطبيق بس. وأي صفحة تنفتح من الرئيسية تنضاف فوقها وما تاخذ مكانها.
+   - الاختبارات: `HideFromRecentsTest`، والرجوع على المحاكي.
 
 ### المقاسات والتصحيح القديم (0.4.1)
 
