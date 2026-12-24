@@ -419,6 +419,18 @@
 99. **إعادة قراءة صندوق الرسايل تقدر تفتح طلب تمارا أو تابي قفله المالك.**
    - القاعدة: قراءة بنك محدد لحاله ما تعرض رسايل تمارا وتابي (`readPayLater = false`): التذكير القديم لطلب مقفول يصير طلب جديد.
    - الاختبار: نفس اختبار الدرس 98 (`Tamara and Tabby are not read again`).
+100. **رسالة قديمة قلبت سحب من بطاقته وتمويل نزل له إلى دخل.** الكشف يعرف إنها فلوسه أو دين عليه، والرسالة تقول «وصلك مبلغ» بس.
+   - القاعدة: اللي يعرفه الكشف يبقى، سواء جات الرسالة قبله أو بعده، إلا لو سمّت الرسالة شخص ثاني باسمه الكامل. وكل حالة كشف ورسالة تنختبر بالترتيبين.
+   - الاختبار: `StatementLateMessagesTest.moneyOnlyTheStatementKnowsIsNoIncomeStaysSoWhicheverCameFirst`.
+101. **شراء ليلة أول يوم في الكشف انحسب مرتين.** البنك يطبع شراء آخر الليل على اليوم اللي بعده، والرسالة المتأخرة كانت تنرفض لأن يومها قبل الكشف.
+   - القاعدة: يوم الترحيل ينحسب عند أول الكشف مثل آخره.
+   - الاختبار: `StatementLateMessagesTest.aPurchaseOfTheNightBeforeTheStatementStartsIsItsFirstLine`.
+102. **استرجاع متجر من الراجحي انقرا شراء جديد.** كلمة «شراء» داخل «استرداد شراء»، والبنك الجديد جا بدون قالب استرجاع.
+   - القاعدة: أي بنك جديد له قالب استرجاع وعكس عملية من أول نسخة، ومعه أمثلة في `messages.json`.
+   - الاختبار: `AlRajhiMessagesTest.financeInstallmentsSettleACommitmentAndTheRestIsIncomeOrSpending`.
+103. **قراءة صندوق كامل نسيت خطوتين تسويهم كل قراءة ثانية.** سطر أضافه المالك بيده انحسب مع رسالته مرتين، وملف الصيغ كان ينقرا من الجهاز مع كل رسالة.
+   - القاعدة: أي قراءة جماعية: `statementLinesCovered.observe()` قبلها، وتشتغل داخل `messagePatternStore.readingOnce { }`.
+   - الاختبار: `LearnedBankMessagesTest.aLineHeAddedByHandGivesWayAndTheFormatsAreReadFromTheFileOnce`.
 
 ### المقاسات والتصحيح القديم (0.4.1)
 
