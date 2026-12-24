@@ -114,7 +114,7 @@ class AutoReviewWorkflow(
     private val prove: suspend () -> Int = { 0 },
     private val undoProof: suspend (AutoDecisionRecord) -> Boolean = { false },
     /** `bankId:last4` of each card the owner has, and what it is: a credit or a prepaid one pays with no account's money. */
-    private val ownCards: suspend () -> Map<String, CardType> = { emptyMap() },
+    private val ownCards: suspend () -> Map<String, CardType?> = { emptyMap() },
     /** Messages a bank statement already counted by its own line. */
     private val coveredByStatement: () -> Set<String> = { emptySet() },
     /** `bankId:number` of each account with a balance known from his bank, and the first moment that still moves it. */
