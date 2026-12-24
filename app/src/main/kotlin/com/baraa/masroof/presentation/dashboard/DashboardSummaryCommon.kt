@@ -21,7 +21,8 @@ import com.baraa.masroof.presentation.common.MasroofSecondaryScaffold
 fun DashboardSummaryScaffold(
     title: String,
     state: DashboardUiState,
-    onBack: () -> Unit,
+    /** Null on a page of the bar at the bottom. */
+    onBack: (() -> Unit)?,
     showPeriod: Boolean = true,
     /** The content is [com.baraa.masroof.ui.components.MasroofColumns], so a wide page is filled with two columns. */
     columns: Boolean = false,

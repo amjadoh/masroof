@@ -57,8 +57,8 @@ data class DashboardSectionEntry(
 @Serializable
 data class DashboardLayoutSnapshot(
     val sections: List<DashboardSectionEntry>,
-    val quickExpenseVisible: Boolean = true,
-    val quickIncomeVisible: Boolean = true,
+    /** Which home the choices were made on; a layout stored before this was kept has none and reads as the first. */
+    val home: Int = FIRST_HOME,
 ) {
     fun orderedVisibleSections(): List<DashboardSectionEntry> =
         sections.filter { it.visible }
@@ -66,8 +66,17 @@ data class DashboardLayoutSnapshot(
     fun entry(id: DashboardSectionId): DashboardSectionEntry? =
         sections.firstOrNull { it.id == id }
 
-    /** Appends sections introduced after a saved layout was stored (e.g. LOANS). */
+    /**
+     * Appends sections introduced after a saved layout was stored (e.g. LOANS). A layout from before the home became a
+     * summary also gives up, once, the parts that got a page of their own; turned on again they stay on.
+     */
     fun withMergedSections(): DashboardLayoutSnapshot {
+        val complete = withMissingSections()
+        if (complete.home >= SUMMARY_HOME) return complete
+        return complete.copy(home = SUMMARY_HOME, sections = complete.sections.map { if (it.id in OWN_PAGE) it.copy(visible = false) else it })
+    }
+
+    private fun withMissingSections(): DashboardLayoutSnapshot {
         val defaults = default()
         val existingIds = sections.map { it.id }.toSet()
         val legacyOrder = listOf(DashboardSectionId.HERO, DashboardSectionId.QUICK,
@@ -107,8 +116,18 @@ data class DashboardLayoutSnapshot(
     }
 
     companion object {
+        private const val FIRST_HOME = 1
+        /** The home as a summary: the cash, the banks and the nearest payments (decision 2026-12-24). */
+        const val SUMMARY_HOME = 2
+        /** The daily chart is on the analysis page and the movements have their own. */
+        private val OWN_PAGE = setOf(DashboardSectionId.MERCHANTS, DashboardSectionId.TRANSACTIONS)
+
+        /** The sections the home draws. The others are kept in a stored layout only so that it still reads. */
+        val HOME_SECTIONS = setOf(DashboardSectionId.HERO, DashboardSectionId.ACCOUNTS, DashboardSectionId.MERCHANTS, DashboardSectionId.TRANSACTIONS)
+
         fun default(): DashboardLayoutSnapshot =
             DashboardLayoutSnapshot(
+                home = SUMMARY_HOME,
                 sections = listOf(
                     DashboardSectionEntry(DashboardSectionId.HERO, size = DashboardSectionSize.LARGE),
                     DashboardSectionEntry(DashboardSectionId.ACCOUNTS, size = DashboardSectionSize.MEDIUM),
@@ -116,8 +135,8 @@ data class DashboardLayoutSnapshot(
                     DashboardSectionEntry(DashboardSectionId.QUICK, size = DashboardSectionSize.MEDIUM),
                     DashboardSectionEntry(DashboardSectionId.CARDS, size = DashboardSectionSize.LARGE),
                     DashboardSectionEntry(DashboardSectionId.LOANS, size = DashboardSectionSize.MEDIUM),
-                    DashboardSectionEntry(DashboardSectionId.MERCHANTS, size = DashboardSectionSize.MEDIUM),
-                    DashboardSectionEntry(DashboardSectionId.TRANSACTIONS, size = DashboardSectionSize.MEDIUM),
+                    DashboardSectionEntry(DashboardSectionId.MERCHANTS, visible = false, size = DashboardSectionSize.MEDIUM),
+                    DashboardSectionEntry(DashboardSectionId.TRANSACTIONS, visible = false, size = DashboardSectionSize.MEDIUM),
                 ),
             )
     }

@@ -113,6 +113,12 @@ data class MoneyAtAGlance(
      */
     fun owedWithin(days: Long, today: LocalDate): Money = total(dueWithin(days).filter { countsAsOwed(it, today) })
 
+    /** The dues of [group] inside [owedThisMonth]: late, or due by [owedUntil]. The groups together are exactly that figure. */
+    fun owedIn(group: OwedGroup, today: LocalDate): List<CommitmentDue> =
+        upcoming.filter { OwedGroup.of(it.source) == group && askedForBy(it, owedUntil) && countsAsOwed(it, today) }
+
+    fun owedTotal(group: OwedGroup, today: LocalDate): Money = total(owedIn(group, today))
+
     companion object {
         /** A worked-out shortfall is trusted for this many days after its reference balance. */
         const val FRESH_REFERENCE_DAYS = 30L
@@ -158,14 +164,16 @@ data class MoneyAtAGlance(
                     owned.filter { it.first.id == bank.id && (bank.id to it.second) !in known }.map { it.second }.distinct().sorted())
             }.sortedByDescending { it.total?.amount ?: BigDecimal.ZERO }
             val upcoming = CommitmentDues.unique(commitments, today)
-            val owed = total(upcoming.filter { it.state == DueState.OVERDUE || it.dueDate != null && !it.dueDate.isAfter(monthEnd) }
-                .filter { countsAsOwed(it, today) })
+            val owed = total(upcoming.filter { askedForBy(it, monthEnd) && countsAsOwed(it, today) })
             return MoneyAtAGlance(month, positiveSar(balances), banks, upcoming, owed, cards, owedUntil = monthEnd)
         }
 
         /** The one rule for what enters a total of dues: SAR, and a worked-out shortfall only while its reference is recent. */
         fun countsAsOwed(due: CommitmentDue, today: LocalDate): Boolean = due.amount.currency == Currency.SAR &&
             (due.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT || CommitmentDues.freshReference(due.referenceAsOf, today))
+
+        private fun askedForBy(due: CommitmentDue, until: LocalDate?): Boolean =
+            due.state == DueState.OVERDUE || due.dueDate != null && until != null && !due.dueDate.isAfter(until)
 
         private fun total(dues: List<CommitmentDue>): Money = dues.fold(Money.zero(Currency.SAR)) { total, due -> total + due.amount }
 
@@ -233,6 +241,19 @@ data class MoneyAtAGlance(
             if (sar.isEmpty()) return null
             return sar.filter { it.balance.amount.signum() > 0 }
                 .fold(Money.zero(Currency.SAR)) { total, it -> total + Money.of(it.balance.amount, Currency.SAR) }
+        }
+    }
+}
+
+/** The page a due belongs to: the cards have one of their own, loans and other commitments share one in two parts. */
+enum class OwedGroup {
+    VISA, LOANS, COMMITMENTS;
+
+    companion object {
+        fun of(source: CommitmentDashboardSource): OwedGroup = when (source) {
+            CommitmentDashboardSource.CREDIT_CARD -> VISA
+            CommitmentDashboardSource.LOAN -> LOANS
+            CommitmentDashboardSource.SCHEDULE, CommitmentDashboardSource.USER, CommitmentDashboardSource.ACCOUNT_OVERDRAFT -> COMMITMENTS
         }
     }
 }

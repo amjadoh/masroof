@@ -32,6 +32,8 @@ object MasroofOutlineIcons {
     val RefreshCw: ImageVector by lazy { outline("RefreshCw", listOf("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")) }
     val ChevronLeft: ImageVector by lazy { outline("ChevronLeft", listOf("m15 18-6-6 6-6")) }
     val ChevronRight: ImageVector by lazy { outline("ChevronRight", listOf("m9 18 6-6-6-6")) }
+    val ChevronDown: ImageVector by lazy { outline("ChevronDown", listOf("m6 9 6 6 6-6")) }
+    val ChevronUp: ImageVector by lazy { outline("ChevronUp", listOf("m18 15-6-6-6 6")) }
     val CalendarDays: ImageVector by lazy { outline("CalendarDays", listOf("M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z", "M3 10h18", "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01", "M16 18h.01")) }
     val ArrowDownLeft: ImageVector by lazy { outline("ArrowDownLeft", listOf("M17 7 7 17", "M17 17H7V7")) }
     val ArrowUpRight: ImageVector by lazy { outline("ArrowUpRight", listOf("M7 7h10v10", "M7 17 17 7")) }

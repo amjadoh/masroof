@@ -8,6 +8,7 @@ class DashboardLayoutPreferencesTest {
     @Test
     fun withMergedSections_preservesCustomOrderWhenComplete() {
         val custom = DashboardLayoutSnapshot(
+            home = DashboardLayoutSnapshot.SUMMARY_HOME,
             sections = listOf(
                 entry(DashboardSectionId.TRANSACTIONS),
                 entry(DashboardSectionId.HERO),
@@ -76,6 +77,19 @@ class DashboardLayoutPreferencesTest {
         assertEquals(DashboardLayoutSnapshot.default().sections.map { it.id }, merged.sections.map { it.id })
         assertEquals(DashboardSectionSize.MEDIUM, merged.entry(DashboardSectionId.LOANS)!!.size)
         assertTrue(merged.entry(DashboardSectionId.LOANS)!!.visible)
+    }
+
+    /** The home became a summary: what got a page of its own leaves it once, and an owner who puts it back keeps it. */
+    @Test
+    fun aLayoutFromBeforeTheSummaryGivesUpOnceWhatHasItsOwnPage() {
+        val stored = DashboardLayoutSnapshot(DashboardLayoutSnapshot.default().sections.map { it.copy(visible = true) }, home = 1)
+
+        val merged = stored.withMergedSections()
+
+        val own = setOf(DashboardSectionId.MERCHANTS, DashboardSectionId.TRANSACTIONS)
+        assertEquals(own, merged.sections.filterNot { it.visible }.map { it.id }.toSet())
+        val again = merged.copy(sections = merged.sections.map { it.copy(visible = true) })
+        assertEquals(again, again.withMergedSections())
     }
 
     @Test

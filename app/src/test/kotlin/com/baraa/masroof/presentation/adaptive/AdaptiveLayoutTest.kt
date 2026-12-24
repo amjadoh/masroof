@@ -12,15 +12,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -110,7 +107,7 @@ class AdaptiveLayoutTest {
                     onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {},
                     onOpenLoansSummary = {}, onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {},
                     onRequestSmsPermission = {}, onOpenAppSettings = {}, onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {},
-                    onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> }, onToggleCustomizeQuickExpense = {}, onToggleCustomizeQuickIncome = {},
+                    onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> },
                     ledgerWork = work)
             }
         }
@@ -124,38 +121,32 @@ class AdaptiveLayoutTest {
         Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
     }
 
-    /** Regression: a bank with the doubt mark, one without it and one with no balance had three heights. */
-    @Test fun everyBankTileHasTheSameHeight() = windows.forEach { window ->
+    /** Regression: a bank with the doubt mark, one without it and one with no balance had three heights, and most banks were off the glass. */
+    @Test fun everyBankIsInSightOnATileOfOneSize() = windows.forEach { window ->
         show(window) {
             val tiles = all("home-bank-tile")
             assertEquals("$window", 7, tiles.size)
-            assertEquals("$window ${tiles.map { it.height }}", 1, tiles.map { it.height }.distinct().size)
-            if (!window.wide) assertEquals("$window", 1, tiles.map { it.top }.distinct().size)
+            assertEquals("$window ${tiles.map { it.width to it.height }}", 1, tiles.map { it.width to it.height }.distinct().size)
+            val board = bounds("home-bank-board")
+            tiles.forEach { assertTrue("$window $it $board", it.left >= board.left && it.right <= board.right) }
+            if (window.font == 1f && !window.wide) assertEquals("$window", 3, tiles.count { it.top == tiles.first().top })
         }
     }
 
-    /** On a phone the strip reaches both edges of the glass; on a wide page every bank is inside the page. */
-    @Test fun theBankStripRunsToTheEdgesOrShowsEveryBank() = windows.forEach { window ->
-        show(window) {
-            if (!window.wide) {
-                val strip = bounds("home-bank-strip")
-                assertEquals("$window", 0f, strip.left)
-                assertEquals("$window", (window.width * DENSITY).toFloat(), strip.right)
-            } else {
-                val page = bounds("page")
-                all("home-bank-tile").forEach { assertTrue("$window $it $page", it.left >= page.left && it.right <= page.right) }
-            }
-        }
+    /** The banks, what is owed and the nearest payment are one family: the same width of card on one set of columns. */
+    @Test fun whatIsOwedStandsOnTheSameColumnsAsTheBanks() = show(folded) {
+        val banks = all("home-bank-tile")
+        val owed = listOf("visa", "commitments", "loans").map { bounds("home-owed-$it") }
+        assertEquals(banks.take(3).map { it.left to it.width }, owed.map { it.left to it.width })
+        assertEquals(banks.first().height, owed.first().height)
+        val nearest = bounds("home-upcoming-card")
+        assertEquals(banks.minOf { it.left } to banks.maxOf { it.right }, nearest.left to nearest.right)
+        assertEquals(banks.first().height, nearest.height)
     }
 
-    @OptIn(ExperimentalTestApi::class)
-    @Test fun aStripRestsOnTheStartOfATile() = show(folded) {
-        compose.onNodeWithTag("home-bank-strip").performTouchInput { swipeRight(startX = 200f, endX = 610f, durationMillis = 120) }
-        compose.waitForIdle()
-        val start = (folded.width - 16) * DENSITY
-        val rights = all("home-bank-tile").map { it.right }
-        assertTrue("moved: $rights", rights.max() > start + DENSITY)
-        assertTrue("one tile starts at the page's margin $start: $rights", rights.any { kotlin.math.abs(it - start) <= 2f })
+    /** The owner's words: the most important on the home without scrolling a lot. */
+    @Test fun theFoldedHomeIsAboutOneScreen() = show(folded) {
+        assertTrue("${bounds("home-upcoming-card")}", bounds("home-upcoming-card").bottom <= bounds("page").bottom + 40 * DENSITY)
     }
 
     @Test fun theCountStandsBesideTheTabIconAndNeverOverIt() = windows.forEach { window ->

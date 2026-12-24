@@ -270,8 +270,6 @@
     <string name="bank_unknown">Unknown bank</string>
 <string name="dashboard_remaining_title">Net period movement</string>
     <string name="dashboard_hero_remaining_title">Net account movement</string>
-    <string name="dashboard_quick_total_expense">Total expenses</string>
-    <string name="dashboard_quick_total_income">Average daily expenses</string>
     <string name="dashboard_accounts_summary_screen_title">Accounts</string>
     <string name="dashboard_accounts_summary_empty">No accounts added yet</string>
     <string name="dashboard_account_balance_title">Balance</string>
@@ -299,13 +297,13 @@
     <string name="dashboard_customize">Customize</string>
     <string name="dashboard_customize_sheet_title">Customize home screen</string>
     <string name="dashboard_customize_save">Save layout</string>
-    <string name="dashboard_customize_section_hero">Hero card</string>
+    <string name="dashboard_customize_section_hero">Balance and banks</string>
     <string name="dashboard_customize_section_quick">Quick cards</string>
-    <string name="dashboard_customize_section_accounts">Shortcuts</string>
+    <string name="dashboard_customize_section_accounts">Coming payments</string>
     <string name="dashboard_customize_section_cards">Cards summary</string>
     <string name="dashboard_customize_section_loans">Loans summary</string>
-    <string name="dashboard_customize_section_merchants">Analysis</string>
-    <string name="dashboard_customize_section_transactions">Recent transactions</string>
+    <string name="dashboard_customize_section_merchants">Daily spending</string>
+    <string name="dashboard_customize_section_transactions">Latest movements</string>
     <string name="dashboard_salary_period_short">Salary period</string>
     <string name="dashboard_period_previous">Previous period</string>
     <string name="dashboard_period_next">Next period</string>
@@ -334,11 +332,7 @@
     <string name="dashboard_loans_summary_screen_title">Loans</string>
     <string name="dashboard_loans_remaining_total_title">Total remaining</string>
     <string name="dashboard_loans_summary_empty">No followed loans</string>
-    <string name="dashboard_commitments_total">Total</string>
-    <string name="dashboard_commitments_paid">Paid</string>
-    <string name="dashboard_commitments_remaining">Remaining</string>
     <string name="dashboard_commitments_status_paid">Paid</string>
-    <string name="dashboard_commitments_status_unpaid">Unpaid</string>
     <string name="dashboard_customize_section_commitments">Commitments</string>
     <string name="transaction_detail_mark_commitment">Mark as commitment</string>
     <string name="transaction_detail_mark_commitment_confirm_title">Mark as commitment?</string>
@@ -626,7 +620,6 @@
     <string name="loan_ended_paid_down">Paid in full on %1$s</string>
     <string name="loan_ended_silent">No messages about it since %1$s</string>
     <string name="loan_ended_stopped">You stopped following it on %1$s</string>
-    <string name="commitments_late_title">Overdue</string>
     <string name="home_due_waiting">Waiting for the debit message</string>
     <plurals name="loan_late_installments">
         <item quantity="one">%1$d late installment</item>
@@ -669,7 +662,6 @@
     <string name="settings_card_dependents_block">This card has supplementary cards. Reassign them explicitly before changing the primary card type or role.</string>
     <string name="commitment_payment_ambiguous">More than one commitment matches this payment. Review the commitments.</string>
     <string name="commitment_payment_missing_source">The original transaction is unavailable. Review this commitment.</string>
-    <string name="commitment_open_payment">View payment</string>
     <string name="settings_external_accounts">Accounts belonging to others</string>
     <string name="settings_external_spending">Track spending separately</string>
     <string name="settings_external_spending_hint">Saved SMS evidence only, not a complete bank statement. Purchases, bills and fees on this account and its linked debit cards stay outside your personal spending total. Transfers, card and loan repayments, and cash withdrawals are not new spending.</string>

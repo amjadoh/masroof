@@ -47,7 +47,7 @@ import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.CardsSummaryPages
 import com.baraa.masroof.presentation.dashboard.CreditCardDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.CreditCardFace
-import com.baraa.masroof.presentation.dashboard.HomeCardsStrip
+import com.baraa.masroof.presentation.dashboard.CardsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.HomeCashCard
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
 import com.baraa.masroof.presentation.dashboard.OwnedCardUi
@@ -100,7 +100,7 @@ class OneFaceAndBankTapTest {
         val state = InventedHome.state().copy(ownedCards = listOf(OwnedCardUi(sab, "0000")),
             creditFacilities = CreditFacilitiesOverview(listOf(facility), emptyList(), Currency.SAR))
         var inside by mutableStateOf(false)
-        show { if (inside) CardDetailScreen(full, state, {}, {}) else Column { HomeCardsStrip(listOf(facility), { opened += it.last4 }, {}) } }
+        show { if (inside) CardDetailScreen(full, state, {}, {}) else CardsSummaryScreen(state, {}, { opened += it.last4 }, {}, emptyMap()) }
         val outside = said()
         compose.onAllNodesWithContentDescription("Noon", useUnmergedTree = true).onFirst().assertExists()
         picture("same-card-outside")

@@ -3,7 +3,6 @@ package com.baraa.masroof.presentation.dashboard
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import com.baraa.masroof.presentation.common.MasroofSectionHeader
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 
 import androidx.activity.compose.BackHandler
@@ -16,13 +15,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.DebitCardOverview
+import com.baraa.masroof.application.dashboard.OwedGroup
 import com.baraa.masroof.application.dashboard.aggregateDebitSalaryPeriodSpending
-import java.time.ZoneId
 import androidx.compose.foundation.layout.Row
 import com.baraa.masroof.application.dashboard.aggregateCreditSalaryPeriodSpending
 import com.baraa.masroof.application.dashboard.aggregateCreditStatementSpending
@@ -37,10 +36,11 @@ fun CardsSummaryRoute(
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
     onManageCard: (com.baraa.masroof.domain.model.Bank) -> Unit = {},
+    showBack: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsState()
     CardsSummaryPages(state, initialSelectedCardKey, initialSelectedDebitKey, detailBackExitsSummary, onInitialSelectionConsumed,
-        onBack, onOpenTransaction, onManageCard)
+        onBack, onOpenTransaction, onManageCard, showBack)
 }
 
 @Composable
@@ -53,6 +53,7 @@ internal fun CardsSummaryPages(
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
     onManageCard: (com.baraa.masroof.domain.model.Bank) -> Unit,
+    showBack: Boolean = true,
 ) {
     // The card that was tapped is chosen from the first frame: choosing it in an effect showed the list for a moment first.
     var selectedCardKey by rememberSaveable { mutableStateOf(initialSelectedCardKey) }
@@ -127,6 +128,7 @@ internal fun CardsSummaryPages(
                 onOpenCard = { row -> selectedCardKey = CardOwnershipKey.of(row) },
                 onOpenDebit = { debit -> selectedDebitKey = CardOwnershipKey.of(debit) },
                 cardNetworksByLast4 = cardNetworks,
+                showBack = showBack,
             )
         }
     }
@@ -139,6 +141,8 @@ fun CardsSummaryScreen(
     onOpenCard: (CreditCardDashboardRow) -> Unit,
     onOpenDebit: (DebitCardOverview) -> Unit,
     cardNetworksByLast4: Map<String, com.baraa.masroof.domain.model.CardNetwork?>,
+    /** False on the page the bar at the bottom opens. */
+    showBack: Boolean = true,
 ) {
     val followedFacilities = state.followedCreditFacilities()
     var selectedTab by rememberSaveable { mutableStateOf(when {
@@ -154,13 +158,12 @@ fun CardsSummaryScreen(
         }
         if (available.isNotEmpty() && selectedTab !in available) selectedTab = available.first()
     }
-    val locale = LocalConfiguration.current.locales[0]
-
+    val extended = com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors
     DashboardSummaryScaffold(
-        title = stringResource(R.string.dashboard_cards_summary_screen_title),
+        title = stringResource(R.string.nav_visa),
         state = state,
-        onBack = onBack,
-        showPeriod = true,
+        onBack = onBack.takeIf { showBack },
+        showPeriod = false,
         columns = true,
     ) {
         if (followedFacilities == null || !followedFacilities.hasContent) {
@@ -172,17 +175,48 @@ fun CardsSummaryScreen(
         } else {
         com.baraa.masroof.ui.components.MasroofColumns {
         com.baraa.masroof.presentation.common.MasroofColumnPart {
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap), verticalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap)) {
-                com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.reference_credit_tab), selectedTab == "credit", { selectedTab = "credit" })
-                com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.reference_mada_tab), selectedTab == "debit", { selectedTab = "debit" })
-                if (followedFacilities.prepaidCards.isNotEmpty()) com.baraa.masroof.presentation.common.MasroofChoice(
-                    stringResource(R.string.prepaid_cards_title), selectedTab == "prepaid", { selectedTab = "prepaid" })
+            val kinds = buildList {
+                if (followedFacilities.facilities.isNotEmpty()) add("credit" to R.string.reference_credit_tab)
+                if (followedFacilities.debitCards.isNotEmpty()) add("debit" to R.string.reference_mada_tab)
+                if (followedFacilities.prepaidCards.isNotEmpty()) add("prepaid" to R.string.prepaid_cards_title)
             }
+            if (kinds.size > 1) androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap),
+                verticalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap)) {
+                kinds.forEach { (kind, name) ->
+                    com.baraa.masroof.presentation.common.MasroofChoice(stringResource(name), selectedTab == kind, { selectedTab = kind })
+                }
+            }
+            when (selectedTab) {
+                "credit" -> {
+                    // The same figure as the Visa card on the home page, and what the faces under it ask for by that day.
+                    state.glance?.let { glance -> glance.owedUntil?.let { until ->
+                        com.baraa.masroof.ui.glance.GlanceSumLine(owedUntilLabel(until), Modifier.testTag("visa-owed"),
+                            amount = tileMoney(glance.owedTotal(OwedGroup.VISA, java.time.LocalDate.now())), amountColor = extended.card)
+                    } }
+                    followedFacilities.facilities.forEach { facility ->
+                        facility.allCards.forEach { card -> CreditCardFace(card, facility, Modifier.fillMaxWidth()) { onOpenCard(card) } }
+                    }
+                }
+                "debit" -> followedFacilities.debitCards.forEach { debit ->
+                    DebitFace(debit, state.spendingTrends?.byCard?.get(CardOwnershipKey.of(debit)), state.ownedCards, { onOpenDebit(debit) }, Modifier.fillMaxWidth())
+                }
+                else -> followedFacilities.prepaidCards.forEach { card ->
+                    // It has no page of its own: a tap opens everything known about it under its face.
+                    var open by rememberSaveable(card.key) { mutableStateOf(false) }
+                    PrepaidFace(card, { open = !open }, Modifier.fillMaxWidth())
+                    if (open) PrepaidCardSection(card)
+                }
+            }
+        }
+        // How the cards were used comes after what they ask for.
+        if (selectedTab != "prepaid") com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
+            com.baraa.masroof.presentation.common.MasroofPeriodDisplay(state.period?.let {
+                FinancialPeriodUiFormatter.formatRange(androidx.compose.ui.platform.LocalContext.current, it) } ?: state.periodLabel, guidance = state.periodAdjustmentHint)
             if (selectedTab == "credit" && followedFacilities.facilities.isNotEmpty()) {
-                DashboardSummaryHeroCard(spec = creditFacilitiesSummaryHeroSpec(followedFacilities, locale))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.metricGap)) {
                     com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.reference_salary_spending),
-                        formatLocalizedMoney(followedFacilities.aggregateCreditSalaryPeriodSpending()), com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors.card, Modifier.weight(1f))
+                        formatLocalizedMoney(followedFacilities.aggregateCreditSalaryPeriodSpending()), extended.card, Modifier.weight(1f))
                     com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.reference_statement_spending),
                         formatLocalizedMoney(followedFacilities.aggregateCreditStatementSpending()), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
                 }
@@ -197,37 +231,12 @@ fun CardsSummaryScreen(
                 state.spendingTrends?.debitCards?.let { trend ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.metricGap)) {
                         com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.dashboard_expenses_before_refunds), formatLocalizedMoney(trend.totalBeforeRefunds),
-                            com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors.outflow, Modifier.weight(1f))
+                            extended.outflow, Modifier.weight(1f))
                         com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.reference_refunds), formatLocalizedMoney(trend.totalRefunds),
-                            com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors.inflow, Modifier.weight(1f))
+                            extended.inflow, Modifier.weight(1f))
                     }
                 }
             }
-        }
-        com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
-            MasroofSectionHeader(title = stringResource(R.string.reference_followed_cards))
-            if (selectedTab == "credit") followedFacilities.facilities.forEach { facility ->
-                CreditFacilityCard(
-                    facility = facility,
-                    cardNetworksByLast4 = cardNetworksByLast4,
-                    zoneId = ZoneId.systemDefault(),
-                    ownedCards = state.ownedCards,
-                    modifier = Modifier.fillMaxWidth(),
-                    onOpenCard = onOpenCard,
-                    trends = state.spendingTrends?.byCard.orEmpty(),
-                )
-            }
-            if (selectedTab == "debit") followedFacilities.debitCards.forEach { debit ->
-                DebitCardSummaryTile(
-                    debit = debit,
-                    network = cardNetworksByLast4[CardOwnershipKey.of(debit)] ?: debit.network,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onOpenDebit(debit) },
-                    trend = state.spendingTrends?.byCard?.get(CardOwnershipKey.of(debit)),
-                    ownedCards = state.ownedCards,
-                )
-            }
-            if (selectedTab == "prepaid") followedFacilities.prepaidCards.forEach { PrepaidCardSection(it) }
         }
         }
         }

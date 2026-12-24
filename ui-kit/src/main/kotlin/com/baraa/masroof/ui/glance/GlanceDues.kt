@@ -82,36 +82,45 @@ private fun toneColor(tone: GlanceTone): Color = when (tone) {
  */
 @Composable
 fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, modifier: Modifier = Modifier) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val line = MaterialTheme.colorScheme.outline
-    val surface = MasroofThemeExtras.extendedColors.cardSurface
-    val marks = rulerMarks(dues)
-    val colors = GlanceTone.entries.map { toneColor(it) }
     Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
-        Canvas(Modifier.fillMaxWidth().height(MasroofGlance.rulerHeight)) {
-            val inset = (MasroofGlance.rulerDot + MasroofGlance.rulerDotRing).toPx()
-            val span = size.width - inset * 2
-            val y = size.height / 2
-            fun x(share: Float) = if (rtl) size.width - inset - span * share else inset + span * share
-            drawLine(line, Offset(x(0f), y), Offset(x(1f), y), MasroofGlance.rulerLine.toPx())
-            val tick = MasroofGlance.rulerTick.toPx()
-            repeat(WEEK_TICKS) { week ->
-                val at = x(week * WEEK_SHARE)
-                drawLine(line, Offset(at, y - tick), Offset(at, y + tick), MasroofGlance.rulerLine.toPx())
-            }
-            val radius = MasroofGlance.rulerDot.toPx()
-            val apart = (radius + MasroofGlance.rulerDotRing.toPx()) * 2 + MasroofGlance.rulerDotGap.toPx()
-            spreadMarks(marks, if (span > 0f) apart / span else 1f).forEach { (share, tone, confirmed) ->
-                val center = Offset(x(share), y)
-                val color = colors[tone.ordinal]
-                drawCircle(surface, radius + MasroofGlance.rulerDotRing.toPx(), center)
-                if (confirmed) drawCircle(color, radius, center)
-                else drawCircle(color, radius - MasroofGlance.rulerDotRing.toPx() / 2, center, style = Stroke(MasroofGlance.rulerDotRing.toPx()))
-            }
-        }
+        DueLine(dues, MasroofThemeExtras.extendedColors.cardSurface, Modifier.fillMaxWidth().height(MasroofGlance.rulerHeight))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(startLabel, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(endLabel, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The ruler alone, as high as one line of a figure: the wide card it stands in names its ends itself. */
+@Composable
+fun GlanceDueLine(dues: List<GlanceDue>, modifier: Modifier = Modifier) =
+    DueLine(dues, MasroofThemeExtras.extendedColors.cardSurface, modifier.fillMaxWidth().height(MasroofGlance.lineRulerHeight).clearAndSetSemantics { })
+
+@Composable
+private fun DueLine(dues: List<GlanceDue>, surface: Color, modifier: Modifier) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val line = MaterialTheme.colorScheme.outline
+    val marks = rulerMarks(dues)
+    val colors = GlanceTone.entries.map { toneColor(it) }
+    Canvas(modifier) {
+        val inset = (MasroofGlance.rulerDot + MasroofGlance.rulerDotRing).toPx()
+        val span = size.width - inset * 2
+        val y = size.height / 2
+        fun x(share: Float) = if (rtl) size.width - inset - span * share else inset + span * share
+        drawLine(line, Offset(x(0f), y), Offset(x(1f), y), MasroofGlance.rulerLine.toPx())
+        val tick = MasroofGlance.rulerTick.toPx()
+        repeat(WEEK_TICKS) { week ->
+            val at = x(week * WEEK_SHARE)
+            drawLine(line, Offset(at, y - tick), Offset(at, y + tick), MasroofGlance.rulerLine.toPx())
+        }
+        val radius = MasroofGlance.rulerDot.toPx()
+        val apart = (radius + MasroofGlance.rulerDotRing.toPx()) * 2 + MasroofGlance.rulerDotGap.toPx()
+        spreadMarks(marks, if (span > 0f) apart / span else 1f).forEach { (share, tone, confirmed) ->
+            val center = Offset(x(share), y)
+            val color = colors[tone.ordinal]
+            drawCircle(surface, radius + MasroofGlance.rulerDotRing.toPx(), center)
+            if (confirmed) drawCircle(color, radius, center)
+            else drawCircle(color, radius - MasroofGlance.rulerDotRing.toPx() / 2, center, style = Stroke(MasroofGlance.rulerDotRing.toPx()))
         }
     }
 }

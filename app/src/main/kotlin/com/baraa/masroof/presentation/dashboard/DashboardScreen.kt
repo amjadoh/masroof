@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +71,7 @@ fun DashboardRoute(
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
     onOpenAnalysis: () -> Unit = {},
+    onOpenDue: ((com.baraa.masroof.application.dashboard.CommitmentDashboardRow) -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -107,13 +107,12 @@ fun DashboardRoute(
         onOpenPendingApprovals = onOpenPendingApprovals,
         ledgerWork = ledgerWork,
         remindersOn = { viewModel.analytics?.reminderDays() != null },
+        onOpenDue = onOpenDue,
         onOpenCustomize = viewModel::openCustomizeSheet,
         onDismissCustomize = viewModel::dismissCustomizeSheet,
         onSaveCustomize = viewModel::saveCustomizeLayout,
         onToggleCustomizeSection = viewModel::toggleCustomizeSection,
         onMoveCustomizeSection = viewModel::moveCustomizeSection,
-        onToggleCustomizeQuickExpense = viewModel::toggleCustomizeQuickExpense,
-        onToggleCustomizeQuickIncome = viewModel::toggleCustomizeQuickIncome,
     )
 }
 
@@ -145,14 +144,14 @@ internal fun DashboardScreen(
     onSaveCustomize: () -> Unit,
     onToggleCustomizeSection: (DashboardSectionId) -> Unit,
     onMoveCustomizeSection: (DashboardSectionId, Int) -> Unit,
-    onToggleCustomizeQuickExpense: () -> Unit,
-    onToggleCustomizeQuickIncome: () -> Unit,
     onOpenAnalysis: () -> Unit = {},
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
     ledgerWork: com.baraa.masroof.application.maintenance.LedgerWork = com.baraa.masroof.application.maintenance.LedgerWork.NONE,
     /** Whether the owner wants to be reminded before a payment. */
     remindersOn: suspend () -> Boolean = { false },
+    /** Opens what a payment is of: its card, its loan, its schedule. Null opens the page of them all. */
+    onOpenDue: ((com.baraa.masroof.application.dashboard.CommitmentDashboardRow) -> Unit)? = null,
 ) {
     var flowDetailMode by rememberSaveable { mutableStateOf<DashboardFlowDetailMode?>(null) }
     val context = LocalContext.current
@@ -183,8 +182,6 @@ internal fun DashboardScreen(
             onSave = onSaveCustomize,
             onToggleSection = onToggleCustomizeSection,
             onMoveSection = onMoveCustomizeSection,
-            onToggleQuickExpense = onToggleCustomizeQuickExpense,
-            onToggleQuickIncome = onToggleCustomizeQuickIncome,
         )
     }
 
@@ -260,25 +257,20 @@ internal fun DashboardScreen(
                         if (summary != null && currentAccount != null) {
                             com.baraa.masroof.ui.components.MasroofColumns { DashboardCustomizableSections(
                                 state = state,
-                                summary = summary,
                                 layout = activeLayout,
                                 editing = state.customizeSheetOpen,
                                 onOpenExpenseDetails = { flowDetailMode = DashboardFlowDetailMode.Expense },
                                 onOpenIncomeDetails = { flowDetailMode = DashboardFlowDetailMode.Income },
-                                onManageCardsInSettings = onManageCardsInSettings,
                                 onOpenCommitments = onOpenCommitments,
                                 onOpenAccountsSummary = onOpenAccountsSummary,
                                 onOpenBankAccounts = onOpenBankAccounts,
                                 onOpenCardsSummary = onOpenCardsSummary,
-                                onOpenLoansSummary = onOpenLoansSummary,
-                                onOpenMerchantsSummary = onOpenMerchantsSummary,
                                 onOpenAllTransactions = onOpenAllTransactions,
                                 onOpenTransaction = onOpenTransaction,
-                                onRescan = onRescan,
-                                onOpenAnalytics = onOpenAnalysis,
-                                onOpenCardDetail = onOpenCardDetail,
                                 onOpenDoubtful = onOpenAllTransactions,
+                                onOpenDue = onOpenDue ?: { onOpenCommitments() },
                             ) }
+                            HomeNotices(state, summary, onManageCardsInSettings, onRescan)
 
                             if (summary.excludedOtherCurrencyCount > 0) {
                                 ForeignCurrencyNotice(excludedCount = summary.excludedOtherCurrencyCount)
@@ -298,33 +290,22 @@ internal fun DashboardScreen(
 @Composable
 private fun DashboardCustomizableSections(
     state: DashboardUiState,
-    summary: MonthlyFinancialSummary,
     layout: DashboardLayoutSnapshot,
     editing: Boolean,
     onOpenExpenseDetails: () -> Unit,
     onOpenIncomeDetails: () -> Unit,
-    onManageCardsInSettings: () -> Unit,
     onOpenCommitments: () -> Unit,
     onOpenAccountsSummary: () -> Unit,
     onOpenBankAccounts: (String) -> Unit,
     onOpenCardsSummary: () -> Unit,
-    onOpenLoansSummary: () -> Unit,
-    onOpenMerchantsSummary: () -> Unit,
     onOpenAllTransactions: () -> Unit,
     onOpenTransaction: (String) -> Unit,
-    onRescan: () -> Unit,
-    onOpenAnalytics: () -> Unit,
-    onOpenCardDetail: (CreditCardDashboardRow) -> Unit,
     onOpenDoubtful: () -> Unit,
+    onOpenDue: (com.baraa.masroof.application.dashboard.CommitmentDashboardRow) -> Unit,
 ) {
     state.currentAccount ?: return
-    val accountsFleet = resolveDashboardAccountsFleet(
-        ownedAccounts = state.ownedAccounts,
-        fleet = state.accountsFleet,
-    )
-
-    val shown = layout.orderedVisibleSections().filter { it.id != DashboardSectionId.CARDS && it.id != DashboardSectionId.LOANS }
-    // Side by side on a wide page: the cash and what happened, beside what is coming and the cards.
+    val shown = layout.orderedVisibleSections().filter { it.id in DashboardLayoutSnapshot.HOME_SECTIONS }
+    // Side by side on a wide page: the cash and its banks, beside what is owed and when.
     val beside = if (shown.any { it.id == DashboardSectionId.ACCOUNTS }) DashboardSectionId.ACCOUNTS else DashboardSectionId.TRANSACTIONS
     shown.forEach { entry ->
         Column(
@@ -340,28 +321,14 @@ private fun DashboardCustomizableSections(
                     com.baraa.masroof.presentation.statement.PrepaidMoneyLine(Modifier.padding(top = MasroofGlance.tightGap))
                 }
 
-                // The daily average is gone; the forecast door stays (one small card).
-                DashboardSectionId.QUICK -> Unit
-
-                DashboardSectionId.ACCOUNTS -> {
-                    // What is coming, then the cards, then one-tap doors to accounts, cards, loans and commitments.
-                    HomeUpcoming(state.glance, onOpenCommitments)
-                    val cards = state.followedCreditFacilities()?.facilities.orEmpty()
-                    if (cards.isNotEmpty()) Spacer(Modifier.height(MasroofGlance.blockGap))
-                    HomeCardsStrip(
-                        facilities = cards,
-                        onOpenCard = onOpenCardDetail,
-                        onOpenAll = onOpenCardsSummary,
-                    )
-                    Spacer(Modifier.height(MasroofGlance.blockGap))
-                    DashboardShortcuts(onOpenAccountsSummary, onOpenCardsSummary, onOpenLoansSummary, onOpenCommitments)
-                    if (state.isCurrentPeriod) {
-                        Spacer(Modifier.height(MasroofSpacing.sectionGap))
-                        com.baraa.masroof.presentation.analytics.ForecastCard(onOpenAnalytics)
-                    }
+                // What the vault's «المستحق» is made of, and the nearest payment.
+                DashboardSectionId.ACCOUNTS -> Column(verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+                    HomeOwed(state.glance, onOpenCardsSummary, onOpenCommitments)
+                    HomeUpcoming(state.glance, { due -> state.commitmentRow(due.key)?.let(onOpenDue) ?: onOpenCommitments() })
                 }
-                // Entity cards now live in their unified summary screens; commitments are in "coming up".
-                DashboardSectionId.CARDS, DashboardSectionId.LOANS, DashboardSectionId.COMMITMENTS -> Unit
+
+                // Everything else has a page of its own.
+                DashboardSectionId.QUICK, DashboardSectionId.CARDS, DashboardSectionId.LOANS, DashboardSectionId.COMMITMENTS -> Unit
 
                 DashboardSectionId.MERCHANTS -> {
                     state.spendingTrends?.let { trends ->
@@ -370,47 +337,47 @@ private fun DashboardCustomizableSections(
                     }
                 }
 
-                DashboardSectionId.TRANSACTIONS -> {
+                DashboardSectionId.TRANSACTIONS -> if (state.recentTransactions.isNotEmpty()) {
                     MasroofSectionHeader(
                         title = stringResource(R.string.dashboard_recent_title),
                         icon = MasroofIcons.recentTransactions,
                         onViewAll = onOpenAllTransactions,
                         viewAllLabel = stringResource(R.string.dashboard_view_all),
                     )
-
-                    state.unknownCards.firstOrNull()?.let { firstUnknown ->
-                        UnregisteredCardsNotice(
-                            firstLast4 = firstUnknown.last4,
-                            extraCount = (state.unknownCards.size - 1).coerceAtLeast(0),
-                            onManageCards = onManageCardsInSettings,
-                        )
-                    }
-
-                    if (summary.transactionCount == 0) {
-                        Text(
-                            stringResource(R.string.dashboard_empty_period),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(MasroofSpacing.cardInnerGap))
-                        IconTextButton(
-                            onClick = onRescan,
-                            icon = MasroofIcons.rescan,
-                            text = stringResource(R.string.dashboard_rescan_sms),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        com.baraa.masroof.presentation.common.MasroofCard {
-                            state.recentTransactions.forEach { row ->
-                                TransactionPreviewRow(row = row, ownedCards = state.ownedCards,
-                                    onClick = { onOpenTransaction(row.id) })
-                            }
+                    com.baraa.masroof.presentation.common.MasroofCard {
+                        state.recentTransactions.forEach { row ->
+                            TransactionPreviewRow(row = row, ownedCards = state.ownedCards,
+                                onClick = { onOpenTransaction(row.id) })
                         }
-
                     }
                 }
             }
         }
+    }
+}
+
+/** What asks something of the owner whichever sections are shown: a card nobody registered, and a period with no messages. */
+@Composable
+private fun HomeNotices(state: DashboardUiState, summary: MonthlyFinancialSummary, onManageCardsInSettings: () -> Unit, onRescan: () -> Unit) {
+    state.unknownCards.firstOrNull()?.let { firstUnknown ->
+        UnregisteredCardsNotice(
+            firstLast4 = firstUnknown.last4,
+            extraCount = (state.unknownCards.size - 1).coerceAtLeast(0),
+            onManageCards = onManageCardsInSettings,
+        )
+    }
+    if (summary.transactionCount == 0) {
+        Text(
+            stringResource(R.string.dashboard_empty_period),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        IconTextButton(
+            onClick = onRescan,
+            icon = MasroofIcons.rescan,
+            text = stringResource(R.string.dashboard_rescan_sms),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

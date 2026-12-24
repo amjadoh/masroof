@@ -11,7 +11,6 @@
     <string name="home_due_today">Today</string>
     <string name="home_due_tomorrow">Tomorrow</string>
     <string name="home_due_no_date">No fixed date</string>
-    <string name="home_cards_title">My cards</string>
     <string name="home_card_spent_cycle">Period spending</string>
     <string name="home_card_available">Available</string>
     <string name="home_card_due">Pay by</string>
@@ -68,9 +67,6 @@
     <string name="home_vs_last_same">Same outflow as last month</string>
     <string name="home_vs_last_less">%1$s less than last month</string>
     <string name="home_vs_last_more">%1$s more than last month</string>
-    <string name="home_upcoming_title">Payment dates</string>
-    <string name="home_upcoming_week">Next 7 days</string>
-    <string name="home_upcoming_month">Next 30 days</string>
     <string name="data_state_confirmed">Confirmed</string>
     <string name="data_state_expected">Expected</string>
     <string name="data_state_doubtful">Doubtful</string>
@@ -88,29 +84,49 @@
     <string name="home_doubt_open">Details</string>
     <string name="home_flow_last_month">Last month</string>
     <string name="home_upcoming_day30">In 30 days</string>
-    <string name="commitments_next_30_title">Due in the next 30 days</string>
-    <string name="commitments_all_clear">Nothing due in the next 30 days</string>
     <string name="detail_decided_auto">Masroof chose the type</string>
     <string name="detail_decided_you">You chose the type</string>
     <string name="home_month_flow_title">Period in and out</string>
-    <plurals name="home_upcoming_more">
-        <item quantity="one">%d more, view all</item>
-        <item quantity="other">%d more, view all</item>
-    </plurals>
     <string name="home_due_schedule_remaining">%1$s left</string>
     <string name="home_cash_detail">%1$s · updated %2$s</string>
     <string name="home_owed_until">Due by %1$s</string>
-    <string name="home_bank_moved">Last movement %1$s</string>
     <string name="balance_doubt_no_balance">The balance of account %1$s is not known, so it is not in this figure. Set it once.</string>
     <string name="balance_doubt_below_zero">The worked-out balance is below zero, so a message is probably missing. Compare it with your bank app.</string>
     <string name="balance_doubt_unread">A movement in this figure has a message that was not read completely.</string>
     <string name="balance_doubt_open_accounts">Open accounts</string>
     <string name="balance_doubt_open_movements">See movements</string>
-    <string name="home_bank_balance_today">Balance as of today</string>
-    <plurals name="home_bank_still">
-        <item quantity="one">No movement for %d day</item>
-        <item quantity="other">No movement for %d days</item>
-    </plurals>
     <string name="nav_visa">Visa</string>
     <string name="nav_analysis">Analysis</string>
+    <string name="home_bank_balance_of">Balance %1$s</string>
+    <string name="home_owed_none">Nothing due by %1$s</string>
+    <string name="home_nearest_due">Next payment</string>
+    <string name="home_upcoming_all">Show all the dates</string>
+    <string name="home_upcoming_hide">Hide the dates</string>
+    <string name="owed_nothing">Nothing due</string>
+    <string name="owed_has_late">One is late</string>
+    <plurals name="owed_payments">
+        <item quantity="one">%1$d payment</item>
+        <item quantity="other">%1$d payments</item>
+    </plurals>
+    <string name="owed_page_title">Commitments and loans</string>
+    <string name="owed_until_short">by %1$s</string>
+    <string name="owed_after">After %1$s</string>
+    <string name="owed_on">%1$s · %2$s</string>
+    <string name="owed_left">%1$s left</string>
+    <string name="owed_payment_of">%1$d of %2$d</string>
+    <string name="owed_paid_title">Paid this period (%1$d) · %2$s</string>
+    <string name="owed_mark_schedule">Plan</string>
+    <string name="owed_mark_user">Bill</string>
+    <string name="owed_mark_account">Account</string>
+    <string name="loan_face_installment">Installment</string>
+    <string name="loan_face_next">Next installment</string>
+    <string name="loan_installment_on">Installment %1$s</string>
+    <plurals name="loan_installments_left">
+        <item quantity="one">About %1$d installment</item>
+        <item quantity="other">About %1$d installments</item>
+    </plurals>
+    <string name="loan_left_label">Left</string>
+    <string name="loan_principal_left_short">Left without profit</string>
+    <string name="loans_left_in_all">Left of all the loans</string>
+    <string name="debit_face_spent">Spent with it this period</string>
 </resources>

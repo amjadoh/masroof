@@ -34,20 +34,14 @@ fun DashboardCustomizeBottomSheet(
     onSave: () -> Unit,
     onToggleSection: (DashboardSectionId) -> Unit,
     onMoveSection: (DashboardSectionId, Int) -> Unit,
-    onToggleQuickExpense: () -> Unit,
-    onToggleQuickIncome: () -> Unit,
 ) {
     com.baraa.masroof.presentation.common.MasroofBottomSheet(
         title = stringResource(R.string.dashboard_customize_sheet_title), onDismiss = onDismiss,
         onApply = onSave, applyLabel = stringResource(R.string.dashboard_customize_save)) {
-        draft.sections.filter { it.id != DashboardSectionId.CARDS && it.id != DashboardSectionId.LOANS }.forEach { entry ->
-            CustomizeSectionRow(entry, draft.sections.indexOf(entry) > 0,
-                draft.sections.indexOf(entry) < draft.sections.lastIndex, { onToggleSection(entry.id) },
-                { onMoveSection(entry.id, -1) }, { onMoveSection(entry.id, 1) },
-                if (entry.id == DashboardSectionId.QUICK) ({
-                    QuickChildToggle(stringResource(R.string.dashboard_quick_total_expense), draft.quickExpenseVisible, onToggleQuickExpense)
-                    QuickChildToggle(stringResource(R.string.dashboard_quick_total_income), draft.quickIncomeVisible, onToggleQuickIncome)
-                }) else null)
+        val drawn = draft.sections.filter { it.id in DashboardLayoutSnapshot.HOME_SECTIONS }
+        drawn.forEachIndexed { index, entry ->
+            CustomizeSectionRow(entry, index > 0, index < drawn.lastIndex, { onToggleSection(entry.id) },
+                { onMoveSection(entry.id, -1) }, { onMoveSection(entry.id, 1) })
         }
     }
 }
@@ -61,7 +55,6 @@ private fun CustomizeSectionRow(
     onToggle: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    extraContent: (@Composable () -> Unit)?,
 ) {
 
     Column(
@@ -95,25 +88,6 @@ private fun CustomizeSectionRow(
             }
             Switch(checked = entry.visible, onCheckedChange = { onToggle() })
         }
-        extraContent?.invoke()
-    }
-}
-
-@Composable
-private fun QuickChildToggle(
-    label: String,
-    checked: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = MasroofSpacing.entityIconSize, top = MasroofSpacing.inlineGap),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-        Switch(checked = checked, onCheckedChange = { onToggle() })
     }
 }
 

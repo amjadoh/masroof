@@ -261,23 +261,13 @@ class DashboardViewModel(
             val sections = snapshot.sections.toMutableList()
             val index = sections.indexOfFirst { it.id == id }
             if (index < 0) return@mutateCustomizeDraft snapshot
-            val target = (index + direction).coerceIn(0, sections.lastIndex)
+            // Past the sections the home no longer draws: a tap always moves it past one that is seen.
+            val target = generateSequence(index + direction) { it + direction }.takeWhile { it in sections.indices }
+                .firstOrNull { sections[it].id in DashboardLayoutSnapshot.HOME_SECTIONS } ?: index
             if (target == index) return@mutateCustomizeDraft snapshot
             val item = sections.removeAt(index)
             sections.add(target, item)
             snapshot.copy(sections = sections)
-        }
-    }
-
-    fun toggleCustomizeQuickExpense() {
-        mutateCustomizeDraft { snapshot ->
-            snapshot.copy(quickExpenseVisible = !snapshot.quickExpenseVisible)
-        }
-    }
-
-    fun toggleCustomizeQuickIncome() {
-        mutateCustomizeDraft { snapshot ->
-            snapshot.copy(quickIncomeVisible = !snapshot.quickIncomeVisible)
         }
     }
 
@@ -574,6 +564,7 @@ class DashboardViewModel(
                         creditFacilities = null,
                         loansOverview = null,
                         commitmentsOverview = CommitmentsOverview.empty(),
+                        nextPeriodRows = emptyList(),
                         merchantSpending = com.baraa.masroof.application.dashboard.MerchantSpendingOverview.empty(),
                         dailySpendingTrend = null,
                         spendingTrends = null,
@@ -622,6 +613,7 @@ class DashboardViewModel(
                         creditFacilities = overview.creditFacilities,
                         loansOverview = overview.loansOverview,
                         commitmentsOverview = overview.commitmentsOverview,
+                        nextPeriodRows = overview.nextPeriodCommitmentRows,
                         merchantSpending = overview.merchantSpending,
                         dailySpendingTrend = overview.dailySpendingTrend,
                         spendingTrends = overview.spendingTrends,

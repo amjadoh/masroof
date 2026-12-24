@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +40,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -55,7 +52,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.ui.components.MasroofFitText
 import com.baraa.masroof.ui.components.MasroofOutlineIcons
@@ -152,85 +148,44 @@ fun GlanceVault(
     }
 }
 
-/** One bank in the strip under the vault. [share] is its part of the cash (0 when it holds none). */
+/** One bank on the home page. [amount] is null when nothing is known yet. [doubtful] marks a figure that needs a look. */
 data class GlanceBank(
     val bankId: String,
-    val initial: String,
     val name: String,
-    val amount: String?,
-    val note: String?,
-    val share: Float,
-    val doubtful: Boolean = false,
+    val amount: AnnotatedString?,
+    val note: String,
+    val doubtful: Boolean,
 )
 
-/**
- * Where the cash sits: a bar split by bank, then one tile per bank in the same order and colour, all of one height.
- * A bank whose figure cannot be relied on carries a small saffron mark; a tap on it says why ([onWhyDoubtful]).
- * [allInView] lays the tiles out in rows for a wide page instead of a strip.
- */
+/** Every bank as a small card of the board, all in view: the colour and the mark say whose the money is. */
 @Composable
-fun GlanceBankStrip(
+fun GlanceBankBoard(
     banks: List<GlanceBank>,
     unknownAmount: String,
     doubtfulDescription: String,
     onOpen: (GlanceBank) -> Unit,
     onWhyDoubtful: (GlanceBank) -> Unit,
     modifier: Modifier = Modifier,
-    allInView: Boolean = false,
 ) {
     if (banks.isEmpty()) return
-    val dark = MasroofGlance.isDark()
-    val starts = remember { GlanceStripStarts() }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        val holding = banks.filter { it.share > 0f }
-        if (holding.size > 1) {
-            Row(Modifier.fillMaxWidth().height(MasroofGlance.splitBarHeight),
-                horizontalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
-                holding.forEach { bank ->
-                    Box(Modifier.weight(bank.share).height(MasroofGlance.splitBarHeight)
-                        .background(MasroofGlance.bankMark(bank.bankId, dark), RoundedCornerShape(MasroofGlance.splitBarRadius)))
-                }
-            }
-        }
-        val tiles: @Composable () -> Unit = {
-            banks.forEach { bank -> BankTile(bank, unknownAmount, doubtfulDescription, { onOpen(bank) }) { onWhyDoubtful(bank) } }
-        }
-        if (allInView) GlanceEvenTiles(MasroofSpacing.carouselGap, starts, Modifier.testTag("home-bank-strip"), MasroofGlance.bankTileMin, tiles)
-        else GlanceStrip(starts, MasroofSpacing.screenHorizontal, Modifier.testTag("home-bank-strip")) {
-            GlanceEvenTiles(MasroofSpacing.carouselGap, starts, content = tiles)
-        }
-    }
-}
-
-/**
- * Name, figure, day: always three lines on the same baselines, also when a bank has no figure or no day. The mark is
- * drawn over the last line's end, so its touch area never makes a tile taller than its neighbours.
- */
-@Composable
-private fun BankTile(bank: GlanceBank, unknownAmount: String, doubtfulDescription: String, onOpen: () -> Unit, onWhy: () -> Unit) {
-    val colours = MasroofGlance.colours(bank.bankId)
-    Surface(onClick = onOpen, shape = MasroofShapes.large, color = colours.face, contentColor = colours.ink, border = MasroofGlance.faceEdge(colours.face),
-        modifier = Modifier.widthIn(min = MasroofGlance.bankTileWidth).testTag("home-bank-tile").semantics { contentDescription = bank.name }) {
-        Box {
-            Column(Modifier.padding(MasroofGlance.innerGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-                    GlanceBankMark(bank.bankId, bank.initial)
-                    if (!glanceMarkSaysName(bank.bankId)) {
-                        Text(bank.name, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    GlanceBoard(modifier.testTag("home-bank-board")) {
+        banks.forEach { bank ->
+            val colours = glanceBankColours(bank.bankId)
+            GlanceTile(
+                mark = MasroofGlance.bankShortMark(bank.bankId) ?: bank.name,
+                amount = bank.amount ?: AnnotatedString(unknownAmount),
+                note = bank.note,
+                colours = colours,
+                modifier = Modifier.testTag("home-bank-tile").semantics { contentDescription = bank.name },
+                onClick = { onOpen(bank) },
+                corner = if (!bank.doubtful) null else ({
+                    // Drawn over the last line's end, so its touch area never makes a tile taller than its neighbours.
+                    IconButton(onClick = { onWhyDoubtful(bank) }, modifier = Modifier.align(Alignment.BottomEnd).size(MasroofGlance.touchTarget)
+                        .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
+                        Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.colours(bank.bankId).accent)
                     }
-                }
-                Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, colours.inkMuted) } ?: AnnotatedString(unknownAmount),
-                    style = if (bank.amount != null) MasroofGlance.figure else MasroofGlance.caption.copy(lineHeight = MasroofGlance.figure.lineHeight),
-                    color = colours.ink, maxLines = 1)
-                Text(bank.note.orEmpty(), Modifier.padding(end = if (bank.doubtful) MasroofGlance.doubtMarkRoom else MasroofSpacing.none),
-                    style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (bank.doubtful) {
-                IconButton(onClick = onWhy, modifier = Modifier.align(Alignment.BottomEnd).size(MasroofGlance.touchTarget)
-                    .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
-                    Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon), tint = colours.accent)
-                }
-            }
+                }),
+            )
         }
     }
 }
@@ -309,23 +264,6 @@ fun GlanceSwipePages(
                 Box(Modifier.size(if (active) MasroofGlance.pageDotActive else MasroofGlance.pageDot, MasroofGlance.pageDot)
                     .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape))
             }
-        }
-    }
-}
-
-/** A sideways row whose children all take the height of the tallest, even when their text refits itself. */
-@Composable
-fun GlanceEqualHeightRow(gap: Dp, modifier: Modifier = Modifier, starts: GlanceStripStarts? = null, content: @Composable () -> Unit) {
-    SubcomposeLayout(modifier) { constraints ->
-        val tallest = subcompose("probe", content).maxOfOrNull { it.measure(Constraints()).height } ?: 0
-        val placed = subcompose("shown", content).map { it.measure(Constraints(minHeight = tallest, maxHeight = tallest)) }
-        val space = gap.roundToPx()
-        val total = placed.sumOf { it.width } + space * (placed.size - 1).coerceAtLeast(0)
-        val at = IntArray(placed.size)
-        for (index in 1 until placed.size) at[index] = at[index - 1] + placed[index - 1].width + space
-        starts?.pixels = at
-        layout(total.coerceAtLeast(constraints.minWidth), tallest) {
-            placed.forEachIndexed { index, item -> item.placeRelative(at[index], 0) }
         }
     }
 }

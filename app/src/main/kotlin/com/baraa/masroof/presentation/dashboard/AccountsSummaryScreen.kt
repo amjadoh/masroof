@@ -6,13 +6,14 @@ import com.baraa.masroof.presentation.common.MasroofSectionHeader
 
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import com.baraa.masroof.presentation.common.MasroofText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
@@ -101,20 +102,7 @@ fun AccountsSummaryScreen(
         columns = true,
     ) {
         com.baraa.masroof.ui.components.MasroofColumns {
-        if (bankId == null) com.baraa.masroof.presentation.common.MasroofColumnPart {
-        DashboardSummaryHeroCard(
-            spec = accountsSummaryHeroSpec(
-                fleet = resolveDashboardAccountsFleet(
-                    ownedAccounts = state.ownedAccounts,
-                    fleet = state.accountsFleet,
-                ),
-            ),
-        )
-
-        SpendingTrendSection(state.spendingTrends?.accounts, stringResource(R.string.approved_accounts_daily),
-            explanation = stringResource(R.string.reference_accounts_scope), role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account, chartKey = "accounts")
-        }
-        com.baraa.masroof.presentation.common.MasroofColumnPart(second = bankId == null) {
+        com.baraa.masroof.presentation.common.MasroofColumnPart {
         MasroofSectionHeader(title = stringResource(R.string.reference_followed_accounts))
 
         val hierarchy = state.bankHierarchy
@@ -134,12 +122,7 @@ fun AccountsSummaryScreen(
                         bankTree.currentAccounts.map { it.bank to it.maskedNumber }
                     accounts.forEach { (bank, maskedNumber) ->
                         resolveOwnedAccountUi(shown, bank, maskedNumber)?.let { account ->
-                            AccountsSummaryAccountCard(
-                                account = account,
-                                onlyAccountInBank = state.ownedAccounts.count { it.bank == account.bank } == 1,
-                        autoAdded = ownedAccountKey(account) in state.autoAddedAccounts,
-                                onClick = { onOpenAccount(account) },
-                            )
+                            AccountFace(account, ownedAccountKey(account) in state.autoAddedAccounts, { onOpenAccount(account) }, Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -147,15 +130,24 @@ fun AccountsSummaryScreen(
 
             else -> {
                 shown.forEach { account ->
-                    AccountsSummaryAccountCard(
-                        account = account,
-                        onlyAccountInBank = state.ownedAccounts.count { it.bank == account.bank } == 1,
-                        autoAdded = ownedAccountKey(account) in state.autoAddedAccounts,
-                        onClick = { onOpenAccount(account) },
-                    )
+                    AccountFace(account, ownedAccountKey(account) in state.autoAddedAccounts, { onOpenAccount(account) }, Modifier.fillMaxWidth())
                 }
             }
         }
+        }
+        // The accounts first; what they add up to and their days come after.
+        if (bankId == null) com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
+        DashboardSummaryHeroCard(
+            spec = accountsSummaryHeroSpec(
+                fleet = resolveDashboardAccountsFleet(
+                    ownedAccounts = state.ownedAccounts,
+                    fleet = state.accountsFleet,
+                ),
+            ),
+        )
+
+        SpendingTrendSection(state.spendingTrends?.accounts, stringResource(R.string.approved_accounts_daily),
+            explanation = stringResource(R.string.reference_accounts_scope), role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account, chartKey = "accounts")
         }
         }
     }

@@ -1,24 +1,18 @@
 package com.baraa.masroof.presentation.dashboard
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,8 +29,6 @@ import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.BalanceDoubt
 import com.baraa.masroof.application.dashboard.BankCash
 import com.baraa.masroof.application.dashboard.CommitmentDue
-import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
-import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.DueCertainty
 import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
@@ -46,25 +38,17 @@ import com.baraa.masroof.application.maintenance.LedgerWork
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.common.MasroofIcons
-import com.baraa.masroof.presentation.common.MasroofSectionHeader
 import com.baraa.masroof.presentation.common.MasroofText as Text
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
 import com.baraa.masroof.presentation.settings.settingsBankLabel
 import com.baraa.masroof.ui.components.MasroofOutlineIcons
-import com.baraa.masroof.ui.components.masroofWideWindow
 import com.baraa.masroof.ui.glance.GlanceBank
-import com.baraa.masroof.ui.glance.GlanceBankStrip
+import com.baraa.masroof.ui.glance.GlanceBankBoard
 import com.baraa.masroof.ui.glance.GlanceDoubtLine
 import com.baraa.masroof.ui.glance.GlanceDue
-import com.baraa.masroof.ui.glance.GlanceDueRuler
-import com.baraa.masroof.ui.glance.GlanceDueTimeline
-import com.baraa.masroof.ui.glance.GlanceEqualHeightRow
 import com.baraa.masroof.ui.glance.GlanceFlowCard
 import com.baraa.masroof.ui.glance.GlanceFlowSide
-import com.baraa.masroof.ui.glance.GlanceStatPair
-import com.baraa.masroof.ui.glance.GlanceStrip
-import com.baraa.masroof.ui.glance.GlanceStripStarts
 import com.baraa.masroof.ui.glance.GlanceSwipePages
 import com.baraa.masroof.ui.glance.GlanceTone
 import com.baraa.masroof.ui.glance.GlanceVault
@@ -78,20 +62,18 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 /*
- * Home, top to bottom (decision 2026-12-21): a thin amber strip only when something waits, one spoken sentence,
- * all the cash in its emerald vault with the banks under it, in against out with last month marked, what is due in
- * the next 30 days on a timeline, the cards as cards, and the last three transactions. Quiet when everything is fine.
+ * Home is a summary, top to bottom (decisions 2026-12-21 and 2026-12-24): a thin amber strip only when something waits,
+ * all the cash in its emerald vault (in against out behind it), every bank in sight on a board of equal tiles, and what
+ * is owed until the period ends with the nearest payment under it (`HomeOwed.kt`). Everything else has its own page.
  *
  * The numbers come from [MoneyAtAGlance]; this file only turns them into words and shapes. The shapes themselves
  * live in the UI kit (`ui/glance`).
  */
 
 private const val UPCOMING_DAYS = 30L
-private const val WEEK_DAYS = 7L
 /** A few days beside a whole month always look like less, so the two are compared once the period has a week behind it. */
 private const val COMPARED_AFTER_DAYS = 7L
 private const val SOON_DAYS = 3L
-private const val UPCOMING_SHOWN = 3
 
 /** Thin amber line, one count for "waiting for your approval" and "not understood". Hidden at zero. */
 @Composable
@@ -158,7 +140,7 @@ internal fun HomeDoubtLine(amount: Money?, onOpen: () -> Unit, modifier: Modifie
 
 /**
  * All the cash in one number with what is owed beside it (never subtracted); swipe it sideways for the month's in and
- * out. Under both: a split bar and a tile per bank.
+ * out. Under both, a small card per bank.
  */
 @Composable
 internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, onOpenBank: (String) -> Unit, onOpenDoubtful: () -> Unit,
@@ -177,8 +159,7 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
                     emptyText = stringResource(R.string.home_cash_unset),
                     owedLabel = owed?.let {
                         // The day it covers, not "this month": the period ends on the salary day, so a week can hold more than it.
-                        glance.owedUntil?.let { day -> AppDigits.display(stringResource(R.string.home_owed_until, formatLocalizedTransactionDate(day, "d MMMM").replace(' ', '\u00A0'))) }
-                            ?: stringResource(R.string.home_owed_this_month)
+                        glance.owedUntil?.let { day -> owedUntilLabel(day) } ?: stringResource(R.string.home_owed_this_month)
                     },
                     owedAmount = owed?.let { AppDigits.display(formatLocalizedMoney(it)) },
                     detail = cashDetail(glance?.banks.orEmpty()),
@@ -188,15 +169,13 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
             second = { HomeInOutCard(state, onOpenExpense, onOpenIncome) },
         )
         val banks = glance?.banks.orEmpty()
-        val whole = total?.amount?.takeIf { it.signum() > 0 }?.toFloat()
         var askedAbout by rememberSaveable { mutableStateOf<String?>(null) }
-        GlanceBankStrip(
-            banks = banks.map { bankTile(it, whole) },
+        GlanceBankBoard(
+            banks = banks.map { bankTile(it) },
             unknownAmount = stringResource(R.string.home_balance_unknown),
             doubtfulDescription = stringResource(R.string.data_state_doubtful),
             onOpen = { onOpenBank(it.bankId) },
             onWhyDoubtful = { askedAbout = it.bankId },
-            allInView = masroofWideWindow(),
         )
         banks.firstOrNull { it.bank.id == askedAbout && it.doubts.isNotEmpty() }?.let { bank ->
             BalanceDoubtDialog(bank, onDismiss = { askedAbout = null }, onOpenAccounts = { askedAbout = null; onOpenAccounts() },
@@ -243,24 +222,17 @@ private fun cashDetail(banks: List<BankCash>): String? {
 }
 
 @Composable
-private fun bankTile(bank: BankCash, whole: Float?): GlanceBank {
+private fun bankTile(bank: BankCash): GlanceBank {
     val label = AppDigits.display(settingsBankLabel(bank.bank))
-    val amount = bank.total?.amount ?: BigDecimal.ZERO
-    // The last movement. When nothing moved since the reference balance, that is what is said, never "updated then".
+    // The last movement. When nothing moved since the reference balance, it is the balance's own day, never "updated then".
     val moved = bank.lastMovement
     val age = (moved ?: bank.referenceAsOf)?.let { java.time.temporal.ChronoUnit.DAYS.between(it, LocalDate.now()).toInt() }
+    val day = age?.let { if (it <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, it, it) }
     return GlanceBank(
         bankId = bank.bank.id,
-        initial = bankInitial(label),
         name = label,
-        amount = bank.total?.let { AppDigits.display(formatLocalizedMoney(it)) },
-        note = age?.let {
-            AppDigits.display(when {
-                moved == null -> if (it <= 0) stringResource(R.string.home_bank_balance_today) else pluralStringResource(R.plurals.home_bank_still, it, it)
-                else -> stringResource(R.string.home_bank_moved, if (it <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, it, it))
-            })
-        },
-        share = if (whole != null && amount.signum() > 0) amount.toFloat() / whole else 0f,
+        amount = bank.total?.let { tileMoney(it) },
+        note = day?.let { AppDigits.display(if (moved != null) it else stringResource(R.string.home_bank_balance_of, it)) }.orEmpty(),
         doubtful = bank.doubts.isNotEmpty(),
     )
 }
@@ -308,31 +280,6 @@ internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, o
     )
 }
 
-/** What is due in the next 30 days: the week and month totals, a ruler of the days, and the nearest three on a timeline. */
-@Composable
-internal fun HomeUpcoming(glance: MoneyAtAGlance?, onOpenAll: () -> Unit, modifier: Modifier = Modifier) {
-    val coming = glance?.dueWithin(UPCOMING_DAYS).orEmpty()
-    if (coming.isEmpty()) return
-    val shown = coming.take(UPCOMING_SHOWN)
-    MasroofSectionHeader(title = stringResource(R.string.home_upcoming_title), icon = MasroofIcons.calendar,
-        onViewAll = onOpenAll, viewAllLabel = stringResource(R.string.dashboard_view_all))
-    MasroofCard(modifier.testTag("home-upcoming-card")) {
-        val today = LocalDate.now()
-        GlanceStatPair(stringResource(R.string.home_upcoming_week), AppDigits.display(formatLocalizedMoney(glance!!.owedWithin(WEEK_DAYS, today))),
-            stringResource(R.string.home_upcoming_month), AppDigits.display(formatLocalizedMoney(glance.owedWithin(UPCOMING_DAYS, today))))
-        Spacer(Modifier.height(MasroofGlance.tightGap))
-        GlanceDueRuler(coming.map { dueShape(it) }, stringResource(R.string.home_due_today), stringResource(R.string.home_upcoming_day30))
-        HorizontalDivider(Modifier.padding(vertical = MasroofGlance.innerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
-        GlanceDueTimeline(shown.map { dueShape(it) }, onOpen = { onOpenAll() })
-        if (coming.size > shown.size) {
-            Text(pluralStringResource(R.plurals.home_upcoming_more, coming.size - shown.size, coming.size - shown.size),
-                Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget).clickable(onClick = onOpenAll)
-                    .padding(top = MasroofGlance.innerGap),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
 /** A commitment as the timeline draws it: coral when late, saffron within three days, dashed until a bank confirms it. */
 @Composable
 internal fun dueShape(due: CommitmentDue): GlanceDue {
@@ -369,23 +316,4 @@ internal fun dueShape(due: CommitmentDue): GlanceDue {
         position = when { late -> 0f; days == null -> null; else -> (days.toFloat() / UPCOMING_DAYS).coerceAtLeast(0f) },
         stateNeedsLook = due.certainty == DueCertainty.DOUBTFUL,
     )
-}
-
-/** Credit cards side by side, each drawn as a card in its bank's colour: spent this cycle, what is left, what is due and when. */
-@Composable
-internal fun HomeCardsStrip(facilities: List<CreditFacilityOverview>, onOpenCard: (CreditCardDashboardRow) -> Unit, onOpenAll: () -> Unit) {
-    if (facilities.isEmpty()) return
-    MasroofSectionHeader(title = stringResource(R.string.home_cards_title), icon = MasroofIcons.cardPayment,
-        onViewAll = onOpenAll, viewAllLabel = stringResource(R.string.dashboard_view_all))
-    val starts = remember { GlanceStripStarts() }
-    val wide = masroofWideWindow()
-    GlanceStrip(starts, if (wide) MasroofSpacing.none else MasroofSpacing.screenHorizontal, Modifier.testTag("home-cards-strip"), fade = wide) {
-        GlanceEqualHeightRow(MasroofSpacing.carouselGap, starts = starts) {
-            facilities.forEach { facility ->
-                facility.allCards.forEach { card ->
-                    CreditCardFace(card, facility, Modifier.width(MasroofGlance.cardFaceWidth)) { onOpenCard(card) }
-                }
-            }
-        }
-    }
 }

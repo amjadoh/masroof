@@ -122,6 +122,8 @@ data class DashboardUiState(
     val creditFacilities: CreditFacilitiesOverview? = null,
     val loansOverview: LoansOverview? = null,
     val commitmentsOverview: CommitmentsOverview = CommitmentsOverview.empty(),
+    /** Rows of the period after this one, which [glance] already looks ahead to: what a due of theirs opens and offers. */
+    val nextPeriodRows: List<com.baraa.masroof.application.dashboard.CommitmentDashboardRow> = emptyList(),
     val merchantSpending: MerchantSpendingOverview = MerchantSpendingOverview.empty(),
     val dailySpendingTrend: DailySpendingTrend? = null,
     val spendingTrends: com.baraa.masroof.application.dashboard.DashboardSpendingTrends? = null,
@@ -163,6 +165,10 @@ data class DashboardUiState(
     val customizeSheetOpen: Boolean = false,
     val customizeDraft: DashboardLayoutSnapshot? = null,
 )
+
+/** The row a due of [DashboardUiState.glance] came from, this period's or the next one's: what it opens and offers. */
+internal fun DashboardUiState.commitmentRow(key: String): com.baraa.masroof.application.dashboard.CommitmentDashboardRow? =
+    commitmentsOverview.rows.firstOrNull { it.key == key } ?: nextPeriodRows.firstOrNull { it.key == key }
 
 enum class DashboardError {
     LOAD_FAILED,

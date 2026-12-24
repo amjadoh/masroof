@@ -52,6 +52,10 @@ object MasroofGlance {
         fontWeight = MasroofFontWeights.bold)
     val bankMarkText = TextStyle(fontFamily = MasroofFontFamily, fontSize = 13.sp, lineHeight = 20.sp,
         fontWeight = MasroofFontWeights.bold)
+    val tilePill = TextStyle(fontFamily = MasroofFontFamily, fontSize = 12.sp, lineHeight = 20.sp,
+        fontWeight = MasroofFontWeights.bold)
+    val tileTitle = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 20.sp,
+        fontWeight = MasroofFontWeights.semiBold)
     val dateDay = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 20.sp,
         fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val dateMonth = TextStyle(fontFamily = MasroofFontFamily, fontSize = 10.sp, lineHeight = 13.sp,
@@ -63,10 +67,16 @@ object MasroofGlance {
     val innerGap = 14.dp
     val tightGap = 6.dp
     val hairGap = 2.dp
-    /** Two tiles and the edge of a third on a narrow phone: the strip shows that it goes on. */
-    val bankTileWidth = 150.dp
-    /** The least a tile gets when all of them are in view on a wide page. */
-    val bankTileMin = 136.dp
+    /** The least a small card of the board gets: three beside each other on the folded phone. */
+    val tileMin = 96.dp
+    val boardGap = 8.dp
+    val tilePadding = 10.dp
+    val tilePillSide = 8.dp
+    /** Room a wide card keeps on its first line for the three dots in its corner. */
+    val tileActionRoom = 30.dp
+    /** The least width for the start of a wide card's last line; with less, its end goes under it. */
+    val tileTextMin = 64.dp
+    const val shareTrackAlpha = 0.26f
     /** Room the doubt mark takes at the end of a tile's last line. */
     val doubtMarkRoom = 24.dp
     val markHorizontal = 10.dp
@@ -83,6 +93,7 @@ object MasroofGlance {
     val flowTickOverhang = 4.dp
     val legendTickHeight = 12.dp
     val rulerHeight = 34.dp
+    val lineRulerHeight = 24.dp
     val rulerLine = 2.dp
     val rulerTick = 6.dp
     val rulerDot = 5.dp
@@ -97,8 +108,8 @@ object MasroofGlance {
     val dueTextMin = 92.dp
     val statePillHorizontal = 8.dp
     val statePillVertical = 2.dp
-    val cardFaceWidth = 272.dp
-    val cardFacePadding = 18.dp
+    val cardFacePadding = 16.dp
+    val faceGap = 9.dp
     val noonWidth = 136.dp
     val cardFaceRadius = 22.dp
     val meterHeight = 6.dp

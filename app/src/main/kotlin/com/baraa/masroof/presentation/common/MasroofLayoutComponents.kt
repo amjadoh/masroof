@@ -58,7 +58,8 @@ fun MasroofAppBar(
 @Composable
 fun MasroofSecondaryScaffold(
     title: String,
-    onBack: () -> Unit,
+    /** Null on a page the bar at the bottom opens: there is nowhere to go back to, so no arrow is drawn. */
+    onBack: (() -> Unit)?,
     backContentDescription: String?,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},

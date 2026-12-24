@@ -163,6 +163,26 @@ class MoneyAtAGlanceTest {
         assertTrue(short.upcoming.any { it.key == "overdraft:BANK_A" })
     }
 
+    /** The home splits what is owed over the two pages that show it: nothing is on both, and nothing is left out. */
+    @Test fun theVisaTheLoansAndTheCommitmentsAddUpToWhatIsOwed() {
+        fun shortfall(bank: String, amount: String, daysOld: Long) = CommitmentDashboardRow("overdraft:$bank", CommitmentDashboardSource.ACCOUNT_OVERDRAFT, bank,
+            Money.of(amount, Currency.SAR), null, CommitmentPaymentStatus.UNPAID, accountKey = "$bank:1", referenceAsOf = today.minusDays(daysOld))
+        val rows = listOf(row("visa", today.plusDays(3), source = CommitmentDashboardSource.CREDIT_CARD, amount = "1000"),
+            row("late-visa", today.minusDays(4), source = CommitmentDashboardSource.CREDIT_CARD, amount = "70"),
+            row("loan", today.plusDays(5), source = CommitmentDashboardSource.LOAN, amount = "640"),
+            row("plan", today.plusDays(6), source = CommitmentDashboardSource.SCHEDULE, amount = "210.50"), row("rent", today.minusDays(1), amount = "90"),
+            shortfall("BANK_A", "5200", 130), shortfall("BANK_B", "30", 5),
+            row("after", monthEnd.plusDays(1), source = CommitmentDashboardSource.LOAN, amount = "999"), row("undated", null, amount = "55"),
+            row("paid", today, CommitmentPaymentStatus.PAID, amount = "12"))
+        val glance = MoneyAtAGlance.from(emptyList(), emptyList(), null, rows, today, monthEnd)
+        fun of(group: OwedGroup) = glance.owedTotal(group, today).amount.toPlainString()
+        // The commitments hold the plan, the rent and the fresh shortfall; the old one is no longer trusted.
+        assertEquals(listOf("1070.00", "640.00", "330.50"), listOf(OwedGroup.VISA, OwedGroup.LOANS, OwedGroup.COMMITMENTS).map(::of))
+        assertEquals(glance.owedThisMonth.amount, OwedGroup.entries.sumOf { glance.owedTotal(it, today).amount })
+        val split = OwedGroup.entries.flatMap { glance.owedIn(it, today) }.map { it.key }
+        assertEquals(listOf("late-visa", "loan", "overdraft:BANK_B", "plan", "rent", "visa"), split.sorted())
+    }
+
     @Test fun cashIsNeverNegativeEvenWhenEveryAccountIs() {
         val glance = MoneyAtAGlance.from(listOf(balance("BANK_A", "1111", "-40", "0")), emptyList(), null, emptyList(), today, monthEnd)
         assertEquals(Money.of("0", Currency.SAR), glance.cashTotal)

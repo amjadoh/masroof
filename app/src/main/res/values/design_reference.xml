@@ -48,7 +48,6 @@
     <string name="reference_average_unit">%1$s / يوم</string>
     <string name="reference_shortcut_accounts">الحسابات</string>
     <string name="reference_shortcut_cards">البطاقات</string>
-    <string name="reference_shortcut_loans">القروض</string>
     <string name="reference_all_types">كل أنواع الحركات</string>
     <string name="reference_all_sources">كل الحسابات والبطاقات</string>
     <string name="reference_confirm_password">تأكيد كلمة المرور</string>

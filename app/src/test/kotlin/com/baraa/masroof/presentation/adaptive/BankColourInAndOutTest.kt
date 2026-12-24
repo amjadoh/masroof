@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import com.baraa.masroof.application.dashboard.AccountInflow
@@ -41,6 +42,7 @@ import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
 import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
 import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
+import com.baraa.masroof.presentation.dashboard.AccountFace
 import com.baraa.masroof.presentation.dashboard.AccountsSummaryAccountCard
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
@@ -48,15 +50,17 @@ import com.baraa.masroof.presentation.dashboard.CreditCardFace
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailScreen
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.DebitCardSummaryTile
+import com.baraa.masroof.presentation.dashboard.DebitFace
 import com.baraa.masroof.presentation.dashboard.EntitySummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanSummaryTile
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
 import com.baraa.masroof.presentation.dashboard.PrepaidCardSection
+import com.baraa.masroof.presentation.dashboard.PrepaidFace
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
 import com.baraa.masroof.ui.glance.GlanceBank
-import com.baraa.masroof.ui.glance.GlanceBankStrip
+import com.baraa.masroof.ui.glance.GlanceBankBoard
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.ui.theme.MasroofReference
@@ -101,7 +105,10 @@ class BankColourInAndOutTest {
                 "home" to { CreditCardFace(card, null) {} },
                 "visa" to { CreditCardFace(card, null) },
                 "credit-row" to { EntitySummaryCard("بطاقة", bank, colourKey = MasroofGlance.creditKey(bank.id)) {} },
-                "tile" to { GlanceBankStrip(listOf(GlanceBank(bank.id, "ب", "بنك", "1,250.00", null, 1f, doubtful = true)), "", "", {}, {}, allInView = true) },
+                "tile" to { GlanceBankBoard(listOf(GlanceBank(bank.id, "بنك", AnnotatedString("1,250"), "اليوم", doubtful = true)), "", "", {}, {}) },
+                "account-face" to { AccountFace(OwnedAccountUi(bank, "1000", periodSummary = account), autoAdded = false, onClick = {}) },
+                "debit-face" to { DebitFace(debit, null, emptyList(), onClick = {}) },
+                "prepaid-face" to { PrepaidFace(PrepaidCardOverview("p", bank, "0000", "بطاقة", emptyList(), emptySet()), onClick = {}) },
                 "account-row" to { AccountsSummaryAccountCard(OwnedAccountUi(bank, "1000", periodSummary = account), onlyAccountInBank = true, autoAdded = false) {} },
                 "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },
                 "debit-row" to { DebitCardSummaryTile(debit, null) },

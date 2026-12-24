@@ -48,7 +48,6 @@
     <string name="reference_average_unit">%1$s / day</string>
     <string name="reference_shortcut_accounts">Accounts</string>
     <string name="reference_shortcut_cards">Cards</string>
-    <string name="reference_shortcut_loans">Loans</string>
     <string name="reference_all_types">All transaction types</string>
     <string name="reference_all_sources">All accounts and cards</string>
     <string name="reference_confirm_password">Confirm password</string>

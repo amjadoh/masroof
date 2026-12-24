@@ -96,7 +96,7 @@ class CardDuePageTest {
         val wanted = cases.all.map { case -> case.parts.map { (on, amount) -> "${dayText(on)} ${moneyText(amount)}" }.let { line(case.name, it, it.firstOrNull() ?: "nothing", it) } }
         val written = cases.all.map { case ->
             page.open(case, home = true)
-            line(case.name, rows("card-due"), face(), rows("home-upcoming-card"))
+            line(case.name, rows("card-due"), face(), rows("home-upcoming-list"))
         }
         assertEquals(wanted.joinToString("\n"), written.joinToString("\n"))
     }
@@ -277,7 +277,7 @@ class CardDuePageTest {
             draw {
                 CompositionLocalProvider(LocalCardCompanionViewModel provides model) {
                     Column {
-                        if (home) HomeUpcoming(state.glance, {})
+                        if (home) HomeUpcoming(state.glance, {}, open = true)
                         CardDetailScreen(case.card.primary, state, {}, {})
                     }
                 }

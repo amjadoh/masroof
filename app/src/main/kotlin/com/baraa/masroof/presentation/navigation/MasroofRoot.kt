@@ -320,6 +320,22 @@ private fun MasroofContent(
         LaunchedEffect(Unit) { settingsViewModel.loadBankCatalog() }
         androidx.compose.runtime.CompositionLocalProvider(com.baraa.masroof.presentation.settings.LocalSettingsBankNames provides
             settingsState.bankCatalog?.banks.orEmpty().mapNotNull { bank -> bank.displayName?.let { bank.bankId to it } }.toMap()) {
+        // What a payment is of, opened from the home or from the page of them all: Back returns to where it was tapped.
+        val openDue: (com.baraa.masroof.application.dashboard.CommitmentDashboardRow) -> Unit = { row ->
+            when (row.source) {
+                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.CREDIT_CARD ->
+                    openCards(card = row.creditFacilityKey, exitsSummary = true)
+                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.LOAN ->
+                    openLoans(loan = row.loanKey, exitsSummary = true)
+                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
+                    openAccounts()
+                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
+                    openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
+                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->
+                    openSettings(launch = SettingsLaunchRequest(SettingsDestination.CommitmentDetail(id)))
+                }
+            }
+        }
         destinationStateHolder.SaveableStateProvider(top.id) {
         when (top.destination) {
             HomeDestination.Dashboard -> androidx.compose.runtime.CompositionLocalProvider(
@@ -338,6 +354,7 @@ private fun MasroofContent(
                 onOpenSettings = { openSettings() },
                 onImportSms = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
                 onOpenAnalysis = { push(HomeDestination.Analysis) },
+                onOpenDue = openDue,
                 onOpenCommitments = { push(HomeDestination.CommitmentsSummary) },
                 onManageCardsInSettings = {
                     openSettings(
@@ -374,6 +391,7 @@ private fun MasroofContent(
                     onRequestSmsPermission = onRequestPermissions,
                     onRescan = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
                     daily = { dashboardState.spendingTrends?.let { com.baraa.masroof.presentation.dashboard.HomeSpendingTrendSection(it) } },
+                    showBack = false,
                 )
                 if (detailOnTop) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {
                     BackHandler(onBack = closeTransactionDetail)
@@ -403,6 +421,7 @@ private fun MasroofContent(
                 onManageCard = { bank ->
                     openSettings(launch = SettingsLaunchRequest(com.baraa.masroof.presentation.navigation.SettingsDestination.BankCards(bank.id)))
                 },
+                showBack = false,
             )
             HomeDestination.LoansSummary -> LoansSummaryRoute(
                 viewModel = dashboardViewModel,
@@ -419,22 +438,8 @@ private fun MasroofContent(
                 onOpenTransaction = ::openTransaction,
             )
             HomeDestination.CommitmentsSummary -> com.baraa.masroof.presentation.dashboard.CommitmentsSummaryScreen(
-                dashboardState, ::pop, { row ->
-                    when (row.source) {
-                        // Commitment rows always back out of the summary, even when the row has no key.
-                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.CREDIT_CARD ->
-                            openCards(card = row.creditFacilityKey, exitsSummary = true)
-                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.LOAN ->
-                            openLoans(loan = row.loanKey, exitsSummary = true)
-                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
-                            openAccounts()
-                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
-                            openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
-                        com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->
-                            openSettings(launch = SettingsLaunchRequest(SettingsDestination.CommitmentDetail(id)))
-                        }
-                    }
-                }, onOpenPayment = ::openTransaction, actions = dashboardViewModel.owedActions)
+                dashboardState, ::pop, openDue, onOpenPayment = ::openTransaction, actions = dashboardViewModel.owedActions,
+                onOpenLoan = { loan -> openLoans(loan = LoanOwnershipKey.of(loan), exitsSummary = true) }, showBack = false)
             HomeDestination.DailyExpenses -> com.baraa.masroof.presentation.dashboard.DailyExpensesScreen(
                 state = dashboardState, onBack = ::pop,
                 onOpenTransaction = ::openTransaction)

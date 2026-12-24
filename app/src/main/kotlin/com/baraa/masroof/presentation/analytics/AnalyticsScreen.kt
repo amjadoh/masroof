@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -53,22 +52,6 @@ val LocalLabAnalyticsCardsEnabled = staticCompositionLocalOf { true }
     return remember(context) { AnalyticsWorkflow.from(context) }
 }
 
-@Composable fun ForecastCard(onOpen: () -> Unit) {
-    if (!LocalLabAnalyticsCardsEnabled.current) return
-    val workflow = workflow()
-    val state by workflow.state.collectAsState()
-    val value = state.snapshot
-    MasroofCard(Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("lab-forecast-entry")) {
-        MasroofSectionHeader(title = stringResource(R.string.lab_analysis_period), icon = MasroofIcons.analysis,
-            onViewAll = onOpen, viewAllLabel = stringResource(R.string.lab_analysis_open))
-        Status(state)
-        value?.total?.let { Amount(stringResource(R.string.lab_analysis_expected_total), it) }
-        if (value != null && value.total == null) Amount(stringResource(R.string.lab_analysis_actual), value.actual)
-        Text(stringResource(R.string.lab_analysis_sections), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @Composable private fun Status(state: AnalysisUiState) {
     val label = when {
         state.unavailable -> R.string.lab_analysis_failed
@@ -95,7 +78,9 @@ val LocalLabAnalyticsCardsEnabled = staticCompositionLocalOf { true }
 @Composable fun AnalyticsRoute(onBack: () -> Unit, onOpenTransaction: (String) -> Unit,
     onOpenReview: () -> Unit = {}, onRequestSmsPermission: () -> Unit = {}, onRescan: () -> Unit = {},
     /** The daily spending of the shown period, first on the spending tab. */
-    daily: @Composable () -> Unit = {}) {
+    daily: @Composable () -> Unit = {},
+    /** False on the page the bar at the bottom opens. */
+    showBack: Boolean = true) {
     val workflow = workflow()
     val state by workflow.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -190,7 +175,7 @@ val LocalLabAnalyticsCardsEnabled = staticCompositionLocalOf { true }
         }
         return
     }
-    MasroofSecondaryScaffold(stringResource(R.string.lab_analysis_title), onBack,
+    MasroofSecondaryScaffold(stringResource(R.string.lab_analysis_title), onBack.takeIf { showBack },
         stringResource(R.string.lab_analysis_back), actions = {
             IconButton(onClick = { settingsEntry = false; settings = true }, modifier = Modifier.testTag("lab-analysis-settings")) {
                 Icon(MasroofIcons.settings, stringResource(R.string.lab_analysis_settings), Modifier.size(com.baraa.masroof.ui.theme.MasroofIconSizes.appBarAction))

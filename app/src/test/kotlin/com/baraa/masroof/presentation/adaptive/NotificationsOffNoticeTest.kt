@@ -58,7 +58,7 @@ class NotificationsOffNoticeTest {
                                 onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {},
                                 onOpenLoansSummary = {}, onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {},
                                 onRequestSmsPermission = {}, onOpenAppSettings = {}, onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {},
-                                onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> }, onToggleCustomizeQuickExpense = {}, onToggleCustomizeQuickIncome = {},
+                                onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> },
                                 remindersOn = { reminding })
                         }
                     }
