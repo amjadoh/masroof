@@ -32,6 +32,7 @@ import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.common.MasroofNavigationItem
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
 import com.baraa.masroof.presentation.common.ReviewNotificationIconButton
+import com.baraa.masroof.presentation.common.SettingsIconButton
 import com.baraa.masroof.presentation.dashboard.DashboardScreen
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
@@ -95,11 +96,13 @@ class AdaptiveLayoutTest {
 
     @androidx.compose.runtime.Composable
     private fun Home(work: LedgerWork, count: Int) = MasroofScreenBackground(edgeToEdge = true) {
-        MasroofFrame(listOf(MasroofNavigationItem("الرئيسية", MasroofIcons.dashboard, true), MasroofNavigationItem("الحركات", MasroofIcons.recentTransactions, false, badge = count),
-            MasroofNavigationItem("الإعدادات", MasroofIcons.settings, false)), {}, { insets ->
+        MasroofFrame(listOf(MasroofNavigationItem("الرئيسية", MasroofIcons.dashboard, true), MasroofNavigationItem("الفيزا", MasroofIcons.cardPayment, false),
+            MasroofNavigationItem("الالتزامات", MasroofIcons.calendar, false), MasroofNavigationItem("الحركات", MasroofIcons.recentTransactions, false, badge = count),
+            MasroofNavigationItem("التحليل", MasroofIcons.analysis, false)), {}, { insets ->
                 MasroofAppBar("مصروف", Modifier.testTag("header"), insets = insets) {
                     AmountPrivacyIconButton(Modifier.testTag("header-eye"))
                     ReviewNotificationIconButton(3, {}, Modifier.testTag("header-bell"))
+                    SettingsIconButton(0, Modifier.testTag("header-gear")) {}
                 }
             }) {
             Box(Modifier.fillMaxSize().testTag("page")) {
@@ -156,11 +159,11 @@ class AdaptiveLayoutTest {
         }
     }
 
-    @Test fun theHeaderKeepsTheEyeTheBellAndTheNameApart() = windows.forEach { window ->
+    @Test fun theHeaderKeepsTheEyeTheBellTheGearAndTheNameApart() = windows.forEach { window ->
         show(window) {
             val header = bounds("header")
             val name = compose.onNodeWithText("مصروف").fetchSemanticsNode().boundsInRoot
-            val parts = listOf(bounds("header-eye"), bounds("header-bell"), name)
+            val parts = listOf(bounds("header-eye"), bounds("header-bell"), bounds("header-gear"), name)
             parts.forEach { assertTrue("$window $it in $header", it.width > 0f && it.left >= header.left && it.right <= header.right) }
             for (a in parts.indices) for (b in a + 1 until parts.size) assertTrue("$window ${parts[a]} ${parts[b]}", !parts[a].overlaps(parts[b]))
         }

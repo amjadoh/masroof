@@ -125,7 +125,7 @@ private fun <T> OwedInTurn(glance: MoneyAtAGlance?, items: List<T>, due: (T) -> 
     }
     Tiles(now, tile)
     if (after.isNotEmpty()) {
-        until?.let { Quiet(AppDigits.display(stringResource(R.string.owed_after, dayAndMonth(it)))) }
+        until?.let { Quiet(AppDigits.display(stringResource(R.string.owed_after, dayAndMonth(it))), Modifier.testTag("owed-after")) }
         Tiles(after, tile)
     }
 }
@@ -136,7 +136,7 @@ private fun <T> Tiles(items: List<T>, tile: @Composable (T) -> Unit) {
 }
 
 @Composable
-private fun Quiet(text: String) = MasroofText(text, style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Quiet(text: String, modifier: Modifier = Modifier) = MasroofText(text, modifier, style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** The installments the app expects for this loan, the nearest first. */
 internal fun DashboardUiState.duesOf(loan: LoanOverview): List<CommitmentDue> {

@@ -1,0 +1,223 @@
+package com.baraa.masroof.presentation.adaptive
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
+import com.baraa.masroof.R
+import com.baraa.masroof.application.commitment.OwedItemActions
+import com.baraa.masroof.application.dashboard.LoanMarkStore
+import com.baraa.masroof.presentation.common.AmountPrivacyIconButton
+import com.baraa.masroof.presentation.common.MasroofAppBar
+import com.baraa.masroof.presentation.common.MasroofFrame
+import com.baraa.masroof.presentation.common.MasroofIcons
+import com.baraa.masroof.presentation.common.MasroofNavigationItem
+import com.baraa.masroof.presentation.common.MasroofScreenBackground
+import com.baraa.masroof.presentation.common.ReviewNotificationIconButton
+import com.baraa.masroof.presentation.common.SettingsIconButton
+import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
+import com.baraa.masroof.presentation.dashboard.AccountsSummaryScreen
+import com.baraa.masroof.presentation.dashboard.CardDetailScreen
+import com.baraa.masroof.presentation.dashboard.CardsSummaryScreen
+import com.baraa.masroof.presentation.dashboard.CommitmentsSummaryScreen
+import com.baraa.masroof.presentation.dashboard.DashboardScreen
+import com.baraa.masroof.presentation.dashboard.LoanDetailScreen
+import com.baraa.masroof.presentation.locale.AppLocaleContext
+import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
+import com.baraa.masroof.ui.theme.MasroofTheme
+import java.io.File
+import java.math.BigDecimal
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The home and the pages behind its cards, on one set of invented data: a figure is the same on the home and on the page that
+ * explains it, the cards of a page are of one size, and nothing is cut at any size the owner's phone has.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SummaryPagesTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private data class Window(val width: Int, val height: Int, val font: Float = 1f, val dark: Boolean = true)
+    private class Page(val name: String, val tab: Int, val body: @Composable () -> Unit)
+
+    private val state = InventedHome.full()
+    private val actions = OwedItemActions(LoanMarkStore.NONE, null, null, ZoneId.systemDefault())
+    private val home = Page("home", 0) {
+        DashboardScreen(state = state, onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
+            onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {},
+            onOpenLoansSummary = {}, onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {},
+            onRequestSmsPermission = {}, onOpenAppSettings = {}, onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {},
+            onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> })
+    }
+    private val visa = Page("visa", 1) { CardsSummaryScreen(state, {}, {}, {}, emptyMap(), showBack = false) }
+    private val owed = Page("owed", 2) { CommitmentsSummaryScreen(state, {}, {}, actions = actions, showBack = false) }
+    private val accounts = Page("accounts", 0) { AccountsSummaryScreen(state, {}, {}) }
+    private val pages = listOf(home, visa, owed, accounts,
+        Page("account", 0) { AccountDetailScreen(state.ownedAccounts.first(), state, {}, {}) },
+        Page("card", 1) { CardDetailScreen(state.creditFacilities!!.facilities.first().primary, state, {}, {}) },
+        Page("loan", 2) { LoanDetailScreen(state.loansOverview!!.loans.first(), state, {}, {}, actions) })
+    private val folded = Window(353, 792)
+
+    private fun show(window: Window, page: Page, body: (ActivityScenario<ComponentActivity>) -> Unit) {
+        RuntimeEnvironment.setQualifiers("ar-ldrtl-w${window.width}dp-h${window.height}dp-${if (window.width > window.height) "land" else "port"}-xxhdpi")
+        RuntimeEnvironment.setFontScale(window.font)
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+                activity.setContent {
+                    val arabic = AppLocaleContext.wrap(LocalContext.current, "ar")
+                    CompositionLocalProvider(LocalContext provides arabic, LocalConfiguration provides arabic.resources.configuration,
+                        LocalSettingsBankNames provides InventedHome.names) { MasroofTheme(darkTheme = window.dark) { Frame(page) } }
+                }
+            }
+            compose.waitForIdle()
+            scenario.onActivity { activity ->
+                ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 36 * DENSITY, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 24 * DENSITY)).build())
+            }
+            compose.waitForIdle()
+            body(scenario)
+        }
+    }
+
+    @Composable
+    private fun Frame(page: Page) = MasroofScreenBackground(edgeToEdge = true) {
+        val tabs = listOf(R.string.approved_nav_home to MasroofIcons.dashboard, R.string.nav_visa to MasroofIcons.cardPayment, R.string.approved_commitments to MasroofIcons.calendar,
+            R.string.approved_nav_transactions to MasroofIcons.recentTransactions, R.string.nav_analysis to MasroofIcons.analysis)
+        MasroofFrame(tabs.mapIndexed { index, (label, icon) -> MasroofNavigationItem(stringResource(label), icon, index == page.tab) }, {}, { insets ->
+            MasroofAppBar(stringResource(R.string.app_name), insets = insets) {
+                AmountPrivacyIconButton()
+                ReviewNotificationIconButton(3, {})
+                SettingsIconButton(0) {}
+            }
+        }) { Box(Modifier.fillMaxSize().testTag("page")) { page.body() } }
+    }
+
+    private fun rect(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+    private fun nodes(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+    private fun texts(node: SemanticsNode): List<String> =
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text.filterNot { c -> c.category == CharCategory.FORMAT } } + node.children.flatMap(::texts)
+
+    /** The first text of the node that is a figure and nothing else. */
+    private fun figure(node: SemanticsNode): BigDecimal =
+        texts(node).first { FIGURE.matches(it) }.replace(",", "").let(::BigDecimal)
+
+    /** Regression (the owner, 2026-12-24): numbers here and there confuse. What a card on the home says is what its page says. */
+    @Test fun aFigureOnTheHomeIsTheFigureOfItsPage() {
+        val outside = mutableMapOf<String, BigDecimal>()
+        show(folded, home) { listOf("visa", "commitments", "loans").forEach { outside[it] = figure(nodes("home-owed-$it").single()) } }
+        val inside = mutableMapOf<String, BigDecimal>()
+        show(folded, visa) { inside["visa"] = figure(nodes("visa-owed").single()) }
+        show(folded, owed) { listOf("commitments", "loans").forEach { inside[it] = figure(nodes("owed-$it").single()) } }
+        assertEquals(outside, inside)
+        assertTrue("$outside", outside.values.all { it.signum() > 0 })
+    }
+
+    /** Under each heading the cards that make up its figure come first, and they add up to it. */
+    @Test fun theCardsUnderAHeadingAddUpToIt() = show(folded, owed) {
+        val after = nodes("owed-after").map { rect(it).top }
+        for ((heading, tag) in listOf("owed-commitments" to "owed-tile", "owed-loans" to "loan-tile")) {
+            val top = rect(nodes(heading).single()).bottom
+            val tiles = nodes(tag).map { rect(it).top to figure(it) }.filter { it.first >= top }.sortedBy { it.first }
+            val line = after.filter { it > top }.minOrNull() ?: Float.MAX_VALUE
+            assertEquals(heading, figure(nodes(heading).single()).toDouble(), tiles.filter { it.first < line }.sumOf { it.second }.toDouble(), 0.001)
+        }
+    }
+
+    /** Regression (the owner, 2026-12-24): cards of one size, on a page and from page to page. */
+    @Test fun theCardsOfAPageAreOfOneSize() {
+        fun sizes(tag: String) = nodes(tag).map { it.size.width to it.size.height }
+        val faces = mutableListOf<Pair<Int, Int>>()
+        show(folded, visa) { faces += sizes("credit-card-face").also { assertEquals(3, it.size) } }
+        show(folded, accounts) { faces += sizes("account-face").also { assertTrue(it.size >= 6) } }
+        assertEquals("$faces", 1, faces.distinct().size)
+        val wide = mutableListOf<Pair<Int, Int>>()
+        show(folded, home) { wide += sizes("home-upcoming-card") }
+        show(folded, owed) { wide += sizes("owed-tile") + sizes("loan-tile") + sizes("owed-unseen-tile") }
+        assertEquals("$wide", 1, wide.distinct().size)
+    }
+
+    /** Text is never cut in height, and a figure is never shortened, at any font the owner can choose. */
+    @Test fun noTextIsCut() {
+        val problems = mutableListOf<String>()
+        for (window in listOf(folded, folded.copy(font = 1.3f), folded.copy(font = 2f), Window(784, 724))) for (page in pages) show(window, page) {
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+                val results = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+                results.forEach { text ->
+                    val written = text.layoutInput.text.text
+                    if (text.didOverflowHeight) problems += "${page.name} $window cut in height: $written"
+                    if (written.any(Char::isDigit) && (0 until text.lineCount).any(text::isLineEllipsized)) problems += "${page.name} $window shortened: $written"
+                }
+            }
+        }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    /** Pictures of every page for a person to look at, in the test reports. Invented data only. */
+    @Test fun picturesForReview() {
+        val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
+        val windows = listOf(folded, folded.copy(dark = false), folded.copy(font = 1.3f), folded.copy(font = 2f), Window(784, 724), Window(784, 724, dark = false))
+        for (window in windows) for (page in pages) show(window, page) { scenario ->
+            fun picture(part: Int) = scenario.onActivity { activity ->
+                val view = activity.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(bitmap))
+                File(folder, "page-${page.name}-${window.width}-${window.font}-${if (window.dark) "dark" else "light"}-$part.png").outputStream()
+                    .use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
+            picture(1)
+            val scroll = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            for (part in 2..3) {
+                val last = scroll.fetchSemanticsNodes().lastIndex
+                val range = scroll.fetchSemanticsNodes()[last].config[SemanticsProperties.VerticalScrollAxisRange]
+                if (range.value() >= range.maxValue()) break
+                scroll[last].performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, (window.height - 220f) * DENSITY) }
+                compose.waitForIdle()
+                picture(part)
+            }
+        }
+    }
+
+    private companion object {
+        const val DENSITY = 3
+        val FIGURE = Regex("[0-9][0-9,]*(\\.[0-9]+)?")
+    }
+}
