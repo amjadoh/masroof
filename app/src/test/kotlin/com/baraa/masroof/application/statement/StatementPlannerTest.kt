@@ -303,6 +303,18 @@ class StatementPlannerTest {
         assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.INCOME), rest.map { it.type })
     }
 
+    /** Regression: "سلفة" in the note of a friend's transfer, or his name being Tamara, made his money a financing. */
+    @Test
+    fun aPersonsTransferIsIncomeWhateverItsNoteSays() {
+        val lines = arrayOf(line(5, "500.00", "حوالة واردة محمد التجربة سلفة"), line(6, "700.00", "INWARD TRANSFER TAMARA TEST"))
+        val added = plan(listOf(statement(main, *lines))).added
+        assertEquals(List(2) { FinancialTransactionType.EXTERNAL_TRANSFER_IN }, added.map { it.type })
+        // Told by a message first, the line's words do not take it from him either.
+        val told = tx("told", "500.00", 5, FinancialTransactionType.EXTERNAL_TRANSFER_IN).copy(sourceContainerId = null,
+            destinationContainerId = main.containerId, merchant = null, counterparty = "تمارا التجربة")
+        assertTrue(plan(listOf(statement(main, line(5, "500.00", "INWARD TRANSFER EMKAN FINANCE"))), told).corrected.isEmpty())
+    }
+
     @Test
     fun aTransferToTheOwnerHimselfIsNoSpendingAndOneToHisChildIs() {
         val him = "Fahad Salem Testfamily"

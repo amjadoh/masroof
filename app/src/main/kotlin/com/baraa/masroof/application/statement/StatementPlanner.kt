@@ -579,7 +579,7 @@ class StatementPlanner(private val zone: ZoneId) {
 
         /** Money in that its line words as a plain transfer, or as nothing at all, from a finance company: the financing itself. */
         private fun fromALender(line: StatementLine): Boolean = line.signed.signum() > 0 && !line.account.card &&
-            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isFinanceCompany(StatementLineReading.name(line.entry))
+            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isLender(StatementLineReading.name(line.entry))
 
         private fun onAccount(tx: FinancialTransaction, line: StatementLine): FinancialTransaction =
             if (line.signed.signum() < 0) tx.copy(sourceContainerId = line.account.containerId) else tx.copy(destinationContainerId = line.account.containerId)
@@ -683,7 +683,7 @@ class StatementPlanner(private val zone: ZoneId) {
          * name, so only then does a line's wording make what came in cash of his own or a financing.
          */
         fun namesNoOther(tx: FinancialTransaction, ownerNames: Set<String>): Boolean =
-            tx.counterparty.isNullOrBlank() || FinanceCompanyPolicy.isFinanceCompany(tx.counterparty) ||
+            tx.counterparty.isNullOrBlank() || FinanceCompanyPolicy.isLender(tx.counterparty) ||
                 ownerNames.any { TransactionMatcher.sameHolderName(tx.counterparty, it) }
 
         const val PLAN_CATEGORY = "statement:installment-plan"

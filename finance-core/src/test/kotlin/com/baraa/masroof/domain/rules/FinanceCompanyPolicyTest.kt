@@ -83,6 +83,17 @@ class FinanceCompanyPolicyTest {
         assertEquals(FinanceCompanyPolicy.asRepayment(payment), FinanceCompanyPolicy.classify(payment))
     }
 
+    /** Regression: a person called Tamara, or "سلفة" written beside a transfer, took that money out of the month's income. */
+    @Test
+    fun aPersonWhoseNameOrNoteSoundsLikeALenderStillSendsIncome() {
+        fun from(name: String) = tx(FinancialTransactionType.EXTERNAL_TRANSFER_IN, counterparty = name, source = null)
+            .copy(destinationContainerId = "account:BANK_SNB:1111")
+        for (name in listOf("تمارا سالم التجربة", "حوالة واردة محمد التجربة سلفة", "TAMARA TEST PERSON", "محمد التجربة قسط إمكان"))
+            assertEquals(from(name), FinanceCompanyPolicy.classify(from(name)), name)
+        for (name in listOf("تمارا", "شركة تمارا", "TAMARA FINANCE", "EMKAN FINANCE", "شركة إمكان للتمويل", "تمويل الأولى", "TABBY"))
+            assertEquals(FinanceCompanyPolicy.FUNDED, FinanceCompanyPolicy.classify(from(name)).categoryId, name)
+    }
+
     @Test
     fun aDebitInsideTheFinancingIsMarkedAndTheMarkComesOffWhole() {
         val fee = tx(FinancialTransactionType.FEE)

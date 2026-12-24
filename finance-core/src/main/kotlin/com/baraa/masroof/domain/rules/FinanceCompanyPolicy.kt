@@ -32,7 +32,12 @@ object FinanceCompanyPolicy {
         "tamweel aloula", "تمويل الاولى", "murabaha marina", "مرابحه مرنه", "saudi home loans", "dar al tamleek",
         "دار التمليك", "al amthal", "الامثل للتمويل", "sulfah", "سلفه", "madfu", "mispay", "ميس باي", "spotii",
         "d360 finance", "تمويل d360", "تمويل دال",
-    )
+    ).map(::fold)
+
+    /** Names that are also a person's name or an everyday word: alone inside a longer text they do not make its sender a company. */
+    private val EVERYDAY = listOf("emkan", "امكان", "tamara", "تمارا", "tasheel", "al yusr", "alyusr", "اليسر", "amlak", "bidaya",
+        "sulfah", "سلفه", "madfu").map(::fold).toSet()
+    private val COMPANY_WORDS = listOf("شركه", "مؤسسه", "finance", "financing", "company", "co")
     private val GENERIC = listOf("للتمويل", "شركه تمويل", "تمويليه", "finance co", "financing co", "finance company")
     private val NOT_LENDERS = listOf("ministry", "وزاره")
 
@@ -46,6 +51,18 @@ object FinanceCompanyPolicy {
         return NAMES.any { containsWord(folded, it) } || GENERIC.any { it in folded }
     }
 
+    /**
+     * True when [name], who sent money, is a finance company. It asks for more than [isFinanceCompany]: money from a person is
+     * income whatever it was for (D-010), and a person may be called Tamara, or have "سلفة" or a lender's name written
+     * beside his transfer. Such a name counts when it is all that is said, or when a company's word stands with it.
+     */
+    fun isLender(name: String?): Boolean {
+        if (!isFinanceCompany(name)) return false
+        val folded = fold(name.orEmpty())
+        return GENERIC.any { it in folded } || COMPANY_WORDS.any { containsWord(folded, it) } ||
+            NAMES.any { it == folded || it !in EVERYDAY && containsWord(folded, it) }
+    }
+
     /** [transaction] as what money to a finance company ([asRepayment]) or from one ([asFunding]) is; otherwise unchanged. */
     fun classify(transaction: FinancialTransaction, otherNames: List<String> = emptyList(), salary: Boolean = false): FinancialTransaction =
         asRepayment(transaction, otherNames).let { if (salary) it else asFunding(it) }
@@ -56,7 +73,7 @@ object FinanceCompanyPolicy {
      */
     fun asFunding(transaction: FinancialTransaction): FinancialTransaction =
         if (transaction.type != FinancialTransactionType.EXTERNAL_TRANSFER_IN || transaction.destinationContainerId == null ||
-            listOf(transaction.counterparty, transaction.merchant).none(::isFinanceCompany)) transaction
+            listOf(transaction.counterparty, transaction.merchant).none(::isLender)) transaction
         else transaction.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED)
 
     /**
