@@ -1255,7 +1255,7 @@ class AppContainer(
             // The restored ledger may come from an older version: it is corrected once, like an updated one.
             beforeImportedInstall = {
                 appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).edit().remove(HISTORY_CORRECTED).remove(WAITING_READ_WITH)
-                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).remove(LEARNED_BANKS_READ).remove(LEARNED_BANKS_FAILURES)
+                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).remove(LEARNED_BANKS_READ)
                     .remove(UPDATE_COPY_VERSION).remove(UPDATE_COPY).remove(UPDATE_WENT_BACK).commit()
             },
             // What uploaded statements did is about the ledger that left; uploaded again, they match this one line for line.
@@ -1718,17 +1718,14 @@ class AppContainer(
                 // Stored by a reading that was stopped before anything was worked out from them.
                 if (result.duplicates > 0) refreshDerivedState()
                 if (result.inserted + result.duplicates > 0) maintenanceCompletionSignal.notifyCompleted()
-                val closed = result.failure is com.baraa.masroof.application.sms.SmsScanFailure.PermissionDenied ||
+                val incomplete = result.failed > 0 || result.failure is com.baraa.masroof.application.sms.SmsScanFailure.PermissionDenied ||
                     result.failure is com.baraa.masroof.application.sms.SmsScanFailure.ProviderError
-                // A message that fails every time does not have the whole inbox read at every start for good.
-                val failures = preferences.getInt(LEARNED_BANKS_FAILURES, 0) + 1
-                if (closed || result.failed > 0 && failures < HISTORY_MAX_FAILURES) {
-                    if (!closed) preferences.edit().putInt(LEARNED_BANKS_FAILURES, failures).commit()
+                if (incomplete) {
                     appLogService.warn(AppLogCategories.SCAN, "Older messages of a new bank not all read: tried again at the next start")
                     return
                 }
             }
-            preferences.edit().putStringSet(LEARNED_BANKS_READ, read + banks).remove(LEARNED_BANKS_FAILURES).commit()
+            preferences.edit().putStringSet(LEARNED_BANKS_READ, read + banks).commit()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1864,9 +1861,6 @@ internal val BANKS_LEARNED_LATER = setOf("BANK_ALRAJHI")
 
 /** The ones of [BANKS_LEARNED_LATER] whose older messages were read into this ledger. */
 private const val LEARNED_BANKS_READ = "learned_banks_read"
-
-/** How many starts found a message of theirs that could not be stored. */
-private const val LEARNED_BANKS_FAILURES = "learned_banks_failures"
 
 /** Raised when a change of the reading or posting rules must also reach movements already posted. */
 private const val HISTORY_CORRECTION_VERSION = 1

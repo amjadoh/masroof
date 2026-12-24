@@ -334,15 +334,17 @@ class StatementLateMessagesTest {
     /** Regression: cash from his card and a financing paid out to him became income as soon as their old message was read. */
     @Test fun moneyOnlyTheStatementKnowsIsNoIncomeStaysSoWhicheverCameFirst() {
         val lines = csv(A, "2026-10-05,CREDIT,1000.00,ايداع من بطاقة ائتمان", "2026-10-07,CREDIT,5000.00,ايداع مبلغ تمويل شخصي", "2026-10-09,CREDIT,700.00,تمويل",
-            "2026-10-11,CREDIT,300.00,حوالة واردة")
+            "2026-10-11,CREDIT,300.00,حوالة واردة", "2026-10-13,CREDIT,450.00,حوالة واردة قسط ايجار")
         suspend fun messages(c: AppContainer) {
             c.message("cash", EXTERNAL_TRANSFER_IN, "1000.00", 5, destination = A.id)
             c.message("paid-out", EXTERNAL_TRANSFER_IN, "5000.00", 7, destination = A.id, from = "شركة إمكان للتمويل")
             // Someone who sends him money for his financing: his message names the sender, and it is income (D-010).
             c.message("person", EXTERNAL_TRANSFER_IN, "700.00", 9, destination = A.id, from = "شخص غيره للتجربة")
             c.message("plain", EXTERNAL_TRANSFER_IN, "300.00", 11, destination = A.id)
+            // However short the name, and whatever word stands in his line.
+            c.message("rent", EXTERNAL_TRANSFER_IN, "450.00", 13, destination = A.id, from = "سعد علي")
         }
-        val told = listOf("tx-cash" to SELF_TRANSFER, "tx-paid-out" to FinancialTransactionType.ADJUSTMENT, "tx-person" to EXTERNAL_TRANSFER_IN, "tx-plain" to EXTERNAL_TRANSFER_IN)
+        val told = listOf("tx-cash" to SELF_TRANSFER, "tx-paid-out" to FinancialTransactionType.ADJUSTMENT, "tx-person" to EXTERNAL_TRANSFER_IN, "tx-plain" to EXTERNAL_TRANSFER_IN, "tx-rent" to EXTERNAL_TRANSFER_IN)
         suspend fun check(c: AppContainer, order: String) {
             assertEquals(order, told, c.rows().map { it.id to it.type })
             assertEquals(order, StatementPlanner.FUNDED_CATEGORY, c.rows().single { it.id == "tx-paid-out" }.categoryId)

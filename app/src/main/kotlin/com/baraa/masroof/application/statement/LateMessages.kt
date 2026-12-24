@@ -13,7 +13,6 @@ import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.repository.FinancialTransactionRepository
-import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import com.baraa.masroof.domain.statement.StatementCoverage
 import com.baraa.masroof.domain.statement.StatementMatchPolicy.QualifiedAccount
 import kotlinx.coroutines.NonCancellable
@@ -147,7 +146,7 @@ internal class LateMessages(
     private fun joined(message: FinancialTransaction, row: FinancialTransaction?, taken: List<StoredEnd>, ownerNames: Set<String>, wholeInside: Boolean): FinancialTransaction {
         // What the owner made of the row since is his word, and it goes with it.
         val renamed = row != null && journal.applied().firstNotNullOfOrNull { upload -> upload.added.firstOrNull { it.id == row.id } }?.let { !same(row, it) } == true
-        val known = row != null && knowsBetter(row, message, ownerNames)
+        val known = row != null && knowsBetter(row, message, taken, ownerNames)
         fun end(out: Boolean) = taken.firstOrNull { it.signed.startsWith("-") == out }?.toDomain()?.account?.containerId
         val source = message.sourceContainerId ?: row?.sourceContainerId ?: end(true)
         val destination = message.destinationContainerId ?: row?.destinationContainerId ?: end(false)
@@ -155,20 +154,21 @@ internal class LateMessages(
             // A line that holds a transfer and its fee stands for the message's two rows as they are.
             amount = if (wholeInside) message.amount else Money(BigDecimal(taken.first().signed).abs(), Currency.SAR),
             type = if (row != null && (renamed || known || row.sourceContainerId != null && row.destinationContainerId != null)) row.type else worded(message, taken),
-            categoryId = if (renamed || known) row?.categoryId else message.categoryId, sourceContainerId = source, destinationContainerId = destination)
+            categoryId = if (renamed || known) row.categoryId else message.categoryId, sourceContainerId = source, destinationContainerId = destination)
     }
 
     /**
      * Money of his own that only changed place, and a financing paid out to him: the statement can tell, where a message can
-     * only say that money came or went. One that names someone else in full is right all the same.
+     * only say that money came or went. One that names who sent it is right all the same.
      */
-    private fun knowsBetter(row: FinancialTransaction, message: FinancialTransaction, ownerNames: Set<String>): Boolean {
+    private fun knowsBetter(row: FinancialTransaction, message: FinancialTransaction, taken: List<StoredEnd>, ownerNames: Set<String>): Boolean {
         if (message.type !in SAID_TO_MOVE) return false
-        val another = StatementPlanner.namesAnother(message, ownerNames)
+        val unnamed = StatementPlanner.namesNoOther(message, ownerNames)
+        val cash = taken.any { it.kind == StatementLineKind.CASH_DEPOSIT.name }
         val otherEnd = if (row.sourceContainerId != null) message.destinationContainerId else message.sourceContainerId
         return when (row.type) {
-            FinancialTransactionType.SELF_TRANSFER -> otherEnd == null && !another
-            FinancialTransactionType.ADJUSTMENT -> row.categoryId == StatementPlanner.FUNDED_CATEGORY && (!another || FinanceCompanyPolicy.isFinanceCompany(message.counterparty))
+            FinancialTransactionType.SELF_TRANSFER -> otherEnd == null && if (cash) unnamed else !StatementPlanner.namesAnother(message, ownerNames)
+            FinancialTransactionType.ADJUSTMENT -> row.categoryId == StatementPlanner.FUNDED_CATEGORY && unnamed
             else -> false
         }
     }

@@ -586,6 +586,7 @@ class StatementPlanner(private val zone: ZoneId) {
             val named = own(line)?.takeUnless { toldElsewhere(line, it.account.containerId) }
             val otherEnd = if (out) tx.destinationContainerId else tx.sourceContainerId
             val his = !namesAnother(tx, facts.ownerNames)
+            val unnamed = namesNoOther(tx, facts.ownerNames)
             return when {
                 line.kind == StatementLineKind.TRANSFER && named?.sure == true && otherEnd == null -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null,
                     sourceContainerId = if (out) tx.sourceContainerId else named.account.containerId, destinationContainerId = if (out) named.account.containerId else tx.destinationContainerId)
@@ -593,9 +594,8 @@ class StatementPlanner(private val zone: ZoneId) {
                 otherEnd == null && sentByHim(line) != null && his ->
                     tx.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = sentByHim(line)?.from, categoryId = null)
                 // Its message could only say it came in: cash of his own, or a financing paid out to him, is no income.
-                !out && line.kind == StatementLineKind.CASH_DEPOSIT && otherEnd == null && his -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
-                !out && line.kind == StatementLineKind.LOAN && (his || FinanceCompanyPolicy.isFinanceCompany(tx.counterparty)) ->
-                    tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
+                !out && line.kind == StatementLineKind.CASH_DEPOSIT && otherEnd == null && unnamed -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
+                !out && line.kind == StatementLineKind.LOAN && unnamed -> tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
                 line.kind == StatementLineKind.CARD_PAYMENT && out && named != null ->
                     tx.copy(type = FinancialTransactionType.CREDIT_CARD_PAYMENT, destinationContainerId = named.account.containerId, categoryId = null)
                 line.kind == StatementLineKind.CASH_WITHDRAWAL && out -> tx.copy(type = FinancialTransactionType.CASH_WITHDRAWAL, destinationContainerId = null)
@@ -670,6 +670,14 @@ class StatementPlanner(private val zone: ZoneId) {
         /** A message that names someone else in full knows whose money it was better than the wording of a line. */
         fun namesAnother(tx: FinancialTransaction, ownerNames: Set<String>): Boolean =
             TransactionMatcher.isFullHolderName(tx.counterparty) && ownerNames.none { TransactionMatcher.sameHolderName(tx.counterparty, it) }
+
+        /**
+         * Nobody is named but the owner or a finance company. Money from anyone else is income (D-010), however short the
+         * name, so only then does a line's wording make what came in cash of his own or a financing.
+         */
+        fun namesNoOther(tx: FinancialTransaction, ownerNames: Set<String>): Boolean =
+            tx.counterparty.isNullOrBlank() || FinanceCompanyPolicy.isFinanceCompany(tx.counterparty) ||
+                ownerNames.any { TransactionMatcher.sameHolderName(tx.counterparty, it) }
 
         const val PLAN_CATEGORY = "statement:installment-plan"
         /** The owner's own payment as it reaches the financing's account; it was counted where it left. */
