@@ -9,8 +9,8 @@
 | الراجحي (المرسل AlRajhiBank): شراء، حوالات، سداد، قسط شركة تمويل | جزئي (T-003): القوالب جاهزة، ينقص القبول على قاعدة الجوال | `AlRajhiMessagesTest`، `FiveBankSmsTest`، `BankSmsAdapterContractTest` |
 | القرار التلقائي وسجله والتراجع (D-001) | شغّال | `AutoReviewPolicyTest` و`AutoReviewWorkflowTest` و`AutoDecisionStoreTest` |
 | الكاش وأرصدة البنوك والمستحق والجاي | شغّال | `MoneyAtAGlanceTest`، `CommitmentDuesTest`، ثم الأرقام على قاعدة الجوال |
-| البطاقات (الائتمانية والمدى والمسبقة) ومستحق الكشف | شغّال | `CardStatementDueTest`، `CreditCardOverviewBuilderTest` |
-| القروض والأقساط ومواعيدها وأرشفة المسدد (D-006) والتذكير | شغّال | `CommitmentDueRemindersTest`، `CommitmentPaymentAttributionTest` |
+| البطاقات (الائتمانية والمدى والمسبقة) ومستحق الكشف | شغّال | `CardStatementDueTest`، `CardDueMatchTest`، `CardDuePageTest`، `CreditCardOverviewBuilderTest` |
+| القروض والأقساط ومواعيدها وأرشفة المسدد (D-006) والتذكير | شغّال | `CommitmentDueRemindersTest`، `PaymentNotificationsTest`، `ReminderDaysTest`، `NotificationsOffNoticeTest`، `CommitmentPaymentAttributionTest` |
 | استيراد الكشوف PDF وCSV وتطبيقها بلمسة مع تراجع (D-005) | شغّال | `StatementPlannerTest`، `StatementUploadsTest`، `StatementLateMessagesTest` |
 | بنك بدون رسائل (D360) بالكشف | شغّال | اختبارات الكشف + القبول على القاعدة |
 | تصحيح القديم مرة وحدة بعد التحديث، ونسخة رجوع قبله | شغّال | `HistoryCorrectionTest`، ومدة التصحيح على الجوال |
