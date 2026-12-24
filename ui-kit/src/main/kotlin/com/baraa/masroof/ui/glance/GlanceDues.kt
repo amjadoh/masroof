@@ -93,10 +93,10 @@ fun GlanceDueRuler(dues: List<GlanceDue>, startLabel: String, endLabel: String, 
     }
 }
 
-/** The ruler alone, as high as one line of a figure: the wide card it stands in names its ends itself. */
+/** The ruler alone, as high as one line of a figure: the wide card it stands in, on [surface], names its ends itself. */
 @Composable
-fun GlanceDueLine(dues: List<GlanceDue>, modifier: Modifier = Modifier) =
-    DueLine(dues, MasroofThemeExtras.extendedColors.cardSurface, modifier.fillMaxWidth().height(MasroofGlance.lineRulerHeight).clearAndSetSemantics { })
+fun GlanceDueLine(dues: List<GlanceDue>, modifier: Modifier = Modifier, surface: Color = MasroofThemeExtras.extendedColors.cardSurface) =
+    DueLine(dues, surface, modifier.fillMaxWidth().height(MasroofGlance.lineRulerHeight).clearAndSetSemantics { })
 
 @Composable
 private fun DueLine(dues: List<GlanceDue>, surface: Color, modifier: Modifier) {

@@ -86,23 +86,59 @@ internal fun HomeOwed(glance: MoneyAtAGlance?, onOpenVisa: () -> Unit, onOpenCom
     Column(modifier.fillMaxWidth().testTag("home-owed"), verticalArrangement = Arrangement.spacedBy(MasroofGlance.boardGap)) {
         GlanceSumLine(owedUntilLabel(until))
         GlanceBoard {
-            for ((group, name) in listOf(OwedGroup.VISA to R.string.nav_visa, OwedGroup.COMMITMENTS to R.string.approved_commitments,
-                OwedGroup.LOANS to R.string.dashboard_loans_summary_screen_title)) {
-                val dues = glance.owedIn(group, today)
-                val late = dues.any { it.state == DueState.OVERDUE }
+            for (group in listOf(OwedGroup.VISA, OwedGroup.COMMITMENTS, OwedGroup.LOANS)) {
+                val (note, late) = owedNote(glance.owedIn(group, today))
                 val colours = owedColours(group)
-                GlanceTile(stringResource(name), tileMoney(glance.owedTotal(group, today)),
-                    when {
-                        late -> stringResource(R.string.owed_has_late)
-                        dues.isEmpty() -> stringResource(R.string.owed_nothing)
-                        else -> AppDigits.display(pluralStringResource(R.plurals.owed_payments, dues.size, dues.size))
-                    },
-                    colours, Modifier.testTag("home-owed-${group.name.lowercase()}"),
+                GlanceTile(stringResource(group.title), tileMoney(glance.owedTotal(group, today)), note, colours,
+                    Modifier.testTag("home-owed-${group.name.lowercase()}"),
                     noteColor = if (late) MasroofThemeExtras.extendedColors.outflow else colours.inkMuted,
                     onClick = if (group == OwedGroup.VISA) onOpenVisa else onOpenCommitments)
             }
         }
     }
+}
+
+private val OwedGroup.title: Int get() = when (this) {
+    OwedGroup.VISA -> R.string.nav_visa
+    OwedGroup.COMMITMENTS -> R.string.approved_commitments
+    OwedGroup.LOANS -> R.string.dashboard_loans_summary_screen_title
+}
+
+/** How many payments make up a group's sum, or that one of them is late, and whether it is. */
+@Composable
+private fun owedNote(dues: List<CommitmentDue>): Pair<String, Boolean> = when {
+    dues.any { it.state == DueState.OVERDUE } -> stringResource(R.string.owed_has_late) to true
+    dues.isEmpty() -> stringResource(R.string.owed_nothing) to false
+    else -> AppDigits.display(pluralStringResource(R.plurals.owed_payments, dues.size, dues.size)) to false
+}
+
+/**
+ * What a group's page opens with: its card on the home page, wide, saying the same name, figure and note, with the group's
+ * own payments of the next 30 days on the line. A period that is over asks for nothing, so there it is only the name.
+ */
+@Composable
+internal fun OwedHeader(group: OwedGroup, glance: MoneyAtAGlance?, modifier: Modifier = Modifier) {
+    val tagged = modifier.testTag("owed-${group.name.lowercase()}")
+    val until = glance?.owedUntil
+    if (until == null) {
+        GlanceSumLine(stringResource(group.title), tagged)
+        return
+    }
+    val today = LocalDate.now()
+    val (note, late) = owedNote(glance.owedIn(group, today))
+    val colours = owedColours(group)
+    GlanceWideTile(
+        mark = stringResource(group.title),
+        amount = tileMoney(glance.owedTotal(group, today)),
+        note = note,
+        title = owedUntilLabel(until),
+        colours = colours,
+        modifier = tagged,
+        noteColor = if (late) MasroofThemeExtras.extendedColors.outflow else colours.inkMuted,
+        start = stringResource(R.string.home_due_today),
+        end = AnnotatedString(AppDigits.display(stringResource(R.string.home_upcoming_day30))),
+        middle = { GlanceDueLine(glance.dueWithin().filter { OwedGroup.of(it.source) == group }.map { dueShape(it) }, surface = colours.face) },
+    )
 }
 
 private const val NEAREST_SHOWN = 3

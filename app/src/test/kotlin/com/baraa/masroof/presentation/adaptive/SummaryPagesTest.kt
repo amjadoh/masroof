@@ -143,7 +143,7 @@ class SummaryPagesTest {
         val outside = mutableMapOf<String, BigDecimal>()
         show(folded, home) { listOf("visa", "commitments", "loans").forEach { outside[it] = figure(nodes("home-owed-$it").single()) } }
         val inside = mutableMapOf<String, BigDecimal>()
-        show(folded, visa) { inside["visa"] = figure(nodes("visa-owed").single()) }
+        show(folded, visa) { inside["visa"] = figure(nodes("owed-visa").single()) }
         show(folded, owed) { listOf("commitments", "loans").forEach { inside[it] = figure(nodes("owed-$it").single()) } }
         assertEquals(outside, inside)
         assertTrue("$outside", outside.values.all { it.signum() > 0 })
@@ -169,7 +169,8 @@ class SummaryPagesTest {
         assertEquals("$faces", 1, faces.distinct().size)
         val wide = mutableListOf<Pair<Int, Int>>()
         show(folded, home) { wide += sizes("home-upcoming-card") }
-        show(folded, owed) { wide += sizes("owed-tile") + sizes("loan-tile") + sizes("owed-unseen-tile") }
+        show(folded, visa) { wide += sizes("owed-visa") }
+        show(folded, owed) { listOf("owed-commitments", "owed-loans", "owed-tile", "loan-tile", "owed-unseen-tile").forEach { wide += sizes(it) } }
         assertEquals("$wide", 1, wide.distinct().size)
     }
 

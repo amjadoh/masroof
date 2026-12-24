@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
@@ -193,11 +192,8 @@ fun CardsSummaryScreen(
             }
             when (selectedTab) {
                 "credit" -> {
-                    // The same figure as the Visa card on the home page, and what the faces under it ask for by that day.
-                    state.glance?.let { glance -> glance.owedUntil?.let { until ->
-                        com.baraa.masroof.ui.glance.GlanceSumLine(owedUntilLabel(until), Modifier.testTag("visa-owed"),
-                            amount = tileMoney(glance.owedTotal(OwedGroup.VISA, java.time.LocalDate.now())), amountColor = extended.card)
-                    } }
+                    // What the faces under it ask for by that day.
+                    if (state.glance?.owedUntil != null) OwedHeader(OwedGroup.VISA, state.glance)
                     followedFacilities.facilities.forEach { facility ->
                         facility.allCards.forEach { card -> CreditCardFace(card, facility, Modifier.fillMaxWidth()) { onOpenCard(card) } }
                     }

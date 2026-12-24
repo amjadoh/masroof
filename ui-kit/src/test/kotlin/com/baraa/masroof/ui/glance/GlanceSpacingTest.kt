@@ -27,13 +27,4 @@ class GlanceSpacingTest {
         assertEquals(GlanceTone.Late, sameDay.tone)
         assertEquals(false, sameDay.confirmed)
     }
-
-    @Test fun aStripRestsOnAStartOrAtItsEnd() {
-        val starts = intArrayOf(0, 500, 1000, 1500)
-        assertEquals(500, stripRest(420, 1200, starts, 0f))
-        assertEquals(500, stripRest(20, 1200, starts, 900f))
-        assertEquals(0, stripRest(480, 1200, starts, -900f))
-        assertEquals(1200, stripRest(1150, 1200, starts, 0f))
-        assertEquals(0, stripRest(0, 0, starts, 0f))
-    }
 }

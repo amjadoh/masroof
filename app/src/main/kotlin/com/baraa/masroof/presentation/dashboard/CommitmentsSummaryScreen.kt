@@ -49,7 +49,7 @@ import java.math.RoundingMode
 import java.time.LocalDate
 
 /*
- * Commitments and loans on one page (decision 2026-12-24). Each half says the figure its card on the home page says, and
+ * Commitments and loans on one page (decision 2026-12-24). Each half opens with its card on the home page, and
  * the cards under it are exactly what adds up to it, late ones first. What comes after that day stands apart, under its
  * own line, and what was paid is folded away.
  */
@@ -73,7 +73,7 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
         MasroofColumns {
             MasroofColumnPart {
                 val dues = glance?.upcoming.orEmpty().filter { OwedGroup.of(it.source) == OwedGroup.COMMITMENTS }
-                OwedHeading(R.string.approved_commitments, OwedGroup.COMMITMENTS, glance, today)
+                OwedHeader(OwedGroup.COMMITMENTS, glance)
                 if (dues.isEmpty()) Quiet(stringResource(R.string.reference_no_commitments))
                 OwedInTurn(glance, dues, { it }, dueTile)
                 val unseen = rows.filter { it.status == CommitmentPaymentStatus.UNSEEN && it.source != CommitmentDashboardSource.LOAN }
@@ -91,7 +91,7 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                 val (over, running) = loans?.loans.orEmpty().partition { it.end != null }
                 val inTurn = running.sortedWith(compareBy(nullsLast<LocalDate>()) { loan -> state.duesOf(loan).firstOrNull()?.dueDate })
                 val listed = running.map { LoanOwnershipKey.of(it) }.toSet()
-                OwedHeading(R.string.dashboard_loans_summary_screen_title, OwedGroup.LOANS, glance, today)
+                OwedHeader(OwedGroup.LOANS, glance)
                 if (running.isEmpty()) Quiet(stringResource(R.string.loans_none_running))
                 OwedInTurn(glance, inTurn, { loan -> state.duesOf(loan).firstOrNull() }) { loan -> LoanTile(loan, state.duesOf(loan), glance, today, { onOpenLoan(loan) }, actions) }
                 // An installment whose loan is not on the page still counts in the figure above, so it is still shown.
@@ -106,14 +106,6 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
         }
     }
 }
-
-/** The section's name with the sum of the cards under it, by the same day as the home page. */
-@Composable
-private fun OwedHeading(name: Int, group: OwedGroup, glance: MoneyAtAGlance?, today: LocalDate) = GlanceSumLine(
-    stringResource(name), Modifier.testTag("owed-${group.name.lowercase()}"),
-    label = glance?.owedUntil?.let { AppDigits.display(stringResource(R.string.owed_until_short, dayAndMonth(it))) },
-    amount = glance?.takeIf { it.owedUntil != null }?.let { tileMoney(it.owedTotal(group, today)) },
-    amountColor = owedColours(group).figure)
 
 /** The cards that make up the section's figure, then a line, then the ones that come after its day. */
 @Composable

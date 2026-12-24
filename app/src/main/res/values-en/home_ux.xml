@@ -109,7 +109,6 @@
         <item quantity="other">%1$d payments</item>
     </plurals>
     <string name="owed_page_title">Commitments and loans</string>
-    <string name="owed_until_short">by %1$s</string>
     <string name="owed_after">After %1$s</string>
     <string name="owed_on">%1$s · %2$s</string>
     <string name="owed_left">%1$s left</string>

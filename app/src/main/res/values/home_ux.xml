@@ -126,7 +126,6 @@
         <item quantity="other">%1$d دفعة</item>
     </plurals>
     <string name="owed_page_title">الالتزامات والقروض</string>
-    <string name="owed_until_short">لين %1$s</string>
     <string name="owed_after">بعد %1$s</string>
     <string name="owed_on">%1$s · %2$s</string>
     <string name="owed_left">يبقى %1$s</string>
