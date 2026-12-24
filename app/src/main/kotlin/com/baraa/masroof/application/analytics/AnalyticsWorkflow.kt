@@ -407,6 +407,20 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
         }
         request()
     }
+    /**
+     * How many days before a payment the owner wants to be reminded, or null when he turned reminders off. It does not
+     * wait for a running analysis, and a setting that cannot be read leaves the default on: no reminder is lost to it.
+     */
+    suspend fun reminderDays(): Int? {
+        val set = try {
+            container.databaseAccessGate.withAccess { check(!closed); store.analytics().preferences() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: AnalysisPreferencesRow()
+        return set.reminderDays.takeIf { set.dueAlerts }
+    }
     suspend fun findAlert(id: String): AnalysisAlertRow? = withContext(Dispatchers.IO) {
         mutex.withLock { if (closed) null else container.databaseAccessGate.withAccess {
             store.analytics().alerts().firstOrNull { it.id == id }

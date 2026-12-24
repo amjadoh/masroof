@@ -42,6 +42,7 @@ import com.baraa.masroof.presentation.common.IconTextButtonOutlined
 import com.baraa.masroof.presentation.common.LongPullToRefreshBox
 import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.common.MasroofSectionHeader
+import com.baraa.masroof.presentation.common.NotificationsOffNotice
 import com.baraa.masroof.presentation.common.SmsPermissionNotice
 import com.baraa.masroof.presentation.common.UnregisteredCardsNotice
 import com.baraa.masroof.presentation.common.ForeignCurrencyNotice
@@ -105,6 +106,7 @@ fun DashboardRoute(
         pendingApprovals = pendingApprovals,
         onOpenPendingApprovals = onOpenPendingApprovals,
         ledgerWork = ledgerWork,
+        remindersOn = { viewModel.analytics?.reminderDays() != null },
         onOpenCustomize = viewModel::openCustomizeSheet,
         onDismissCustomize = viewModel::dismissCustomizeSheet,
         onSaveCustomize = viewModel::saveCustomizeLayout,
@@ -149,6 +151,8 @@ internal fun DashboardScreen(
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
     ledgerWork: com.baraa.masroof.application.maintenance.LedgerWork = com.baraa.masroof.application.maintenance.LedgerWork.NONE,
+    /** Whether the owner wants to be reminded before a payment. */
+    remindersOn: suspend () -> Boolean = { false },
 ) {
     var flowDetailMode by rememberSaveable { mutableStateOf<DashboardFlowDetailMode?>(null) }
     val context = LocalContext.current
@@ -234,6 +238,7 @@ internal fun DashboardScreen(
                         onOpenAppSettings = onOpenAppSettings,
                     )
                 }
+                if (state.glance?.nextDue != null) NotificationsOffNotice(remindersOn, onOpenAppSettings)
 
                 when {
                     state.loading && state.summary == null -> {

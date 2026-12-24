@@ -135,15 +135,16 @@ object CommitmentPaymentAlerts {
         val change = change(alerts(rows, balances, today), active, postNew)
         val manager = NotificationManagerCompat.from(context)
         change.cancel.forEach { manager.cancel(TAG, it.hashCode()) }
-        val posted = if (change.post.isEmpty() || !canPost(context, manager)) emptySet() else post(context, manager, change.post)
+        val posted = if (change.post.isEmpty() || !canPost(context)) emptySet() else post(context, manager, change.post)
         prefs.edit().putStringSet(ACTIVE, (change.active - change.post.map { it.key }.toSet()) + posted).apply()
     }
 
-    private fun canPost(context: Context, manager: NotificationManagerCompat): Boolean {
+    /** Whether the phone would show an alert now: the permission, and the app's switch in the phone's settings. */
+    fun canPost(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
-        return manager.areNotificationsEnabled()
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     private fun post(context: Context, manager: NotificationManagerCompat, alerts: List<Alert>): Set<String> {

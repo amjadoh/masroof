@@ -22,8 +22,29 @@ fun SmsPermissionNotice(
     onRequestPermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val extended = MasroofThemeExtras.extendedColors
+) = PermissionNotice(stringResource(R.string.dashboard_sms_permission_title), modifier) {
+    Text(
+        stringResource(R.string.dashboard_sms_permission_body),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    IconTextButton(
+        onClick = onRequestPermission,
+        icon = MasroofIcons.rescan,
+        text = stringResource(R.string.dashboard_sms_permission_grant),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    IconTextButtonOutlined(
+        onClick = onOpenAppSettings,
+        icon = MasroofIcons.settings,
+        text = stringResource(R.string.onboarding_open_settings),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Something the phone does not allow yet: what it is, and under it the way to allow it. */
+@Composable
+internal fun PermissionNotice(title: String, modifier: Modifier = Modifier, way: @Composable () -> Unit) {
     MasroofCard(
         modifier = modifier.fillMaxWidth()
     ) {
@@ -32,32 +53,13 @@ fun SmsPermissionNotice(
                 Icon(
                     imageVector = MasroofIcons.error,
                     contentDescription = null,
-                    tint = extended.outflow,
+                    tint = MasroofThemeExtras.extendedColors.outflow,
                     modifier = Modifier.size(MasroofSpacing.largeGap),
                 )
                 Spacer(Modifier.size(MasroofSpacing.cardInnerGap))
-                Text(
-                    stringResource(R.string.dashboard_sms_permission_title),
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Text(title, style = MaterialTheme.typography.titleSmall)
             }
-            Text(
-                stringResource(R.string.dashboard_sms_permission_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconTextButton(
-                onClick = onRequestPermission,
-                icon = MasroofIcons.rescan,
-                text = stringResource(R.string.dashboard_sms_permission_grant),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            IconTextButtonOutlined(
-                onClick = onOpenAppSettings,
-                icon = MasroofIcons.settings,
-                text = stringResource(R.string.onboarding_open_settings),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            way()
         }
     }
 }
