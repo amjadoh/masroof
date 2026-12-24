@@ -79,6 +79,7 @@ class AutoReviewWorkflowTest {
             c.autoReviewWorkflow.runPass()
             assertEquals(money("940"), glance().cashTotal)
             c.cardRegistryRepository.observe(card, "plain")
+            c.cardRegistryRepository.setOwnership(card, com.baraa.masroof.domain.model.OwnershipStatus.OWNED)
             c.cardRegistryRepository.configure(card, com.baraa.masroof.domain.model.CardConfiguration(com.baraa.masroof.domain.model.CardNetwork.VISA,
                 com.baraa.masroof.domain.model.CardType.CREDIT, com.baraa.masroof.domain.model.CardRole.STANDALONE))
             c.autoReviewWorkflow.runPass()

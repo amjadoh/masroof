@@ -124,6 +124,17 @@ class HomeBackNavigationJourneyTest {
         awaitNode(dashboardScreen)
     }
 
+    /** Regression: Review opened from the strip on the home page took the home's place, and Back left the app. */
+    @Test fun reviewFromTheStripOnTheHomePage_backReturnsHome() {
+        awaitNode(dashboardScreen)
+        click(hasTestTag("home-pending-strip"))
+        awaitNode(heading(text(R.string.review_title)))
+        pressDeviceBack(compose)
+        awaitNode(dashboardScreen)
+        assertFalse(compose.activity.isFinishing)
+        assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, compose.activityRule.scenario.state)
+    }
+
     @Test fun transactionDetail_notificationsAndReviewAction_backUnwindsVisitByVisit() {
         awaitNode(dashboardScreen)
         clickText(text(R.string.reference_shortcut_accounts))
