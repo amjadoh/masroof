@@ -8,6 +8,7 @@
 | بنوك مدعومة بقوالب مضمّنة (الجزيرة وSTC وأربعة غيرها) وأي بنك يتعلمه المالك ويعتمده | شغّال | اختبارات القوالب المضمّنة، `PatternProcessingMilestoneTest` |
 | الراجحي (المرسل AlRajhiBank): شراء، حوالات، سداد، قسط شركة تمويل | جزئي (T-003): القوالب جاهزة، ينقص القبول على قاعدة الجوال | `AlRajhiMessagesTest`، `FiveBankSmsTest`، `BankSmsAdapterContractTest` |
 | القرار التلقائي وسجله والتراجع (D-001) | شغّال | `AutoReviewPolicyTest` و`AutoReviewWorkflowTest` و`AutoDecisionStoreTest` |
+| الصفحات الخمس وترتيبها، ونفس الرقم برا وجوا (D-018) | شغّال | `SummaryPagesTest`، `HomeBackStackTest`، `HomeBackNavigationJourneyTest`، مع لقطات بمقاسات الأونر |
 | الكاش وأرصدة البنوك والمستحق والجاي | شغّال | `MoneyAtAGlanceTest`، `CommitmentDuesTest`، ثم الأرقام على قاعدة الجوال |
 | البطاقات (الائتمانية والمدى والمسبقة) ومستحق الكشف | شغّال | `CardStatementDueTest`، `CardDueMatchTest`، `CardDuePageTest`، `CreditCardOverviewBuilderTest` |
 | القروض والأقساط ومواعيدها وأرشفة المسدد (D-006) والتذكير | شغّال | `CommitmentDueRemindersTest`، `PaymentNotificationsTest`، `ReminderDaysTest`، `NotificationsOffNoticeTest`، `CommitmentPaymentAttributionTest` |

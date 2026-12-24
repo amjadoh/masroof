@@ -113,6 +113,7 @@
     <string name="nav_analysis">التحليل</string>
     <string name="home_bank_balance_of">رصيد %1$s</string>
     <string name="home_owed_none">ما عليك شي لين %1$s</string>
+    <string name="home_upcoming_title">مواعيد السداد</string>
     <string name="home_nearest_due">أقرب سداد</string>
     <string name="home_upcoming_all">عرض كل المواعيد</string>
     <string name="home_upcoming_hide">إخفاء المواعيد</string>

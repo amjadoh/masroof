@@ -99,6 +99,7 @@
     <string name="nav_analysis">Analysis</string>
     <string name="home_bank_balance_of">Balance %1$s</string>
     <string name="home_owed_none">Nothing due by %1$s</string>
+    <string name="home_upcoming_title">Payment dates</string>
     <string name="home_nearest_due">Next payment</string>
     <string name="home_upcoming_all">Show all the dates</string>
     <string name="home_upcoming_hide">Hide the dates</string>
