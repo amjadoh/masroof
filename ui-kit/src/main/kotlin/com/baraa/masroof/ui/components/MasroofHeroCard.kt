@@ -43,8 +43,9 @@ fun MasroofHeroCard(
     bankId: String? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val (background, foreground) = bankId?.let { MasroofGlance.bankFace(it) to MasroofGlance.onFace } ?: approvedHeroColors(role)
-    Surface(modifier.fillMaxWidth(), shape = MasroofCardShape, color = background, contentColor = foreground) {
+    val (background, foreground) = bankId?.let { MasroofGlance.colours(it) }?.let { it.face to it.ink } ?: approvedHeroColors(role)
+    Surface(modifier.fillMaxWidth(), shape = MasroofCardShape, color = background, contentColor = foreground,
+        border = bankId?.let { MasroofGlance.faceEdge(background) }) {
         Column(Modifier.padding(MasroofReference.heroPadding)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {

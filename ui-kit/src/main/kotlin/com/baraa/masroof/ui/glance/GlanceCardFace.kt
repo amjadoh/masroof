@@ -63,13 +63,13 @@ fun GlanceCardFace(
                 if (colours.noon) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        GlanceBankMark(bankId, initial)
+                        GlanceBankMark(bankId, initial, ink = colours.pillInk)
                         MasroofFitText(cardNumber, MasroofGlance.figureSmall, Modifier.fillMaxWidth(), colours.ink)
                     }
                     GlanceNoonWord(colours.ink)
                 } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-                    GlanceBankMark(bankId, initial)
+                    GlanceBankMark(bankId, initial, ink = colours.pillInk)
                     Text(if (glanceMarkSaysName(bankId)) "" else bankName, Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall, color = colours.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -108,8 +108,9 @@ fun GlanceCardFace(
     }
     if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier, shape = MasroofCardShape, color = face,
-            contentColor = colours.ink, content = content)
+            contentColor = colours.ink, border = MasroofGlance.faceEdge(face), content = content)
     } else {
-        Surface(modifier = modifier, shape = MasroofCardShape, color = face, contentColor = colours.ink, content = content)
+        Surface(modifier = modifier, shape = MasroofCardShape, color = face, contentColor = colours.ink,
+            border = MasroofGlance.faceEdge(face), content = content)
     }
 }

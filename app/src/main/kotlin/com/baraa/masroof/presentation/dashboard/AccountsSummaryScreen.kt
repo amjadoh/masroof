@@ -18,9 +18,7 @@ import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.cashPosition
 import com.baraa.masroof.domain.model.Bank
-import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
-import com.baraa.masroof.ui.theme.MasroofThemeExtras
 
 @Composable
 fun AccountsSummaryRoute(
@@ -170,17 +168,15 @@ private fun resolveOwnedAccountUi(
 ): OwnedAccountUi? = ownedAccounts.find { it.bank == bank && it.maskedNumber == maskedNumber }
 
 @Composable
-private fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBank: Boolean, autoAdded: Boolean, onClick: () -> Unit) {
+internal fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBank: Boolean, autoAdded: Boolean, onClick: () -> Unit) {
     val movement = account.periodSummary?.cashPosition()
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     val balance = account.balance
     val guidance = stringResource(R.string.dashboard_account_remaining_calculated_hint)
-    EntitySummaryCard(account.summaryTitle(onlyAccountInBank), "",
-        MasroofIcons.moneyMovement, MasroofThemeExtras.extendedColors.account, onClick = onClick,
+    EntitySummaryCard(account.summaryTitle(onlyAccountInBank), account.bank, onClick = onClick,
         guidance = guidance, actionLabel = stringResource(R.string.reference_account_details),
         bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(account.bank) + " • " +
-            com.baraa.masroof.application.locale.AppDigits.display(DashboardRegistryLabels.accountLast4(account.maskedNumber)),
-        bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(account.bank.id)) {
+            com.baraa.masroof.application.locale.AppDigits.display(DashboardRegistryLabels.accountLast4(account.maskedNumber))) {
         if (autoAdded) AutoAddedBadge()
         com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_account_balance_title),
             balance?.let { formatLocalizedMoney(it.balance) } ?: stringResource(R.string.dashboard_account_balance_unset), dense = true)

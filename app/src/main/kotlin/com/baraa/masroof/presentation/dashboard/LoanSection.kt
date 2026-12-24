@@ -15,7 +15,6 @@ import com.baraa.masroof.presentation.common.MasroofHeroCard
 import com.baraa.masroof.presentation.common.MasroofDetailRow
 import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.presentation.common.MasroofCard
-import com.baraa.masroof.presentation.common.MasroofIcons
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
 import java.time.ZoneId
@@ -23,12 +22,10 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun LoanSummaryTile(loan: LoanOverview, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
-    menu: (@Composable () -> Unit)? = null) {
+    menu: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null) {
     val date = DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0])
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
-    EntitySummaryCard(loan.label(), "", MasroofIcons.moneyMovement,
-        MasroofThemeExtras.extendedColors.liability, modifier, onClick, actionLabel = stringResource(R.string.reference_loan_details), bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), menu = menu,
-        bankColor = com.baraa.masroof.ui.theme.MasroofGlance.bankMark(loan.bank.id)) {
+    EntitySummaryCard(loan.label(), loan.bank, modifier, onClick, actionLabel = stringResource(R.string.reference_loan_details), menu = menu) {
         LoanLateLines(loan)
         if (loan.end != null) MasroofBadge(stringResource(R.string.schedule_done), com.baraa.masroof.presentation.common.MasroofCardAccent.Inflow,
             Modifier.testTag("loan-paid-off"))

@@ -40,16 +40,21 @@ import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
 import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
 import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
+import com.baraa.masroof.presentation.dashboard.AccountsSummaryAccountCard
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.CreditCardFace
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailScreen
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
+import com.baraa.masroof.presentation.dashboard.DebitCardSummaryTile
+import com.baraa.masroof.presentation.dashboard.EntitySummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanSummaryTile
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
+import com.baraa.masroof.ui.glance.GlanceBank
+import com.baraa.masroof.ui.glance.GlanceBankStrip
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.ui.theme.MasroofReference
@@ -79,6 +84,7 @@ class BankColourInAndOutTest {
 
     private val banks = listOf("SNB", "SAB", "ALRAJHI", "ALINMA", "ALJAZIRA", "RIYAD", "ANB", "BSF", "ALBILAD", "BARQ", "STC", "D360",
         "EMIRATES_NBD", "NOT_LISTED").map { Bank("BANK_$it") }
+    private val credits = setOf("home", "visa", "credit-row")
     private val zero = Money.zero(Currency.SAR)
     private val spent = SignedMoneyAmount.of(Money.of("1250", Currency.SAR))
 
@@ -92,14 +98,19 @@ class BankColourInAndOutTest {
             val pages = listOf<Pair<String, @Composable () -> Unit>>(
                 "home" to { CreditCardFace(card, null) {} },
                 "visa" to { CreditCardFace(card, null) },
-                "debit" to { DebitCardDetailSummaryCard(debit, null) },
-                "loan" to { LoanDetailSummaryCard(loan) },
+                "credit-row" to { EntitySummaryCard("بطاقة", bank, colourKey = MasroofGlance.creditKey(bank.id)) {} },
+                "tile" to { GlanceBankStrip(listOf(GlanceBank(bank.id, "ب", "بنك", "1,250.00", null, 1f, doubtful = true)), "", "", {}, {}, allInView = true) },
+                "account-row" to { AccountsSummaryAccountCard(OwnedAccountUi(bank, "1000", periodSummary = account), onlyAccountInBank = true, autoAdded = false) {} },
                 "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },
+                "debit-row" to { DebitCardSummaryTile(debit, null) },
+                "debit" to { DebitCardDetailSummaryCard(debit, null) },
+                "loan-row" to { LoanSummaryTile(loan) },
+                "loan" to { LoanDetailSummaryCard(loan) },
             )
             show(dark, bank.id, { pages.forEach { (tag, page) -> Tagged(tag, page) } }) { picture ->
                 val face = hex(MasroofGlance.bankFace(bank.id).toArgb())
                 val credit = hex(MasroofGlance.creditFace(bank.id).face.toArgb())
-                pages.forEach { (tag, _) -> assertEquals("${bank.id} $tag dark=$dark", if (tag == "home" || tag == "visa") credit else face, hex(top(picture, tag))) }
+                pages.forEach { (tag, _) -> assertEquals("${bank.id} $tag dark=$dark", if (tag in credits) credit else face, hex(top(picture, tag))) }
             }
         }
     }
@@ -132,9 +143,9 @@ class BankColourInAndOutTest {
                     val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
                     val count = pixels.toList().groupingBy { it }.eachCount()
                     fixed.forEach { assertEquals("${bank.id} $name dark=$dark still has ${hex(it)}", 0, count[it] ?: 0) }
-                    val mark = MasroofGlance.bankMark(if (name == "card") MasroofGlance.creditKey(bank.id) else bank.id, dark).toArgb()
-                    assertTrue("${bank.id} $name dark=$dark has no line or stripe in the bank's colour", (count[mark] ?: 0) > 100)
-                    if (chart) assertTrue("${bank.id} $name dark=$dark has no face", (count[(if (name == "card") MasroofGlance.creditFace(bank.id).face else MasroofGlance.bankFace(bank.id)).toArgb()] ?: 0) > 50_000)
+                    val key = if (name == "card") MasroofGlance.creditKey(bank.id) else bank.id
+                    if (chart) assertTrue("${bank.id} $name dark=$dark has no line in the bank's colour", (count[MasroofGlance.bankMark(key, dark).toArgb()] ?: 0) > 100)
+                    assertTrue("${bank.id} $name dark=$dark has no face", (count[MasroofGlance.bankFace(key).toArgb()] ?: 0) > 50_000)
                 }
             }
         }

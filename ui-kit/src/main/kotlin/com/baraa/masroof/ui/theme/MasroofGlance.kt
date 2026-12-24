@@ -1,16 +1,18 @@
 package com.baraa.masroof.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * Tokens of the "sand and emerald" home (2026-12): the emerald vault that holds the cash figure, the in/out bars,
- * the 30-day dues ruler and timeline, and the card faces tinted by bank. Every colour pair used for text is
+ * the 30-day dues ruler and timeline, and the faces of banks and cards in their own colours. Every colour pair used for text is
  * checked at 4.5:1 in [com.baraa.masroof.ui.theme] tests; the two chart colours pass the colour-blind checks.
  */
 object MasroofGlance {
@@ -50,8 +52,6 @@ object MasroofGlance {
         fontWeight = MasroofFontWeights.bold)
     val bankMarkText = TextStyle(fontFamily = MasroofFontFamily, fontSize = 13.sp, lineHeight = 20.sp,
         fontWeight = MasroofFontWeights.bold)
-    val avatarLetter = TextStyle(fontFamily = MasroofFontFamily, fontSize = 14.sp, lineHeight = 18.sp,
-        fontWeight = MasroofFontWeights.bold)
     val dateDay = TextStyle(fontFamily = MasroofFontFamily, fontSize = 17.sp, lineHeight = 20.sp,
         fontWeight = MasroofFontWeights.bold, fontFeatureSettings = "tnum")
     val dateMonth = TextStyle(fontFamily = MasroofFontFamily, fontSize = 10.sp, lineHeight = 13.sp,
@@ -63,8 +63,6 @@ object MasroofGlance {
     val innerGap = 14.dp
     val tightGap = 6.dp
     val hairGap = 2.dp
-    val avatar = 32.dp
-    val avatarSmall = 26.dp
     /** Two tiles and the edge of a third on a narrow phone: the strip shows that it goes on. */
     val bankTileWidth = 150.dp
     /** The least a tile gets when all of them are in view on a wide page. */
@@ -118,13 +116,15 @@ object MasroofGlance {
     val flowInDark = Color(0xFF3FA880)
     val flowOutDark = Color(0xFFCF8A34)
 
-    // Card faces: the bank's colour pulled toward ink so sand text stays readable.
+    // Faces are the bank's own colour; the text on them is whichever of these inks is readable there.
     val faceInk = Color(0xFF1A1612)
     val faceNeutral = Color(0xFF3A332C)
     val onFace = Color(0xFFFBF6EC)
     val onFaceMuted = Color(0xFFE4DACB)
-    const val faceInkShare = 0.4f
-    const val darkModeLift = 0.45f
+    const val readableText = 4.5f
+    const val visibleMark = 3f
+    const val visibleEdge = 1.6f
+    private const val liftStep = 0.05f
 
     @Composable
     fun isDark(): Boolean = MaterialTheme.colorScheme.background == MasroofDarkColors.Background
@@ -138,12 +138,8 @@ object MasroofGlance {
     @Composable
     fun flowOut(): Color = if (isDark()) flowOutDark else flowOutLight
 
-    /** Bank colour for small marks (avatar, bar segment); lifted toward white on dark surfaces so it stays visible. */
-    fun bankMark(bankId: String, dark: Boolean): Color {
-        creditCards[bankId]?.let { return if (dark) it.face else it.markOnLight }
-        val base = MasroofBankColors.of(bankId) ?: faceNeutral
-        return if (dark) lerp(base, Color.White, darkModeLift) else base
-    }
+    /** Bank colour for small marks (a line, a bar segment). On a dark page it is lifted toward white only as far as it must be to show. */
+    fun bankMark(bankId: String, dark: Boolean): Color = colours(bankId).let { if (dark) it.markOnDark else it.markOnLight }
 
     @Composable
     fun bankMark(bankId: String): Color = bankMark(bankId, isDark())
@@ -161,24 +157,57 @@ object MasroofGlance {
         "BANK_EMIRATES_NBD" to "ENBD",
     )
 
-    /** The colours a credit card is drawn in: its face, the text on it, and its line or stripe on a light page. */
+    /**
+     * The colours of a bank or of one of its credit cards: the face, the text on it, the letters on its sand pill, and its
+     * line on a light and on a dark page.
+     */
     class CardColours(val face: Color, val ink: Color, val inkMuted: Color, val accent: Color, val markOnLight: Color,
+        val markOnDark: Color, val pillInk: Color,
         /** The card carries the word "noon" as its plastic does, in the place of the bank's long name. */
         val noon: Boolean = false)
 
     /** Credit cards whose plastic does not have their bank's colour. Accounts and debit cards of the bank keep the bank's own. */
     private val creditCards = mapOf(
         "CREDIT:BANK_SAB" to CardColours(face = Color(0xFFFFF100), ink = Color(0xFF231F20), inkMuted = Color(0xFF45401A),
-            accent = Color(0xFF231F20), markOnLight = Color(0xFF7F7400), noon = true),
+            accent = Color(0xFF231F20), markOnLight = Color(0xFF7F7400), markOnDark = Color(0xFFFFF100),
+            pillInk = Color(0xFF8B1517), noon = true),
     )
 
     /** What to hand to [bankMark] or a chart for a credit card of [bankId]. */
     fun creditKey(bankId: String): String = "CREDIT:$bankId".takeIf { it in creditCards } ?: bankId
 
-    fun creditFace(bankId: String): CardColours = creditCards[creditKey(bankId)]
-        ?: CardColours(bankFace(bankId), onFace, onFaceMuted, vaultAccent, MasroofBankColors.of(bankId) ?: faceNeutral)
+    fun creditFace(bankId: String): CardColours = colours(creditKey(bankId))
 
-    /** Card face behind sand text: the bank colour mixed with ink. */
-    fun bankFace(bankId: String): Color =
-        MasroofBankColors.of(bankId)?.let { lerp(it, faceInk, faceInkShare) } ?: faceNeutral
+    /** The bank's own colour as a face, the same one wherever the bank is drawn. */
+    fun bankFace(bankId: String): Color = colours(bankId).face
+
+    /** The colours of [key]: a bank id, or what [creditKey] gives for a credit card. */
+    fun colours(key: String): CardColours = creditCards[key] ?: banks.getOrPut(key) { coloursOn(MasroofBankColors.of(key) ?: faceNeutral) }
+
+    private val banks = java.util.concurrent.ConcurrentHashMap<String, CardColours>()
+
+    private fun coloursOn(face: Color): CardColours {
+        val ink = readableOn(face, onFace, Color.White, faceInk)
+        var lifted = face
+        var share = 0f
+        while (contrast(lifted, MasroofDarkColors.Surface) < visibleMark && share < 1f) {
+            share += liftStep
+            lifted = lerp(face, Color.White, share)
+        }
+        return CardColours(face, ink, readableOn(face, onFaceMuted, ink), readableOn(face, vaultAccent, ink), markOnLight = face,
+            markOnDark = lifted, pillInk = readableOn(onFace, face, faceInk))
+    }
+
+    /** The first of [inks] that is readable on [behind], else the last. */
+    private fun readableOn(behind: Color, vararg inks: Color): Color = inks.firstOrNull { contrast(behind, it) >= readableText } ?: inks.last()
+
+    fun contrast(first: Color, second: Color): Float {
+        val a = first.luminance(); val b = second.luminance()
+        return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+    }
+
+    /** A hairline for a face that would melt into the dark page behind it; none where the face shows by itself. */
+    @Composable
+    fun faceEdge(face: Color): BorderStroke? = BorderStroke(MasroofSpacing.borderWidth, MaterialTheme.colorScheme.outline)
+        .takeIf { isDark() && contrast(face, MasroofDarkColors.Background) < visibleEdge }
 }

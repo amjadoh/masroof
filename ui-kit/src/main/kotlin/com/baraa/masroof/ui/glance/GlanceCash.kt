@@ -78,18 +78,6 @@ fun glanceMoney(value: String, unit: TextStyle, unitColor: Color = Color.Unspeci
     }
 }
 
-/** A round mark with one letter in the bank's colour: tells banks apart without using anyone's logo. */
-@Composable
-fun GlanceBankAvatar(bankId: String, initial: String, modifier: Modifier = Modifier, small: Boolean = false) {
-    val dark = MasroofGlance.isDark()
-    val background = if (dark) MasroofGlance.bankMark(bankId, true) else MasroofGlance.bankFace(bankId)
-    val content = if (dark) MasroofGlance.faceInk else MasroofGlance.onFace
-    Box(modifier.size(if (small) MasroofGlance.avatarSmall else MasroofGlance.avatar).background(background, CircleShape),
-        contentAlignment = Alignment.Center) {
-        Text(initial, style = MasroofGlance.avatarLetter, color = content, maxLines = 1)
-    }
-}
-
 /**
  * The cash figure in its emerald vault: one label, one big number, and (only when something is owed) one saffron line
  * under it. The owed amount is shown beside the cash, never subtracted from it.
@@ -220,26 +208,27 @@ fun GlanceBankStrip(
  */
 @Composable
 private fun BankTile(bank: GlanceBank, unknownAmount: String, doubtfulDescription: String, onOpen: () -> Unit, onWhy: () -> Unit) {
-    Surface(onClick = onOpen, shape = MasroofShapes.large, color = MasroofGlance.bankFace(bank.bankId), contentColor = MasroofGlance.onFace,
+    val colours = MasroofGlance.colours(bank.bankId)
+    Surface(onClick = onOpen, shape = MasroofShapes.large, color = colours.face, contentColor = colours.ink, border = MasroofGlance.faceEdge(colours.face),
         modifier = Modifier.widthIn(min = MasroofGlance.bankTileWidth).testTag("home-bank-tile").semantics { contentDescription = bank.name }) {
         Box {
             Column(Modifier.padding(MasroofGlance.innerGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
                     GlanceBankMark(bank.bankId, bank.initial)
                     if (!glanceMarkSaysName(bank.bankId)) {
-                        Text(bank.name, style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(bank.name, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, MasroofGlance.onFaceMuted) } ?: AnnotatedString(unknownAmount),
+                Text(bank.amount?.let { glanceMoney(it, MasroofGlance.caption, colours.inkMuted) } ?: AnnotatedString(unknownAmount),
                     style = if (bank.amount != null) MasroofGlance.figure else MasroofGlance.caption.copy(lineHeight = MasroofGlance.figure.lineHeight),
-                    color = MasroofGlance.onFace, maxLines = 1)
+                    color = colours.ink, maxLines = 1)
                 Text(bank.note.orEmpty(), Modifier.padding(end = if (bank.doubtful) MasroofGlance.doubtMarkRoom else MasroofSpacing.none),
-                    style = MasroofGlance.caption, color = MasroofGlance.onFaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (bank.doubtful) {
                 IconButton(onClick = onWhy, modifier = Modifier.align(Alignment.BottomEnd).size(MasroofGlance.touchTarget)
                     .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
-                    Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.vaultAccent)
+                    Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon), tint = colours.accent)
                 }
             }
         }
@@ -248,11 +237,11 @@ private fun BankTile(bank: GlanceBank, unknownAmount: String, doubtfulDescriptio
 
 /** The bank's own short written name on a sand pill, in the bank's colour. [fallback] is used for banks without one. */
 @Composable
-fun GlanceBankMark(bankId: String, fallback: String, modifier: Modifier = Modifier) {
+fun GlanceBankMark(bankId: String, fallback: String, modifier: Modifier = Modifier, ink: Color = MasroofGlance.colours(bankId).pillInk) {
     Box(modifier.background(MasroofGlance.onFace, MasroofBadgeShape)
         .padding(horizontal = MasroofGlance.markHorizontal, vertical = MasroofGlance.markVertical), contentAlignment = Alignment.Center) {
         Text(MasroofGlance.bankShortMark(bankId) ?: fallback, style = MasroofGlance.bankMarkText,
-            color = MasroofGlance.bankFace(bankId), maxLines = 1)
+            color = ink, maxLines = 1)
     }
 }
 

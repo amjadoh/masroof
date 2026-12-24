@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
@@ -37,13 +38,14 @@ class MasroofMenuItem(val label: String, val tag: String, val onClick: () -> Uni
 
 /** Three small dots beside an item, opening its choices. Nothing is drawn when it has none. [name] tells a screen reader whose they are. */
 @Composable
-fun MasroofItemMenu(name: String, items: List<MasroofMenuItem>, modifier: Modifier = Modifier) {
+fun MasroofItemMenu(name: String, items: List<MasroofMenuItem>, modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     if (items.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton({ open = true }, Modifier.size(MasroofGlance.touchTarget).testTag("item-menu")) {
             Icon(MasroofIcons.more, com.baraa.masroof.application.locale.AppDigits.display(stringResource(R.string.item_menu_description, name)),
-                Modifier.size(MasroofIconSizes.md), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Modifier.size(MasroofIconSizes.md), tint = tint)
         }
         DropdownMenu(open, { open = false }) {
             items.forEach { item ->

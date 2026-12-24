@@ -1,12 +1,14 @@
 package com.baraa.masroof.presentation.dashboard
 
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,7 +30,8 @@ import java.time.LocalDate
 
 /** The three dots of a loan. A running loan and one that is over offer different things, and only what applies. */
 @Composable
-internal fun LoanMenu(loan: LoanOverview, actions: OwedItemActions?, modifier: Modifier = Modifier, dueOn: LocalDate? = null) {
+internal fun LoanMenu(loan: LoanOverview, actions: OwedItemActions?, modifier: Modifier = Modifier, dueOn: LocalDate? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     if (actions == null) return
     val undo = LocalUndoBar.current
     val balanceSaved = stringResource(R.string.loan_balance_done)
@@ -53,7 +56,7 @@ internal fun LoanMenu(loan: LoanOverview, actions: OwedItemActions?, modifier: M
         add(MasroofMenuItem(stringResource(R.string.loan_write_balance), "menu-write-balance") { writing = true })
         add(MasroofMenuItem(stringResource(R.string.owed_stop), "menu-stop") { undo.apply(stopped) { actions.stopLoan(loan) } })
     }
-    MasroofItemMenu(loan.label(), items, modifier)
+    MasroofItemMenu(loan.label(), items, modifier, tint)
 }
 
 @Composable

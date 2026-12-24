@@ -119,7 +119,7 @@ fun LoansSummaryScreen(
                 LoanCompactListRow(
                     loan = loan,
                     onClick = { onOpenLoan(loan) },
-                    menu = { LoanMenu(loan, actions) },
+                    menu = { tint -> LoanMenu(loan, actions, tint = tint) },
                 )
             }
             FinishedLoansSection(followedLoans.finished, actions, finishedExpanded)
@@ -130,6 +130,6 @@ fun LoansSummaryScreen(
 }
 
 @Composable
-fun LoanCompactListRow(loan: LoanOverview, onClick: () -> Unit, modifier: Modifier = Modifier, menu: (@Composable () -> Unit)? = null) {
+fun LoanCompactListRow(loan: LoanOverview, onClick: () -> Unit, modifier: Modifier = Modifier, menu: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null) {
     LoanSummaryTile(loan, modifier, onClick, menu)
 }

@@ -2,6 +2,7 @@ package com.baraa.masroof.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import kotlin.math.pow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,31 +19,42 @@ class GlanceContrastTest {
         }
     }
 
+    /**
+     * Regression: the faces were the bank's colour mixed with 40% ink, over a colour that for some banks was a guess, so an
+     * account looked like no bank at all. These are the colours of the banks' own app icons, drawn unmixed.
+     */
     @Test
-    fun cardFaceText_isReadable_onEveryBankColour() {
-        banks.forEach { bank ->
-            val face = MasroofGlance.bankFace(bank)
-            listOf(MasroofGlance.onFace, MasroofGlance.onFaceMuted, MasroofGlance.vaultAccent).forEach { ink ->
-                assertTrue("$bank card face text must reach 4.5:1", contrast(face, ink) >= 4.5)
-            }
+    fun everyBankIsDrawnInItsOwnColour_unmixed() {
+        val own = mapOf("BANK_SNB" to 0xFF287133, "BANK_SAB" to 0xFFE30613, "BANK_ALRAJHI" to 0xFF221AFB, "BANK_ALINMA" to 0xFF002134,
+            "BANK_ALJAZIRA" to 0xFF050E1B, "BANK_RIYAD" to 0xFF230871, "BANK_ANB" to 0xFF0172D9, "BANK_BSF" to 0xFF022930,
+            "BANK_ALBILAD" to 0xFFCF152D, "BANK_BARQ" to 0xFF000000, "BANK_STC" to 0xFF4F008C, "BANK_D360" to 0xFFEB644C,
+            "BANK_EMIRATES_NBD" to 0xFF072447)
+        assertEquals(banks - "BANK_NOT_LISTED", own.keys.toList())
+        own.forEach { (bank, colour) ->
+            assertEquals(bank, Color(colour), MasroofGlance.bankFace(bank))
+            assertEquals("$bank on a light page", Color(colour), MasroofGlance.bankMark(bank, dark = false))
         }
     }
 
     @Test
-    fun creditCardText_isReadable_onEveryCard() {
-        banks.forEach { bank ->
-            val card = MasroofGlance.creditFace(bank)
-            listOf(card.ink, card.inkMuted, card.accent).forEach { ink ->
-                assertTrue("$bank card text must reach 4.5:1", contrast(card.face, ink) >= 4.5)
+    fun textIsReadable_onEveryBankAndEveryCard() {
+        banks.flatMap { listOf(it, MasroofGlance.creditKey(it)) }.distinct().forEach { key ->
+            val colours = MasroofGlance.colours(key)
+            listOf(colours.ink, colours.inkMuted, colours.accent).forEach { ink ->
+                assertTrue("$key text must reach 4.5:1", contrast(colours.face, ink) >= 4.5)
             }
+            assertTrue("$key short name on its pill must reach 4.5:1", contrast(MasroofGlance.onFace, colours.pillInk) >= 4.5)
         }
     }
 
+    /** A bank's line on a chart and its part of the bar, on the page and on a card, by day and by night. */
     @Test
-    fun bankAvatarLetter_isReadable_inBothModes() {
-        banks.forEach { bank ->
-            assertTrue("$bank light avatar", contrast(MasroofGlance.bankFace(bank), MasroofGlance.onFace) >= 4.5)
-            assertTrue("$bank dark avatar", contrast(MasroofGlance.bankMark(bank, true), MasroofGlance.faceInk) >= 4.5)
+    fun marksShow_inBothModes() {
+        banks.flatMap { listOf(it, MasroofGlance.creditKey(it)) }.distinct().forEach { key ->
+            assertTrue("$key light mark must reach 3:1", contrast(MasroofLightColors.Surface, MasroofGlance.bankMark(key, dark = false)) >= 3.0)
+            listOf(MasroofDarkColors.Surface, MasroofDarkColors.Background).forEach {
+                assertTrue("$key dark mark must reach 3:1", contrast(it, MasroofGlance.bankMark(key, dark = true)) >= 3.0)
+            }
         }
     }
 
