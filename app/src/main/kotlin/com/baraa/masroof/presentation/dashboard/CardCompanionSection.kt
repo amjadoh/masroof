@@ -56,7 +56,6 @@ import com.baraa.masroof.ui.theme.MasroofCardFace
 import com.baraa.masroof.ui.theme.MasroofFontWeights
 import com.baraa.masroof.ui.theme.MasroofReference
 import com.baraa.masroof.ui.theme.MasroofSpacing
-import com.baraa.masroof.ui.theme.MasroofThemeExtras
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -157,7 +156,7 @@ private fun PlanMonths(progress: CompanionPlanProgress, onDismiss: () -> Unit) {
             MasroofText(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = MasroofSpacing.sectionHeaderGap))
         }
-        HorizontalDivider(color = MasroofThemeExtras.extendedColors.cardBorder)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(top = MasroofSpacing.sectionGap)) {
             PlanStat("${progress.billed}", stringResource(if (progress.verified) R.string.cc_billed_verified else R.string.cc_billed))
             PlanStat("${progress.left}", stringResource(R.string.cc_left))

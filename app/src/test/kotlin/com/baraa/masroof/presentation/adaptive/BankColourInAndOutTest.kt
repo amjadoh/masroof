@@ -41,13 +41,11 @@ import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
 import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
 import com.baraa.masroof.presentation.dashboard.AccountFace
-import com.baraa.masroof.presentation.dashboard.AccountsSummaryAccountCard
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.CreditCardFace
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailScreen
 import com.baraa.masroof.presentation.dashboard.DebitCardDetailSummaryCard
-import com.baraa.masroof.presentation.dashboard.DebitCardSummaryTile
 import com.baraa.masroof.presentation.dashboard.DebitFace
 import com.baraa.masroof.presentation.dashboard.EntitySummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
@@ -107,9 +105,7 @@ class BankColourInAndOutTest {
                 "account-face" to { AccountFace(OwnedAccountUi(bank, "1000", periodSummary = account), autoAdded = false, onClick = {}) },
                 "debit-face" to { DebitFace(debit, null, emptyList(), onClick = {}) },
                 "prepaid-face" to { PrepaidFace(PrepaidCardOverview("p", bank, "0000", "بطاقة", emptyList(), emptySet()), onClick = {}) },
-                "account-row" to { AccountsSummaryAccountCard(OwnedAccountUi(bank, "1000", periodSummary = account), onlyAccountInBank = true, autoAdded = false) {} },
                 "account" to { AccountDetailScreen(OwnedAccountUi(bank, "1000", periodSummary = account), InventedHome.state(), {}, {}) },
-                "debit-row" to { DebitCardSummaryTile(debit, null) },
                 "debit" to { DebitCardDetailSummaryCard(debit, null) },
                 "prepaid" to { PrepaidCardSection(PrepaidCardOverview("p", bank, "0000", "بطاقة", emptyList(), emptySet())) },
                 "loan-row" to { LoanSummaryTile(loan) },

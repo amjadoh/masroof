@@ -55,7 +55,6 @@ import com.baraa.masroof.presentation.common.MasroofSelect
 import com.baraa.masroof.presentation.common.MasroofText
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
-import com.baraa.masroof.ui.theme.MasroofSpacing
 import java.time.LocalDate
 
 /**
@@ -192,7 +191,7 @@ internal fun PaymentSchedulesCards(states: List<ScheduledPaymentState>, today: L
                 val days = java.time.temporal.ChronoUnit.DAYS.between(today, next.payment.dueDate)
                 GlanceStatPair(stringResource(R.string.schedule_remaining), AppDigits.display(formatLocalizedMoney(payments.first().remaining)),
                     stringResource(if (late) R.string.schedule_late else R.string.schedule_next), AppDigits.display(formatLocalizedMoney(next.amount)))
-                HorizontalDivider(color = extended.cardBorder)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 GlanceDueTimeline(listOf(GlanceDue(
                     key = "schedule:${schedule.id}#${next.payment.number}",
                     day = next.payment.dueDate.dayOfMonth.toString(),

@@ -31,7 +31,6 @@ import com.baraa.masroof.presentation.common.MasroofText
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
 import com.baraa.masroof.ui.theme.MasroofGlance
-import com.baraa.masroof.ui.theme.MasroofThemeExtras
 
 /** A titled card that opens and closes: what is over stays reachable without taking room. Nothing when it is empty. */
 @Composable
@@ -51,7 +50,7 @@ internal fun FinishedSection(title: String, tag: String, startExpanded: Boolean 
 /** One finished loan or schedule: its name, what the app saw paid, and when it ended. */
 @Composable
 internal fun FinishedRow(name: String, paid: String, endedOn: java.time.LocalDate, note: String? = null, menu: (@Composable () -> Unit)? = null) {
-    HorizontalDivider(color = MasroofThemeExtras.extendedColors.cardBorder)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(vertical = MasroofGlance.innerGap), verticalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
             MasroofText(AppDigits.display(name), Modifier.weight(1f), style = MasroofGlance.figureSmall)

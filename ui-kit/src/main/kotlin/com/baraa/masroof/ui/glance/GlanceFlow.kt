@@ -93,7 +93,7 @@ fun GlanceFlowCard(
             FlowRow(outflow, MasroofGlance.flowOut(), compact)
             if (title == null) legend?.invoke()
         }
-        HorizontalDivider(Modifier.padding(vertical = if (compact) MasroofGlance.tightGap else MasroofGlance.innerGap), color = MasroofThemeExtras.extendedColors.cardBorder)
+        HorizontalDivider(Modifier.padding(vertical = if (compact) MasroofGlance.tightGap else MasroofGlance.innerGap), color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
             Text(netLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -79,7 +79,7 @@ fun MasroofReferenceNavigationRow(title: String, subtitle: String, icon: ImageVe
                 MasroofIcons.periodPrevious else MasroofIcons.periodNext,
                 null, Modifier.size(MasroofReference.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (divider) HorizontalDivider(color = MasroofThemeExtras.extendedColors.cardBorder)
+        if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
     }
 }

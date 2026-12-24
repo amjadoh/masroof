@@ -17,9 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
-import com.baraa.masroof.application.dashboard.cashPosition
 import com.baraa.masroof.domain.model.Bank
-import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 
 @Composable
 fun AccountsSummaryRoute(
@@ -158,25 +156,6 @@ private fun resolveOwnedAccountUi(
     bank: Bank,
     maskedNumber: String,
 ): OwnedAccountUi? = ownedAccounts.find { it.bank == bank && it.maskedNumber == maskedNumber }
-
-@Composable
-internal fun AccountsSummaryAccountCard(account: OwnedAccountUi, onlyAccountInBank: Boolean, autoAdded: Boolean, onClick: () -> Unit) {
-    val movement = account.periodSummary?.cashPosition()
-    val unavailable = stringResource(R.string.dashboard_value_unavailable)
-    val balance = account.balance
-    val guidance = stringResource(R.string.dashboard_account_remaining_calculated_hint)
-    EntitySummaryCard(account.summaryTitle(onlyAccountInBank), account.bank, onClick = onClick,
-        guidance = guidance, actionLabel = stringResource(R.string.reference_account_details),
-        bankLabel = com.baraa.masroof.presentation.settings.settingsBankLabel(account.bank) + " • " +
-            com.baraa.masroof.application.locale.AppDigits.display(DashboardRegistryLabels.accountLast4(account.maskedNumber))) {
-        if (autoAdded) AutoAddedBadge()
-        com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_account_balance_title),
-            balance?.let { formatLocalizedMoney(it.balance) } ?: stringResource(R.string.dashboard_account_balance_unset), dense = true)
-        com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_remaining_title), movement?.remaining?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
-        com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_total_inflow), movement?.inflow?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
-        com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_total_spent), movement?.outflow?.let { formatLocalizedMoney(it) } ?: unavailable, dense = true)
-    }
-}
 
 /** The small mark on an account the app added by itself, from a transfer carrying the owner's own name. */
 @Composable

@@ -128,7 +128,7 @@ fun DashboardTransactionRow(title: String, subtitle: String, amount: String, dat
                 Text(dateAndCurrency, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        HorizontalDivider(color = MasroofThemeExtras.extendedColors.cardBorder)
+        HorizontalDivider(color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

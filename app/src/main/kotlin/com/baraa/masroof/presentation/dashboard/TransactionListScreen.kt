@@ -365,6 +365,6 @@ internal fun DoubtfulMovementRow(movement: DoubtfulMovementUi, modifier: Modifie
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        androidx.compose.material3.HorizontalDivider(color = colors.cardBorder)
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
