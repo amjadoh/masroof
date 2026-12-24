@@ -121,6 +121,8 @@ object CommitmentsOverviewBuilder {
         /** Every payment of the stored payment schedules, with what the movements show about it. */
         scheduledPayments: List<ScheduledPaymentState> = emptyList(),
         names: DueNames = DueNames.PLAIN,
+        /** When given, the period that holds it also carries a card's due that is late from an earlier one. */
+        today: LocalDate? = null,
     ): CommitmentsOverview {
         val sources = transactions.associateBy { it.id }
         val start = FinancialPeriodPolicy.toInclusiveStartInstant(salaryPeriod.startDate, zoneId)
@@ -166,6 +168,7 @@ object CommitmentsOverviewBuilder {
                     sarEquivalents = sarEquivalents,
                     zoneId = zoneId,
                     names = names,
+                    today = today,
                 ),
             )
             addAll(buildLoanRows(loansOverview, salaryPeriod, zoneId, names))
@@ -363,6 +366,7 @@ object CommitmentsOverviewBuilder {
         sarEquivalents: Map<String, Money>,
         zoneId: ZoneId,
         names: DueNames,
+        today: LocalDate?,
     ): List<CommitmentDashboardRow> =
         creditFacilities.facilities.mapNotNull { facility ->
             val due = facility.beforeClose?.takeIf { isStatementDueInPeriod(it, salaryPeriod, zoneId) } ?: return@mapNotNull null
@@ -378,7 +382,7 @@ object CommitmentsOverviewBuilder {
             )
         } + creditFacilities.facilities.mapNotNull { facility ->
             val due = facility.facilityDue ?: return@mapNotNull null
-            if (!isStatementDueInPeriod(due, salaryPeriod, zoneId)) return@mapNotNull null
+            if (!isAskedForIn(facility, salaryPeriod, zoneId, today)) return@mapNotNull null
             val paid = facility.statementLeft?.amount?.signum() == 0 || hasSatisfiedFacilityDue(
                 facility = facility,
                 due = due,
@@ -398,7 +402,23 @@ object CommitmentsOverviewBuilder {
             )
         }
 
-    internal fun isStatementDueInPeriod(
+    /**
+     * Whether the due of [facility] stands in [salaryPeriod]: its date is in it, or the date passed before it while
+     * something is still to pay. Such a late due keeps its own old date, in the period that holds [today] only.
+     */
+    internal fun isAskedForIn(
+        facility: CreditFacilityOverview,
+        salaryPeriod: FinancialPeriod,
+        zoneId: ZoneId,
+        today: LocalDate?,
+    ): Boolean {
+        val due = facility.facilityDue ?: return false
+        if (isStatementDueInPeriod(due, salaryPeriod, zoneId)) return true
+        return today != null && isDateInPeriod(today, salaryPeriod) && due.dueDate?.isBefore(salaryPeriod.startDate) == true &&
+            (facility.statementLeft ?: due.amount).amount.signum() > 0
+    }
+
+    private fun isStatementDueInPeriod(
         due: StatementDueSnapshot,
         salaryPeriod: FinancialPeriod,
         zoneId: ZoneId,

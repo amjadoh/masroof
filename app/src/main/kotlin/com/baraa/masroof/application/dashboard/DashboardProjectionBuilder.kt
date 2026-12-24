@@ -122,6 +122,7 @@ class DashboardProjectionBuilder(
                 .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() },
             now = clock.instant(),
             today = context.today,
+            current = context.period.endDateExclusive.isAfter(context.today),
         ))
     }
 

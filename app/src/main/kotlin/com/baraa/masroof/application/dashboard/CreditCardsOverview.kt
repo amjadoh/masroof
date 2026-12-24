@@ -83,12 +83,12 @@ data class StatementDueSnapshot(
     val dueDate: LocalDate?,
 )
 
-/** Keep the amount and date from one statement; never borrow an older date. */
+/** Keep the amount and date from one statement; never borrow an older date. The card's facility knows whether its last one still stands. */
 fun CreditCardDashboardRow.statementDueFor(facility: CreditFacilityOverview? = null): StatementDueSnapshot? {
     val matchingFacility = facility?.takeIf { candidate ->
         candidate.bank == bank && candidate.allCards.any { it.bank == bank && it.last4 == last4 }
     }
-    return matchingFacility?.nextDue ?: resolveLatestStatementDue(listOf(this))
+    return if (matchingFacility != null) matchingFacility.nextDue else resolveLatestStatementDue(listOf(this))
 }
 
 internal fun sumCreditCardSpending(

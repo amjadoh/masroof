@@ -99,6 +99,7 @@ class CommitmentsDashboardProjection(
                 settlements = settlements,
                 scheduledPayments = scheduledPayments(context),
                 names = ownNames(context),
+                today = today,
             ),
         )
     }
@@ -153,8 +154,7 @@ class CommitmentsDashboardProjection(
         creditFacilities: CreditFacilitiesOverview,
     ): List<FinancialTransaction> {
         val relevantFacilities = creditFacilities.facilities.filter { facility ->
-            val due = facility.facilityDue ?: return@filter false
-            CommitmentsOverviewBuilder.isStatementDueInPeriod(due, context.period, context.zoneId)
+            CommitmentsOverviewBuilder.isAskedForIn(facility, context.period, context.zoneId, context.today)
         }
         if (relevantFacilities.isEmpty()) return emptyList()
 

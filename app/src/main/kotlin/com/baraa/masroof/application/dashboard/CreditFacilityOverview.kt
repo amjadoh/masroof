@@ -9,6 +9,7 @@ import com.baraa.masroof.domain.model.CardRole
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.parsing.repository.ParsedEventRecord
+import java.time.LocalDate
 
 data class CreditFacilityOverview(
     val bank: Bank,
@@ -22,24 +23,27 @@ data class CreditFacilityOverview(
     val currency: Currency,
     /** See [estimateCurrentOwed]; null when no statement due is known. */
     val currentOwed: SignedMoneyAmount? = null,
-    /** Set when the primary card has a companion limit; [facilityDue] then holds its positive part. */
+    /** Set when the primary card has a companion limit. Without a standing statement [facilityDue] holds its positive part. */
     val companionDue: CompanionDue? = null,
     /** What was bought after the statement in [facilityDue]: by the day the running statement closes, not by that statement's date. */
     val beforeClose: StatementDueSnapshot? = null,
-    /** What is still to pay of the statement in [facilityDue]; set together with [beforeClose]. */
+    /** What is still to pay of the bank's statement in [facilityDue]; null when that due is not a standing statement. */
     val statementLeft: Money? = null,
 ) {
     /** What is to be paid next: the statement while something of it is left, then what came after it. */
     val nextDue: StatementDueSnapshot?
         get() = when {
             statementLeft == null || facilityDue == null -> facilityDue
-            statementLeft.amount.signum() == 0 -> beforeClose ?: facilityDue
+            statementLeft.amount.signum() == 0 && beforeClose != null -> beforeClose
             else -> facilityDue.copy(amount = statementLeft)
         }
 
     /** The amount that belongs beside the date of [nextDue]: never the whole debt on a statement's date. A credit is negative. */
     val nextDueShown: SignedMoneyAmount?
         get() = companionDue?.amount?.takeIf { beforeClose == null } ?: nextDue?.amount?.let { SignedMoneyAmount(it.amount, it.currency) }
+
+    /** The day beside [nextDueShown]; null once nothing is left to pay, so no date stands beside a zero or a credit. */
+    val nextDueDate: LocalDate? get() = nextDue?.takeIf { it.amount.amount.signum() > 0 }?.dueDate
 
     val allCards: List<CreditCardDashboardRow>
         get() = listOf(primary) + supplementaries
@@ -65,12 +69,12 @@ data class CreditFacilitiesOverview(
 ) {
     val cardCount: Int get() = facilities.sumOf { it.allCards.size } + debitCards.size + prepaidCards.size
 
-    /** Every facility contributes once. Unknown or mixed-currency dues are not guessed. */
+    /** What every facility asks for next, each one once. Unknown or mixed-currency dues are not guessed. */
     val totalFacilityDue: Money?
         get() {
             val unique = facilities.distinctBy { "${it.bank.id}:${it.primaryLast4}" }
-            if (unique.isEmpty() || unique.any { it.facilityDue == null }) return null
-            val amounts = unique.map { it.facilityDue!!.amount }
+            if (unique.isEmpty() || unique.any { it.nextDue == null }) return null
+            val amounts = unique.map { it.nextDue!!.amount }
             if (amounts.any { it.currency != amounts.first().currency }) return null
             return amounts.reduce { total, amount -> total + amount }
         }

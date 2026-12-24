@@ -88,9 +88,10 @@ class CardStatementDueTest {
         assertEquals(money("100"), one.primary.statementDueFor(one)?.amount)
     }
 
-    @Test fun withoutAStatementAheadOrWithNothingBoughtTheWholeAmountIsOneDue() {
-        val past = StatementDueSnapshot(money("300"), issued, today.minusDays(1))
-        for (one in listOf(facilities("1750", statement = null), facilities("1750", statement = past))) {
+    @Test fun withoutAStandingStatementOrWithNothingBoughtTheWholeAmountIsOneDue() {
+        // A statement that passed its date only yesterday still stands on its own (CardDueMatchTest); one long gone does not.
+        val longGone = StatementDueSnapshot(money("300"), issued.minusSeconds(60L * 86_400), today.minusDays(40))
+        for (one in listOf(facilities("1750", statement = null), facilities("1750", statement = longGone))) {
             assertEquals(money("1750") to payBy, one.facilities.single().facilityDue?.let { it.amount to it.dueDate })
             assertEquals(null, one.facilities.single().beforeClose)
         }
