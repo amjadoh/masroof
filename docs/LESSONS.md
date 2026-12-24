@@ -413,6 +413,12 @@
 97. **تطبيق ثاني يقدر يفتح شاشة الرفع بأي ملف مهما كتبنا في الفلتر.**
    - القاعدة: اللي يوصل بالمشاركة ينفحص من بايتاته ويقبل PDF بس. واللي يغيّر أرصدة يختاره المالك بنفسه، ويشوف كل رقم قبل «طبّق».
    - الاختبارات: `StatementUploadsTest.anotherAppHandsOverAPdfAndNothingElse` و`everythingAFileOfFiguresChangesIsInThePlanBeforeItIsApplied`.
+98. **بنك جديد ما بان منه شي بعد التحديث، لأن رسايله ما كانت تنحفظ قبل.**
+   - القاعدة: أي بنك ينضاف له قوالب ينكتب في `BANKS_LEARNED_LATER`، ورسايله القديمة تنقرا لحالها مرة وحدة بعد التحديث: من أول يوم في الدفتر، وبعد نسخة الرجوع، والعلامة تنكتب آخر شي عشان اللي ينقطع يكمل.
+   - الاختبارات: `HistoryCorrectionTest.aBankReadForTheFirstTimeBringsItsOlderMessagesOnceAndItsStatementLinesGiveWay` و`aReadingOfANewBankThatWasStoppedInTheMiddleIsFinishedAtTheNextStart` و`everyBankThatGotItsFormatsLaterIsReadBack`.
+99. **إعادة قراءة صندوق الرسايل تقدر تفتح طلب تمارا أو تابي قفله المالك.**
+   - القاعدة: قراءة بنك محدد لحاله ما تعرض رسايل تمارا وتابي (`readPayLater = false`): التذكير القديم لطلب مقفول يصير طلب جديد.
+   - الاختبار: نفس اختبار الدرس 98 (`Tamara and Tabby are not read again`).
 
 ### المقاسات والتصحيح القديم (0.4.1)
 

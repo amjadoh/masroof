@@ -67,14 +67,16 @@ class HistoricalSmsScanner(
     /** A bank scope filters through the existing router, not a user-selected-bank override.
      * Unattributed suspicions remain the responsibility of the full inbox scan.
      * Scoped scans never certify whole-inbox analysis coverage.
+     * Without [readPayLater] the messages of Tamara and Tabby are left alone: read again after the owner closed an order,
+     * an old reminder of it would open a new one.
      */
     suspend fun scan(receivedAfter: Instant? = null, receivedBefore: Instant? = null,
-        bankScopes: Set<Bank>? = null, onProgress: (scanned: Int) -> Unit = {}): SmsScanResult = withContext(ioDispatcher) {
+        bankScopes: Set<Bank>? = null, readPayLater: Boolean = true, onProgress: (scanned: Int) -> Unit = {}): SmsScanResult = withContext(ioDispatcher) {
         require(receivedAfter == null || receivedBefore == null || receivedAfter < receivedBefore)
-        com.baraa.masroof.application.analytics.AnalyticsImportGate.during { scanOnDispatcher(receivedAfter, receivedBefore, bankScopes, onProgress) }
+        com.baraa.masroof.application.analytics.AnalyticsImportGate.during { scanOnDispatcher(receivedAfter, receivedBefore, bankScopes, readPayLater, onProgress) }
     }
 
-    private suspend fun scanOnDispatcher(receivedAfter: Instant?, receivedBefore: Instant?, bankScopes: Set<Bank>?,
+    private suspend fun scanOnDispatcher(receivedAfter: Instant?, receivedBefore: Instant?, bankScopes: Set<Bank>?, readPayLater: Boolean,
         onProgress: (Int) -> Unit = {}): SmsScanResult {
         val scanStartedAt = clock.instant()
         appLogService?.info(
@@ -142,7 +144,7 @@ class HistoricalSmsScanner(
                             continue
                         }
 
-                        payLater?.offer(rawSms.sender, rawSms.body, rawSms.receivedAt)
+                        if (readPayLater) payLater?.offer(rawSms.sender, rawSms.body, rawSms.receivedAt)
                         when (val outcome = batch.ingest(rawSms)) {
                             is SmsIngestionResult.Duplicate -> duplicates++
                             is SmsIngestionResult.NotRelevant -> notRelevant++

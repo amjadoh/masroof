@@ -1712,7 +1712,7 @@ class AppContainer(
             val start = rawSmsRepository.listIdsByReceivedAt().firstOrNull()?.let { rawSmsRepository.getById(it) }?.receivedAt
             if (start != null) {
                 if (!keepLedgerBeforeUpdateChanges()) return
-                val result = historicalSmsScanner.scan(receivedAfter = start, bankScopes = banks.mapTo(hashSetOf(), ::Bank))
+                val result = historicalSmsScanner.scan(receivedAfter = start, bankScopes = banks.mapTo(hashSetOf(), ::Bank), readPayLater = false)
                 // Stored by a reading that was stopped before anything was worked out from them.
                 if (result.duplicates > 0) refreshDerivedState()
                 if (result.inserted + result.duplicates > 0) maintenanceCompletionSignal.notifyCompleted()

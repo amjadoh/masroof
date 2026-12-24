@@ -582,6 +582,8 @@ class HistoryCorrectionTest {
             rajhi("رمز مؤقت:0000\nلـ :تحويل محلي - التطبيق\nالمبلغ:SAR 700.00", "2026-08-10T08:59:00Z"),
             rajhi("حوالة محلية صادرة\nمصرف:SNB\nمن:1111\nمبلغ:SAR 700\nالى:اسم مخترع\nالى:2222\nالرسوم:SAR 0.58\nفي:26-8-10 12:00", "2026-08-10T09:00:00Z"),
             rajhi("قسط شركة تمويلية\nمبلغ: SAR 500.25\nمن: 1111\n26/9/27 10:15", "2026-09-27T07:15:00Z"),
+            // The owner closed this order since: its old reminder must not open it again.
+            ProviderSmsRecord(null, "Tamara", "دفعة قادمة بقيمة 75.00 SAR لطلبك من متجر تجريبي مستحقة خلال يومين", Instant.parse("2026-09-28T09:00:00Z")),
         )
         var closed = true
         var asked = 0
@@ -602,6 +604,7 @@ class HistoryCorrectionTest {
             assertEquals(3, ofRajhi(c).size)
             val others = all(c) - ofRajhi(c).map(::line).toSet()
             val waiting = c.autoReviewWorkflow.needsYou().total
+            val orders = c.paymentScheduleStore.all()
 
             c.readLearnedBanksBestEffort()
             assertEquals("the inbox was closed", 3, ofRajhi(c).size)
@@ -613,6 +616,7 @@ class HistoryCorrectionTest {
                 assertEquals("${tx.type} stands on its message", 1, c.financialTransactionRepository.listRawSmsIds(tx.id).size)
             }
             assertEquals(others, all(c) - ofRajhi(c).map(::line).toSet())
+            assertEquals("Tamara and Tabby are not read again", orders, c.paymentScheduleStore.all())
             assertEquals("nothing new waits for the owner", waiting, c.autoReviewWorkflow.needsYou().total)
             assertTrue("the way back is the ledger this version found", c.ledgerBeforeCorrection()!!.name.startsWith("u2-"))
 
