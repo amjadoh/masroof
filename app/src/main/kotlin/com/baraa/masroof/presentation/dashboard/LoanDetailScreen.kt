@@ -29,6 +29,8 @@ fun LoanDetailScreen(
         LoanDetailSummaryCard(
             loan = loan,
             modifier = Modifier.fillMaxWidth(),
+            dues = state.duesOf(loan),
+            glance = state.glance,
             menu = { LoanMenu(loan, actions) },
         )
         LoanEndedCard(loan)

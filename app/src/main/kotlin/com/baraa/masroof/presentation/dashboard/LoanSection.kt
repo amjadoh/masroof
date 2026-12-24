@@ -11,9 +11,7 @@ import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.LoanOverview
 import androidx.compose.ui.platform.testTag
 import com.baraa.masroof.presentation.common.MasroofBadge
-import com.baraa.masroof.presentation.common.MasroofHeroCard
 import com.baraa.masroof.presentation.common.MasroofDetailRow
-import com.baraa.masroof.ui.theme.MasroofHeroRole
 import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
@@ -62,16 +60,16 @@ fun LoanDetailSummaryCard(
     loan: LoanOverview,
     modifier: Modifier = Modifier,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    /** What the home page and the commitments page know of its installments, so all three say the same. */
+    dues: List<com.baraa.masroof.application.dashboard.CommitmentDue> = emptyList(),
+    glance: com.baraa.masroof.application.dashboard.MoneyAtAGlance? = null,
     menu: (@Composable () -> Unit)? = null,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val date = DateTimeFormatter.ofPattern("d MMM", locale)
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        MasroofHeroCard(loan.label() + " · " + stringResource(R.string.approved_loan_remaining),
-            loan.remainingBalance?.let { formatLocalizedMoney(it) } ?: unavailable,
-            subtitle = com.baraa.masroof.presentation.settings.settingsBankLabel(loan.bank), role = MasroofHeroRole.Liability,
-            bankId = loan.bank.id)
+        LoanTile(loan, dues, glance, java.time.LocalDate.now(zoneId), onOpen = null, actions = null)
         MasroofCard {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.reference_loan_data), Modifier.weight(1f),
@@ -84,7 +82,8 @@ fun LoanDetailSummaryCard(
                 com.baraa.masroof.domain.model.LoanType.AUTO -> R.string.settings_loan_type_auto
                 com.baraa.masroof.domain.model.LoanType.MORTGAGE -> R.string.settings_loan_type_mortgage
             }))
-            loan.principalLeft?.let { MasroofDetailRow(stringResource(R.string.loan_principal_left), formatLocalizedMoney(it)) }
+            // The tile above says it when it is all that is known.
+            loan.principalLeft?.takeIf { loan.remainingBalance != null }?.let { MasroofDetailRow(stringResource(R.string.loan_principal_left), formatLocalizedMoney(it)) }
             MasroofDetailRow(stringResource(R.string.approved_last_installment), loan.latestInstallmentAmount?.let { formatLocalizedMoney(it) } ?: unavailable, valueColor = MasroofThemeExtras.extendedColors.liability)
             MasroofDetailRow(stringResource(R.string.approved_installment_date), loan.latestInstallmentAsOf?.let { date.format(it.atZone(zoneId)) } ?: unavailable)
             MasroofDetailRow(stringResource(R.string.approved_balance_date), loan.remainingBalanceAsOf?.let { date.format(it.atZone(zoneId)) } ?: unavailable)

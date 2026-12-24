@@ -87,15 +87,13 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
             MasroofColumnPart(second = true) {
                 val loans = state.followedLoansOverview()
                 val dues = glance?.upcoming.orEmpty().filter { OwedGroup.of(it.source) == OwedGroup.LOANS }
-                val byLoan = dues.groupBy { state.commitmentRow(it.key)?.loanKey }
-                fun duesOf(loan: LoanOverview) = byLoan[LoanOwnershipKey.of(loan)].orEmpty()
                 // A loan that ended stays in view until its period does.
                 val (over, running) = loans?.loans.orEmpty().partition { it.end != null }
-                val inTurn = running.sortedWith(compareBy(nullsLast<LocalDate>()) { loan -> duesOf(loan).firstOrNull()?.dueDate })
+                val inTurn = running.sortedWith(compareBy(nullsLast<LocalDate>()) { loan -> state.duesOf(loan).firstOrNull()?.dueDate })
                 val listed = running.map { LoanOwnershipKey.of(it) }.toSet()
                 OwedHeading(R.string.dashboard_loans_summary_screen_title, OwedGroup.LOANS, glance, today)
                 if (running.isEmpty()) Quiet(stringResource(R.string.loans_none_running))
-                OwedInTurn(glance, inTurn, { loan -> duesOf(loan).firstOrNull() }) { loan -> LoanTile(loan, duesOf(loan), glance, today, { onOpenLoan(loan) }, actions) }
+                OwedInTurn(glance, inTurn, { loan -> state.duesOf(loan).firstOrNull() }) { loan -> LoanTile(loan, state.duesOf(loan), glance, today, { onOpenLoan(loan) }, actions) }
                 // An installment whose loan is not on the page still counts in the figure above, so it is still shown.
                 OwedInTurn(glance, dues.filter { state.commitmentRow(it.key)?.loanKey !in listed }, { it }, dueTile)
                 Tiles(over) { loan -> LoanTile(loan, emptyList(), glance, today, { onOpenLoan(loan) }, actions) }
@@ -139,6 +137,12 @@ private fun <T> Tiles(items: List<T>, tile: @Composable (T) -> Unit) {
 
 @Composable
 private fun Quiet(text: String) = MasroofText(text, style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** The installments the app expects for this loan, the nearest first. */
+internal fun DashboardUiState.duesOf(loan: LoanOverview): List<CommitmentDue> {
+    val key = LoanOwnershipKey.of(loan)
+    return glance?.upcoming.orEmpty().filter { OwedGroup.of(it.source) == OwedGroup.LOANS && commitmentRow(it.key)?.loanKey == key }
+}
 
 /** The day and its month never part. */
 @Composable
@@ -213,7 +217,7 @@ private fun UnseenTile(row: CommitmentDashboardRow, onOpen: () -> Unit, menu: @C
  * it), and what is left of the whole.
  */
 @Composable
-internal fun LoanTile(loan: LoanOverview, dues: List<CommitmentDue>, glance: MoneyAtAGlance?, today: LocalDate, onOpen: () -> Unit, actions: OwedItemActions?) {
+internal fun LoanTile(loan: LoanOverview, dues: List<CommitmentDue>, glance: MoneyAtAGlance?, today: LocalDate, onOpen: (() -> Unit)?, actions: OwedItemActions?) {
     val bankName = AppDigits.display(settingsBankLabel(loan.bank))
     val colours = glanceBankColours(loan.bank.id)
     val unavailable = stringResource(R.string.dashboard_value_unavailable)

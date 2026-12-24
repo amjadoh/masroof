@@ -23,20 +23,13 @@ import java.time.ZoneId
 fun DebitCardDetailSummaryCard(debit: DebitCardOverview, network: CardNetwork?, modifier: Modifier = Modifier,
     trend: com.baraa.masroof.application.dashboard.DailySpendingTrend? = null, ownedCards: List<OwnedCardUi> = emptyList()) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-        com.baraa.masroof.presentation.common.MasroofHeroCard(debit.displayLabel(ownedCards),
-            formatLocalizedMoney(debit.salaryPeriodSpendingNet), com.baraa.masroof.presentation.settings.settingsBankLabel(debit.bank),
-            role = com.baraa.masroof.ui.theme.MasroofHeroRole.Account, bankId = debit.bank.id)
+        DebitFace(debit, trend, ownedCards, onClick = null, modifier = Modifier.fillMaxWidth())
         MasroofCard {
             Text(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)
             com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_card_type), debitCardTypeLabel(network))
             com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_debit_card_linked_account),
                 debit.linkedAccountLabel ?: debit.linkedAccountMaskedNumber?.let { formatCardLast4(it) }
                     ?: stringResource(R.string.dashboard_value_unavailable))
-            com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.dashboard_expenses_before_refunds),
-                trend?.let { formatLocalizedMoney(it.totalBeforeRefunds) } ?: stringResource(R.string.dashboard_value_unavailable))
-            com.baraa.masroof.presentation.common.MasroofDetailRow(stringResource(R.string.reference_refunds),
-                trend?.let { formatLocalizedMoney(it.totalRefunds) } ?: stringResource(R.string.dashboard_value_unavailable),
-                valueColor = MasroofThemeExtras.extendedColors.inflow)
         }
     }
 }

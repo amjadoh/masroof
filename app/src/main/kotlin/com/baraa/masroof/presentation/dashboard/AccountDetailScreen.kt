@@ -40,6 +40,7 @@ fun AccountDetailScreen(
         state = state,
         onBack = onBack,
     ) {
+        AccountFace(account, autoAdded = false, onClick = null, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
         if (onTakeBackAutoAdded != null) {
             com.baraa.masroof.presentation.common.MasroofCard(androidx.compose.ui.Modifier.testTag("account-auto-added-card")) {
                 AutoAddedBadge()
@@ -56,8 +57,7 @@ fun AccountDetailScreen(
         if (summary != null) {
             AccountPeriodSummaryCard(
                 summary = summary,
-                title = account.displayLabel() + " · " + androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.dashboard_remaining_title),
-                subtitle = com.baraa.masroof.presentation.settings.settingsBankLabel(account.bank),
+                title = title,
                 trend = state.spendingTrends?.byAccount?.get("${account.bank.id}:${account.maskedNumber}"),
                 chartKey = "account:${account.bank.id}:${account.maskedNumber}",
                 balance = account.balance,

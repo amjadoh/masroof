@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import com.baraa.masroof.application.dashboard.AccountInflow
 import com.baraa.masroof.application.dashboard.AccountOutflow
-import com.baraa.masroof.application.dashboard.CompanionPosition
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.CurrentAccountSummary
 import com.baraa.masroof.application.dashboard.DailySpendingPoint
@@ -41,7 +40,6 @@ import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.presentation.common.MasroofScreenBackground
 import com.baraa.masroof.presentation.dashboard.AccountDetailScreen
-import com.baraa.masroof.presentation.dashboard.AccountPeriodSummaryCard
 import com.baraa.masroof.presentation.dashboard.AccountFace
 import com.baraa.masroof.presentation.dashboard.AccountsSummaryAccountCard
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
@@ -110,7 +108,7 @@ class BankColourInAndOutTest {
                 "debit-face" to { DebitFace(debit, null, emptyList(), onClick = {}) },
                 "prepaid-face" to { PrepaidFace(PrepaidCardOverview("p", bank, "0000", "بطاقة", emptyList(), emptySet()), onClick = {}) },
                 "account-row" to { AccountsSummaryAccountCard(OwnedAccountUi(bank, "1000", periodSummary = account), onlyAccountInBank = true, autoAdded = false) {} },
-                "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },
+                "account" to { AccountDetailScreen(OwnedAccountUi(bank, "1000", periodSummary = account), InventedHome.state(), {}, {}) },
                 "debit-row" to { DebitCardSummaryTile(debit, null) },
                 "debit" to { DebitCardDetailSummaryCard(debit, null) },
                 "prepaid" to { PrepaidCardSection(PrepaidCardOverview("p", bank, "0000", "بطاقة", emptyList(), emptySet())) },

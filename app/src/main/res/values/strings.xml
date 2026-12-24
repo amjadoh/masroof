@@ -279,6 +279,7 @@
     <string name="dashboard_accounts_summary_screen_title">الحسابات</string>
     <string name="dashboard_accounts_summary_empty">لا توجد حسابات مضافة</string>
     <string name="dashboard_account_balance_title">الرصيد</string>
+    <string name="account_balance_how">كيف ينحسب الرصيد</string>
     <string name="dashboard_account_balance_live_hint">الرصيد الحالي: الرصيد اللي عيّنته في الإعدادات + كل الوارد − كل المنصرف بعده. ما يتصفر كل شهر.</string>
     <string name="dashboard_account_balance_unset">غير محدد</string>
     <string name="dashboard_account_balance_unset_hint">عيّن رصيد الحساب من الإعدادات ← البنك ← الحسابات</string>

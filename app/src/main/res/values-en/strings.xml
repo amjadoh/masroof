@@ -273,6 +273,7 @@
     <string name="dashboard_accounts_summary_screen_title">Accounts</string>
     <string name="dashboard_accounts_summary_empty">No accounts added yet</string>
     <string name="dashboard_account_balance_title">Balance</string>
+    <string name="account_balance_how">How the balance is worked out</string>
     <string name="dashboard_account_balance_live_hint">Current balance: the balance you set in settings + all inflows − all outflows since. It does not reset each month.</string>
     <string name="dashboard_account_balance_unset">Not set</string>
     <string name="dashboard_account_balance_unset_hint">Set the account balance in Settings → bank → Accounts</string>
