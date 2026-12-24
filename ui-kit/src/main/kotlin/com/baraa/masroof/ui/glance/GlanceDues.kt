@@ -66,6 +66,8 @@ data class GlanceDue(
     val stateNeedsLook: Boolean = false,
     /** False when the row has nowhere to lead; it is then plain text, not a button. */
     val canOpen: Boolean = true,
+    /** Of the day's badge alone, where it stands out more than the rest of the row. */
+    val badgeTone: GlanceTone = tone,
 )
 
 @Composable
@@ -203,7 +205,7 @@ fun GlanceDueParts(parts: List<GlanceDue>, modifier: Modifier = Modifier, total:
 }
 
 @Composable
-private fun PartLine() = HorizontalDivider(Modifier.padding(vertical = MasroofGlance.timelineRowGap), color = MasroofThemeExtras.extendedColors.cardBorder)
+private fun PartLine() = HorizontalDivider(Modifier.padding(vertical = MasroofGlance.timelineRowGap), color = MaterialTheme.colorScheme.outlineVariant)
 
 /** One choice for a whole list: when its widest amount leaves too little for a name, every amount goes under its name. */
 @Composable
@@ -272,14 +274,14 @@ internal fun BesideOrUnder(secondWidest: Int, firstMin: Dp, modifier: Modifier, 
 @Composable
 private fun DateBadge(due: GlanceDue) {
     val colors = MasroofThemeExtras.extendedColors
-    val tone = toneColor(due.tone)
+    val tone = toneColor(due.badgeTone)
     val fill = when {
         !due.confirmed -> colors.cardSurface
-        due.tone == GlanceTone.Late -> colors.outflowSoft
-        due.tone == GlanceTone.Soon -> colors.highlight
+        due.badgeTone == GlanceTone.Late -> colors.outflowSoft
+        due.badgeTone == GlanceTone.Soon -> colors.highlight
         else -> MaterialTheme.colorScheme.surfaceContainer
     }
-    val ink = when (due.tone) {
+    val ink = when (due.badgeTone) {
         GlanceTone.Late -> colors.outflow
         GlanceTone.Soon -> colors.highlightText
         GlanceTone.Calm -> MaterialTheme.colorScheme.onSurface

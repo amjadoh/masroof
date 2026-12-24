@@ -55,7 +55,7 @@ internal fun CardDueCard(facility: CreditFacilityOverview, modifier: Modifier = 
     }
 }
 
-/** The row of «مواعيد السداد», named for what the amount is: the bank's statement stands out, and one past its date is red. */
+/** The row of «مواعيد السداد», named for what the amount is: the day of the bank's statement stands out, and one past its date is red. */
 @Composable
 private fun dueShape(part: CardDuePart, today: LocalDate): GlanceDue {
     val days = part.payBy?.let { ChronoUnit.DAYS.between(today, it) }
@@ -70,6 +70,6 @@ private fun dueShape(part: CardDuePart, today: LocalDate): GlanceDue {
     return row.copy(
         state = "",
         meta = if (late) stringResource(R.string.card_due_late) else row.meta,
-        tone = if (part.kind == CardDuePart.Kind.STATEMENT && row.tone == GlanceTone.Calm) GlanceTone.Soon else row.tone,
+        badgeTone = if (part.kind == CardDuePart.Kind.STATEMENT) maxOf(row.tone, GlanceTone.Soon) else row.tone,
     )
 }

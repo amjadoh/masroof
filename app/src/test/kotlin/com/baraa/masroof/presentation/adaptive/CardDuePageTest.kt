@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
@@ -180,10 +181,11 @@ class CardDuePageTest {
         }
     }
 
+    private fun layouts(node: SemanticsNode): List<TextLayoutResult> =
+        mutableListOf<TextLayoutResult>().also { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }
+
     private fun whole(where: String, node: SemanticsNode) {
-        val results = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
-        for (text in results) {
+        for (text in layouts(node)) {
             val written = text.layoutInput.text.text
             for (line in 0 until text.lineCount - 1) {
                 val next = text.getLineEnd(line)
@@ -193,6 +195,25 @@ class CardDuePageTest {
             assertTrue("$where shortened: $written", (0 until text.lineCount).none(text::isLineEllipsized))
         }
     }
+
+    /** Regression, seen in the pictures: in the dark the line was the colour of the card, and the words under the statement were as loud as its day. */
+    @Test fun aLineIsSeenBetweenTheAmountsAndOnlyTheDayOfTheStatementStandsOut() {
+        for (dark in listOf(false, true)) window(dark = dark) { page ->
+            page.open(large)
+            val (statement, after) = dueRows("card-due")
+            val between = mutableSetOf<Int>()
+            page.drawn { picture ->
+                for (y in statement.boundsInWindow.bottom.toInt() until after.boundsInWindow.top.toInt()) between += picture.getPixel(after.boundsInWindow.center.x.toInt(), y)
+            }
+            assertTrue("a line between the two, dark $dark", between.size > 1)
+            // A row is its day, its month, its name, when, and its amount.
+            assertTrue("the day of the statement stands out, dark $dark", inks(statement)[0] != inks(after)[0])
+            assertEquals("the words under both are quiet, dark $dark", inks(after)[3], inks(statement)[3])
+        }
+    }
+
+    /** The colour of each text of a row, in the order of [written]. */
+    private fun inks(node: SemanticsNode): List<Color> = layouts(node).map { it.layoutInput.style.color } + node.children.flatMap(::inks)
 
     /** Pictures for a person to look at, in the test reports. */
     @Test fun picturesForReview() {
@@ -220,11 +241,13 @@ class CardDuePageTest {
 
     private fun texts(card: String): List<String> = compose.onAllNodes(hasTestTag(card), useUnmergedTree = true).fetchSemanticsNodes().take(1).flatMap(::written)
 
-    /** The day and the month of the badge, and the amount at the end of the row. */
-    private fun rows(card: String): List<String> {
+    private fun dueRows(card: String): List<SemanticsNode> {
         val row = SemanticsMatcher("a row of dues") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("due-row-") == true }
-        return compose.onAllNodes(row and hasAnyAncestor(hasTestTag(card)), useUnmergedTree = true).fetchSemanticsNodes().map(::written).map { "${it[0]} ${it[1]} ${it.last()}" }
+        return compose.onAllNodes(row and hasAnyAncestor(hasTestTag(card)), useUnmergedTree = true).fetchSemanticsNodes()
     }
+
+    /** The day and the month of the badge, and the amount at the end of the row. */
+    private fun rows(card: String): List<String> = dueRows(card).map(::written).map { "${it[0]} ${it[1]} ${it.last()}" }
 
     /** The amount due on the face and the day under it; an amount that is not asked for has no day. */
     private fun face(): String {
@@ -297,13 +320,17 @@ class CardDuePageTest {
             compose.waitForIdle()
         }
 
-        fun picture(name: String) {
+        fun picture(name: String) = drawn { bitmap ->
+            val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
+            File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        fun drawn(use: (Bitmap) -> Unit) {
             scenario.onActivity { activity ->
                 val view = activity.window.decorView
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(Canvas(bitmap))
-                val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
-                File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                use(bitmap)
                 bitmap.recycle()
             }
         }
