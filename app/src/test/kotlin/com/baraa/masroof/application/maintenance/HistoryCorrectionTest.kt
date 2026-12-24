@@ -573,6 +573,104 @@ class HistoryCorrectionTest {
         .mapValues { (_, rows) -> rows.fold(java.math.BigDecimal.ZERO) { sum, tx -> sum + tx.amount.amount * if (tx.amount.currency == com.baraa.masroof.core.money.Currency.SAR) java.math.BigDecimal.ONE else "3.75".toBigDecimal() }.setScale(2).toPlainString() }
         .toSortedMap()
 
+    @Test
+    fun aBankReadForTheFirstTimeBringsItsOlderMessagesOnceAndItsStatementLinesGiveWay() {
+        val inbox = listOf(
+            // Before the ledger starts: it stays out, like everything else of that time.
+            rajhi("حوالة داخلية واردة\nمبلغ:SAR 333\nالى:1111\nمن:اسم مخترع\nمن:2222\nفي:26-1-9 12:00", "2026-01-09T09:00:00Z"),
+            rajhi("حوالة داخلية واردة\nمبلغ:SAR 300\nالى:1111\nمن:اسم مخترع\nمن:2222\nفي:26-8-9 12:00", "2026-08-09T09:00:00Z"),
+            rajhi("رمز مؤقت:0000\nلـ :تحويل محلي - التطبيق\nالمبلغ:SAR 700.00", "2026-08-10T08:59:00Z"),
+            rajhi("حوالة محلية صادرة\nمصرف:SNB\nمن:1111\nمبلغ:SAR 700\nالى:اسم مخترع\nالى:2222\nالرسوم:SAR 0.58\nفي:26-8-10 12:00", "2026-08-10T09:00:00Z"),
+            rajhi("قسط شركة تمويلية\nمبلغ: SAR 500.25\nمن: 1111\n26/9/27 10:15", "2026-09-27T07:15:00Z"),
+        )
+        var closed = true
+        var asked = 0
+        UpgradeLedger.open(prepare = ::storedLedger, inbox = inbox, configure = { it.autoReviewEnabled = false },
+            beforeInbox = { asked++; if (closed) throw com.baraa.masroof.sms.datasource.SmsPermissionException() }) { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            settle(c)
+            // Until now the app knew this account from its statement only.
+            c.settingsRegistryWorkflow.addAccount("BANK_ALRAJHI", "1111", null)
+            val statement = "# masroof-statement-v1\n# periodStart=2026-08-01\n# periodEnd=2026-08-31\n" +
+                "bankId,accountMasked,bookedAt,direction,amount,currency,description\n" +
+                "BANK_ALRAJHI,1111,2026-08-09,CREDIT,300.00,SAR,حوالة واردة\n" +
+                "BANK_ALRAJHI,1111,2026-08-10,DEBIT,700.00,SAR,حوالة صادرة\n" +
+                "BANK_ALRAJHI,1111,2026-08-10,DEBIT,0.58,SAR,رسوم حوالة\n"
+            val plan = c.statementUploads.preview(listOf(com.baraa.masroof.application.statement.PickedStatement("statement.csv") { statement.toByteArray().inputStream() }))
+            assertTrue("${plan.refused}", plan.refused.isEmpty())
+            c.statementUploads.apply(plan)
+            assertEquals(3, ofRajhi(c).size)
+            val others = all(c) - ofRajhi(c).map(::line).toSet()
+            val waiting = c.autoReviewWorkflow.needsYou().total
+
+            c.readLearnedBanksBestEffort()
+            assertEquals("the inbox was closed", 3, ofRajhi(c).size)
+            closed = false
+            c.readLearnedBanksBestEffort()
+            settle(c)
+            assertEquals(listOf("EXTERNAL_TRANSFER_IN 300.00", "EXTERNAL_TRANSFER_OUT 700.00", "FEE 0.58", "LOAN_REPAYMENT 500.25"), kinds(c))
+            for (tx in ofRajhi(c).filter { it.type != FinancialTransactionType.FEE }) {
+                assertEquals("${tx.type} stands on its message", 1, c.financialTransactionRepository.listRawSmsIds(tx.id).size)
+            }
+            assertEquals(others, all(c) - ofRajhi(c).map(::line).toSet())
+            assertEquals("nothing new waits for the owner", waiting, c.autoReviewWorkflow.needsYou().total)
+            assertTrue("the way back is the ledger this version found", c.ledgerBeforeCorrection()!!.name.startsWith("u2-"))
+
+            val times = asked
+            c.readLearnedBanksBestEffort()
+            assertEquals("read once", times, asked)
+        }
+    }
+
+    @Test
+    fun theOtherSideOfHisOwnTransferComesWithTheOlderMessagesAndJoinsIt() {
+        val out = rajhi("حوالة محلية صادرة\nمصرف:SNB\nمن:1111\nمبلغ:SAR 800\nالى:اسم مخترع\nالى:2345\nالرسوم:SAR 0.58\nفي:26-9-12 12:00", "2026-09-12T09:00:00Z")
+        UpgradeLedger.open(prepare = ::storedLedger, inbox = listOf(out), configure = { it.autoReviewEnabled = false }) { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            c.settingsRegistryWorkflow.addAccount("BANK_ALRAJHI", "1111", null)
+            val received = com.baraa.masroof.sms.mapper.AndroidSmsMapper.toRawSms(ProviderSmsRecord(null, "SNB-AlAhli",
+                "حوالة واردة محلية\nمبلغ 800 SAR\nمن حساب *1111\nلحساب *2345\nبنك RAJHI BANK\nفي 12/09/26 12:01", Instant.parse("2026-09-12T09:01:00Z")))
+            c.processRawSmsUseCase.ingest(received, logOutcome = false)
+            settle(c)
+            c.readLearnedBanksBestEffort()
+            settle(c)
+            assertEquals(listOf("FEE 0.58", "SELF_TRANSFER 800.00"), kinds(c))
+            assertEquals(2, c.financialTransactionRepository.listRawSmsIds(ofRajhi(c).single { it.type == FinancialTransactionType.SELF_TRANSFER }.id).size)
+        }
+    }
+
+    @Test
+    fun aReadingOfANewBankThatWasStoppedInTheMiddleIsFinishedAtTheNextStart() {
+        val message = rajhi("حوالة داخلية واردة\nمبلغ:SAR 300\nالى:1111\nمن:اسم مخترع\nمن:2222\nفي:26-8-9 12:00", "2026-08-09T09:00:00Z")
+        UpgradeLedger.open(prepare = ::storedLedger, inbox = listOf(message), configure = { it.autoReviewEnabled = false }) { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            c.settingsRegistryWorkflow.addAccount("BANK_ALRAJHI", "1111", null)
+            // Stored, and the app was gone before anything was worked out from it.
+            c.historicalSmsBatchProcessor.startBatch(bankScopes = setOf(com.baraa.masroof.domain.model.Bank("BANK_ALRAJHI")))
+                .ingest(com.baraa.masroof.sms.mapper.AndroidSmsMapper.toRawSms(message))
+            assertTrue(ofRajhi(c).isEmpty())
+            c.readLearnedBanksBestEffort()
+            settle(c)
+            assertEquals(listOf("EXTERNAL_TRANSFER_IN 300.00"), kinds(c))
+        }
+    }
+
+    /** A bank with new formats that is missing from [com.baraa.masroof.application.BANKS_LEARNED_LATER] would show an updated ledger nothing until its next message. */
+    @Test
+    fun everyBankThatGotItsFormatsLaterIsReadBack() {
+        val readBefore = setOf("BANK_ALINMA", "BANK_ALJAZIRA", "BANK_BARQ", "BANK_EMIRATES_NBD", "BANK_SAB", "BANK_SNB", "BANK_STC")
+        val bundled = androidx.test.core.app.ApplicationProvider.getApplicationContext<Context>().assets.list("bank-patterns").orEmpty()
+            .filter { it.endsWith(".patterns.json") }.mapTo(hashSetOf()) { it.removeSuffix(".patterns.json") }
+        assertEquals(bundled - readBefore, com.baraa.masroof.application.BANKS_LEARNED_LATER)
+    }
+
+    private fun rajhi(body: String, at: String) = ProviderSmsRecord(null, "AlRajhiBank", body, Instant.parse(at))
+
+    private suspend fun ofRajhi(c: AppContainer) = c.financialTransactionRepository.listAll()
+        .filter { "account:BANK_ALRAJHI:1111" in listOf(it.sourceContainerId, it.destinationContainerId) }
+
+    private suspend fun kinds(c: AppContainer) = ofRajhi(c).map { "${it.type} ${it.amount.amount.setScale(2, RoundingMode.HALF_EVEN)}" }.sorted()
+
     private fun older(inbox: List<ProviderSmsRecord> = emptyList(), block: suspend (AppContainer) -> Unit) =
         UpgradeLedger.open(prepare = ::storedLedger, inbox = inbox, configure = { it.autoReviewEnabled = false }, block = block)
 

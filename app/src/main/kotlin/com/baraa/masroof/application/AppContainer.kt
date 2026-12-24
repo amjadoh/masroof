@@ -154,7 +154,7 @@ class AppContainer(
     private val databaseRestoreRecovered: Unit = DatabaseRestoreRecovery.recover(appContext).also {
         // A ledger this version starts by itself has nothing of an older one to correct.
         if (!appContext.getDatabasePath(MasroofDatabase.NAME).exists()) appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)
-            .edit().putInt(HISTORY_CORRECTED, HISTORY_CORRECTION_VERSION).putBoolean(PAY_LATER_READ, true).apply()
+            .edit().putInt(HISTORY_CORRECTED, HISTORY_CORRECTION_VERSION).putBoolean(PAY_LATER_READ, true).putStringSet(LEARNED_BANKS_READ, BANKS_LEARNED_LATER).apply()
     }
 
     val clock: InstantClock = InstantClock.System
@@ -1167,21 +1167,24 @@ class AppContainer(
     suspend fun refreshReviewQueue() =
         reviewWorkflowService.refreshReviewQueue()
 
+    /** What is worked out from every stored message: whose accounts they name, the movements, and what waits. */
+    private suspend fun refreshDerivedState() {
+        discoverFromStoredEvents()
+        val report = transactionReconciliationService.reconcileStoredEventsDetailed()
+        FinancialTransactionEvidenceSyncer.syncMerchants(
+            transactions = financialTransactionRepository.listAll(),
+            parsedRecords = parsedEventRepository.listAll(),
+            repository = financialTransactionRepository,
+        )
+        reviewWorkflowService.completeReconciliation(report)
+        enrichExchangeRatesBestEffort()
+    }
+
     private val storedSmsReprocessor: StoredSmsReprocessor by lazy {
         StoredSmsReprocessor(
             rawSmsRepository = rawSmsRepository,
             processRawSms = processRawSmsUseCase,
-            refreshDerivedState = {
-                discoverFromStoredEvents()
-                val report = transactionReconciliationService.reconcileStoredEventsDetailed()
-                FinancialTransactionEvidenceSyncer.syncMerchants(
-                    transactions = financialTransactionRepository.listAll(),
-                    parsedRecords = parsedEventRepository.listAll(),
-                    repository = financialTransactionRepository,
-                )
-                reviewWorkflowService.completeReconciliation(report)
-                enrichExchangeRatesBestEffort()
-            },
+            refreshDerivedState = ::refreshDerivedState,
             processingRetryRepository = processingRetryRepository,
             appLogService = appLogService,
         )
@@ -1252,7 +1255,7 @@ class AppContainer(
             // The restored ledger may come from an older version: it is corrected once, like an updated one.
             beforeImportedInstall = {
                 appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).edit().remove(HISTORY_CORRECTED).remove(WAITING_READ_WITH)
-                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ)
+                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).remove(LEARNED_BANKS_READ)
                     .remove(UPDATE_COPY_VERSION).remove(UPDATE_COPY).remove(UPDATE_WENT_BACK).commit()
             },
             // What uploaded statements did is about the ledger that left; uploaded again, they match this one line for line.
@@ -1492,6 +1495,7 @@ class AppContainer(
 
     private suspend fun historyPass() = historyLock.withLock { ledgerPass {
         correctHistoryAfterUpdateBestEffort()
+        readLearnedBanksBestEffort()
         rereadWaitingAfterUpdateBestEffort()
         runAutoReviewBestEffort()
         // Only now is a waiting message one that waits for the owner.
@@ -1619,7 +1623,8 @@ class AppContainer(
         if (preferences.getInt(UPDATE_COPY_VERSION, 0) >= UPDATE_CHANGES_VERSION) return true
         try {
             if (financialTransactionRepository.listAll().isNotEmpty()) {
-                val name = preferences.getString(UPDATE_COPY, null) ?: "u$UPDATE_CHANGES_VERSION-${clock.now().toEpochMilli()}".also {
+                // The copy an earlier version made is the ledger of that day, not the one this version is about to change.
+                val name = preferences.getString(UPDATE_COPY, null)?.takeIf { it.startsWith("u$UPDATE_CHANGES_VERSION-") } ?: "u$UPDATE_CHANGES_VERSION-${clock.now().toEpochMilli()}".also {
                     check(preferences.edit().putString(UPDATE_COPY, it).commit())
                 }
                 databaseBackupService.keepLedgerCopy(java.io.File(ledgerCopies, name), listOf(java.io.File(appContext.filesDir, "message-patterns/definitions.json")) + filesBesideLedger, withBalances = true)
@@ -1688,6 +1693,41 @@ class AppContainer(
             // Without permission to the inbox it is tried again at the next start.
             appLogService.warn(AppLogCategories.SCAN, "Pay-later history not read: ${e.javaClass.simpleName}")
             false
+        }
+    }
+
+    /**
+     * The messages of a bank this version is the first to read were never stored, so its older ones are read from the inbox
+     * once, from the day the ledger starts. The automatic pass that follows gives them the lines a statement of that bank
+     * already added ([com.baraa.masroof.application.statement.StatementUploads.meetLateMessages]), so nothing counts twice.
+     * The mark is saved last: without permission, or stopped in the middle, it is read again at the next start.
+     */
+    internal suspend fun readLearnedBanksBestEffort() {
+        if (!startupFinancialReady() || !onboardingPreferencesRepository.isOnboardingCompleted() || wentBackFromUpdate()) return
+        val preferences = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)
+        val read = preferences.getStringSet(LEARNED_BANKS_READ, null).orEmpty()
+        val banks = BANKS_LEARNED_LATER - read
+        if (banks.isEmpty()) return
+        try {
+            val start = rawSmsRepository.listIdsByReceivedAt().firstOrNull()?.let { rawSmsRepository.getById(it) }?.receivedAt
+            if (start != null) {
+                if (!keepLedgerBeforeUpdateChanges()) return
+                val result = historicalSmsScanner.scan(receivedAfter = start, bankScopes = banks.mapTo(hashSetOf(), ::Bank))
+                // Stored by a reading that was stopped before anything was worked out from them.
+                if (result.duplicates > 0) refreshDerivedState()
+                if (result.inserted + result.duplicates > 0) maintenanceCompletionSignal.notifyCompleted()
+                val incomplete = result.failed > 0 || result.failure is com.baraa.masroof.application.sms.SmsScanFailure.PermissionDenied ||
+                    result.failure is com.baraa.masroof.application.sms.SmsScanFailure.ProviderError
+                if (incomplete) {
+                    appLogService.warn(AppLogCategories.SCAN, "Older messages of a new bank not all read: tried again at the next start")
+                    return
+                }
+            }
+            preferences.edit().putStringSet(LEARNED_BANKS_READ, read + banks).commit()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            appLogService.warn(AppLogCategories.SCAN, "Older messages of a new bank not read: ${e.javaClass.simpleName}")
         }
     }
 
@@ -1797,7 +1837,7 @@ private const val HISTORY_STARTS_BEFORE = "history_correction_attempts"
 private const val HISTORY_COPY = "history_correction_copy"
 
 /** Raised when a version changes an existing ledger by itself outside the correction: the ledger is kept once before it. */
-private const val UPDATE_CHANGES_VERSION = 1
+private const val UPDATE_CHANGES_VERSION = 2
 
 /** The last [UPDATE_CHANGES_VERSION] whose copy was made, or was not needed. */
 private const val UPDATE_COPY_VERSION = "update_copy_version"
@@ -1810,6 +1850,15 @@ private const val UPDATE_WENT_BACK = "update_went_back"
 
 /** Whether the inbox was read once for Tamara's and Tabby's older orders. */
 private const val PAY_LATER_READ = "pay_later_history_read"
+
+/**
+ * Banks an update taught the app to read. Every bank that gets its first message formats after 0.4.6 belongs here: an
+ * existing ledger never stored its messages, and without this only the next one would be seen.
+ */
+internal val BANKS_LEARNED_LATER = setOf("BANK_ALRAJHI")
+
+/** The ones of [BANKS_LEARNED_LATER] whose older messages were read into this ledger. */
+private const val LEARNED_BANKS_READ = "learned_banks_read"
 
 /** Raised when a change of the reading or posting rules must also reach movements already posted. */
 private const val HISTORY_CORRECTION_VERSION = 1
