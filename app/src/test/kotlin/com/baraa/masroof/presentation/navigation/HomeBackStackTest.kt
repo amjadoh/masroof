@@ -113,4 +113,39 @@ class HomeBackStackTest {
         assertEquals(listOf(HomeDestination.Dashboard, HomeDestination.AllTransactions), destinations(again))
         assertSame(again, replaceTopHome(again, HomeDestination.AllTransactions))
     }
+
+    /** An alert opened from the notification centre comes back to the centre, and one opened from Settings to Settings. */
+    @Test
+    fun analysisIsAVisitLikeAnyOther_backReturnsToWhoeverAskedForIt() {
+        for (from in listOf(HomeDestination.NotificationCenter, HomeDestination.Settings, HomeDestination.Dashboard)) {
+            val asked = pushHome(homeRootStack(), from)
+            val analysis = pushHome(asked, HomeDestination.Analysis)
+            assertEquals(HomeDestination.Analysis, analysis.top().destination)
+            assertEquals(asked.entries, popHome(analysis)?.entries)
+        }
+    }
+
+    @Test
+    fun everyScreenLightsTheTabItBelongsTo() {
+        assertEquals(HomeDestination.CommitmentsSummary, HomeDestination.LoansSummary.tab())
+        assertEquals(HomeDestination.Dashboard, HomeDestination.AccountsSummary.tab())
+        assertEquals(HomeDestination.Analysis, HomeDestination.DailyExpenses.tab())
+        assertEquals(HomeDestination.CardsSummary, HomeDestination.CardsSummary.tab())
+        assertEquals(HomeDestination.Settings, HomeDestination.Settings.tab())
+    }
+
+    /** A loan opened from its tab goes away with the tab's restart, instead of leaving the old page under the new one. */
+    @Test
+    fun tabTapFromALoan_startsTheTabOver() {
+        val owed = switchHomeTab(homeRootStack(), HomeDestination.CommitmentsSummary)
+        val loan = pushHome(owed, HomeDestination.LoansSummary)
+
+        val again = switchHomeTab(loan, HomeDestination.CommitmentsSummary)
+        assertEquals(listOf(HomeDestination.Dashboard, HomeDestination.CommitmentsSummary), destinations(again))
+        assertEquals(loan.top().id + 1, again.top().id)
+        // A page of another tab under it stays: Back still unwinds to it.
+        val fromVisa = pushHome(switchHomeTab(homeRootStack(), HomeDestination.CardsSummary), HomeDestination.LoansSummary)
+        assertEquals(listOf(HomeDestination.Dashboard, HomeDestination.CardsSummary, HomeDestination.CommitmentsSummary),
+            destinations(switchHomeTab(fromVisa, HomeDestination.CommitmentsSummary)))
+    }
 }

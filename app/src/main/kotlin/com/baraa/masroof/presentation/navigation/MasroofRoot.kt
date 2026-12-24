@@ -6,6 +6,7 @@ import com.baraa.masroof.R
 import com.baraa.masroof.presentation.common.MasroofAppBar
 import com.baraa.masroof.presentation.common.ReviewNotificationIconButton
 import com.baraa.masroof.presentation.common.MasroofIcons
+import com.baraa.masroof.ui.components.coachMarkTarget
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -105,24 +106,22 @@ fun MasroofRoot(
     androidx.compose.runtime.CompositionLocalProvider(com.baraa.masroof.presentation.dashboard.LocalChartDataWorkflow provides dashboardViewModel.chartDataWorkflow,
         com.baraa.masroof.presentation.analytics.LocalAnalyticsWorkflow provides dashboardViewModel.analytics,
         com.baraa.masroof.ui.components.LocalMasroofCoachMarkTargets provides tourTargets) {
-    // Three tabs: what needs fixing lives inside Transactions, so its count rides on that tab.
+    // One page for each thing the owner asks about. What needs fixing lives inside Transactions, so its count rides on that tab;
+    // Settings is opened now and then, so it is a gear in the header instead of a tab.
     val entries = listOf(
         Triple(HomeDestination.Dashboard, R.string.approved_nav_home, MasroofIcons.dashboard),
+        Triple(HomeDestination.CardsSummary, R.string.nav_visa, MasroofIcons.cardPayment),
+        Triple(HomeDestination.CommitmentsSummary, R.string.approved_commitments, MasroofIcons.calendar),
         Triple(HomeDestination.AllTransactions, R.string.approved_nav_transactions, MasroofIcons.recentTransactions),
-        Triple(HomeDestination.Settings, R.string.approved_nav_settings, MasroofIcons.settings),
+        Triple(HomeDestination.Analysis, R.string.nav_analysis, MasroofIcons.analysis),
     )
     Box(Modifier.fillMaxSize()) {
     com.baraa.masroof.presentation.common.MasroofFrame(
         tabs = if (onboarding.step != OnboardingStep.HOME) emptyList() else entries.map { (destination, label, icon) ->
             com.baraa.masroof.presentation.common.MasroofNavigationItem(stringResource(label), icon,
                 top.tab() == destination,
-                stringResource(if (destination == HomeDestination.Settings) R.string.dashboard_open_settings else label),
                 tourId = HomeTour.tabId(destination),
-                badge = when (destination) {
-                    HomeDestination.AllTransactions -> reviewCount
-                    HomeDestination.Settings -> pendingApprovals
-                    else -> 0
-                })
+                badge = if (destination == HomeDestination.AllTransactions) reviewCount else 0)
         },
         onSelectTab = { index -> if (!settingsViewModel.uiState.value.importingSms) navigate(switchHomeTab(homeStack, entries[index].first)) },
         header = { insets ->
@@ -133,6 +132,12 @@ fun MasroofRoot(
                 }
                 if (onboarding.step == OnboardingStep.HOME) ReviewNotificationIconButton(reviewCount = notifications.unreadCount + com.baraa.masroof.presentation.analytics.unreadAnalysisAlerts(dashboardViewModel.analytics),
                     onClick = { navigate(pushHome(homeStack, HomeDestination.NotificationCenter)) })
+                if (onboarding.step == OnboardingStep.HOME) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(com.baraa.masroof.ui.theme.MasroofSpacing.sectionHeaderGap))
+                    com.baraa.masroof.presentation.common.SettingsIconButton(pendingApprovals, Modifier.coachMarkTarget(HomeTour.SETTINGS)) {
+                        if (!settingsViewModel.uiState.value.importingSms) navigate(switchHomeTab(homeStack, HomeDestination.Settings))
+                    }
+                }
             }
         },
     ) {
@@ -231,17 +236,11 @@ private fun MasroofContent(
         }
     }
 
-    val labTarget by AnalyticsNavigation.target.collectAsState()
-    LaunchedEffect(labTarget) {
-        if (labTarget == null) return@LaunchedEffect
-        // A full-screen detail hides the dashboard, which is what opens the alert.
-        if (top.destination == HomeDestination.Dashboard) closeTransactionDetailUnlessBusy() else push(HomeDestination.Dashboard)
-    }
-    val labCenterReturns by AnalyticsNavigation.centerReturns.collectAsState()
-    var consumedLabCenterReturn by rememberSaveable { mutableStateOf(labCenterReturns) }
-    LaunchedEffect(labCenterReturns) {
-        if (labCenterReturns > consumedLabCenterReturn) pop()
-        consumedLabCenterReturn = labCenterReturns
+    // An alert or the purchase limit asked for the analysis page; a detail lying over it would hide what was asked for.
+    val analysisTarget by AnalyticsNavigation.target.collectAsState()
+    LaunchedEffect(analysisTarget, onboardingState.step) {
+        if (analysisTarget == null || onboardingState.step != OnboardingStep.HOME) return@LaunchedEffect
+        if (top.destination == HomeDestination.Analysis) closeTransactionDetailUnlessBusy() else push(HomeDestination.Analysis)
     }
 
     // A detail opened straight from another screen backs out of the summary, not to its list.
@@ -302,9 +301,8 @@ private fun MasroofContent(
             }
         }
 
-        val labAnalysisVisible by AnalyticsNavigation.analysisVisible.collectAsState()
-        val labOverlayDetail = top.destination == HomeDestination.Dashboard && labAnalysisVisible && detailOnTop
-        if (detailOnTop && top.destination != HomeDestination.AllTransactions && !labOverlayDetail) {
+        // The list and the analysis stay composed under the detail, so they come back where they were.
+        if (detailOnTop && top.destination != HomeDestination.AllTransactions && top.destination != HomeDestination.Analysis) {
             if (showTransactionDetail(
                     dashboardState = dashboardState,
                     onBack = closeTransactionDetail,
@@ -332,14 +330,14 @@ private fun MasroofContent(
                         openSettings(launch = SettingsLaunchRequest(SettingsDestination.StatementReconciliation))
                     }
                 },
-            ) { Box {
+            ) {
                 DashboardRoute(
                 viewModel = dashboardViewModel,
                 onOpenAllTransactions = { push(HomeDestination.AllTransactions) },
                 onOpenTransaction = ::openTransaction,
                 onOpenSettings = { openSettings() },
                 onImportSms = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
-                onOpenReview = { push(HomeDestination.Review) },
+                onOpenAnalysis = { push(HomeDestination.Analysis) },
                 onOpenCommitments = { push(HomeDestination.CommitmentsSummary) },
                 onManageCardsInSettings = {
                     openSettings(
@@ -367,14 +365,24 @@ private fun MasroofContent(
                     else push(HomeDestination.Review)
                 },
             )
-                if (labOverlayDetail) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {
+            }
+            HomeDestination.Analysis -> Box(Modifier.fillMaxSize()) {
+                com.baraa.masroof.presentation.analytics.AnalyticsRoute(
+                    onBack = ::pop,
+                    onOpenTransaction = ::openTransaction,
+                    onOpenReview = { push(HomeDestination.Review) },
+                    onRequestSmsPermission = onRequestPermissions,
+                    onRescan = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
+                    daily = { dashboardState.spendingTrends?.let { com.baraa.masroof.presentation.dashboard.HomeSpendingTrendSection(it) } },
+                )
+                if (detailOnTop) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {
                     BackHandler(onBack = closeTransactionDetail)
                     showTransactionDetail(dashboardState, closeTransactionDetail,
                         dashboardViewModel::reclassifySelectedTransaction, dashboardViewModel::ignoreSelectedTransaction,
                         dashboardViewModel::markSelectedTransactionAsCommitment, overlayOnList = true,
                         onUndoReclassify = dashboardViewModel::undoLastReclassify)
                 }
-            } }
+            }
             HomeDestination.AccountsSummary -> AccountsSummaryRoute(
                 viewModel = dashboardViewModel,
                 initialBankId = pendingAccountsBankId,

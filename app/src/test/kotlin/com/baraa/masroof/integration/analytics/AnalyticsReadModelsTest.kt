@@ -105,16 +105,11 @@ class AnalyticsReadModelsTest {
         assertEquals(2, completedAnalysisPeriods(clean(days), third.startDate.toEpochDay()))
         assertEquals(1, completedAnalysisPeriods(clean(days.map { if (it.day == first.startDate.toEpochDay()) it.copy(covered = false) else it }), third.startDate.toEpochDay()))
     }
-    @Test fun analyticsNavigationReturnsToCenterOnlyForCenterOrigins() {
-        val before = AnalyticsNavigation.centerReturns.value
-        AnalyticsNavigation.open("due:test", fromCenter = true)
+    @Test fun theAnalysisPageTakesItsTargetOnce() {
+        AnalyticsNavigation.open("due:test")
+        assertEquals("due:test", AnalyticsNavigation.target.value)
         AnalyticsNavigation.clear()
         assertNull(AnalyticsNavigation.target.value)
-        AnalyticsNavigation.finish()
-        assertEquals(before + 1, AnalyticsNavigation.centerReturns.value)
-        AnalyticsNavigation.open("phone-alert")
-        AnalyticsNavigation.clear(); AnalyticsNavigation.finish()
-        assertEquals(before + 1, AnalyticsNavigation.centerReturns.value)
     }
     private fun clean(days: List<PurchaseDay>) = CleanData(days, emptyList(), QualityReport(0, emptyMap(), emptyList(), days.count { it.covered }, true), "test")
 }

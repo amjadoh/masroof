@@ -111,4 +111,6 @@
         <item quantity="one">No movement for %d day</item>
         <item quantity="other">No movement for %d days</item>
     </plurals>
+    <string name="nav_visa">Visa</string>
+    <string name="nav_analysis">Analysis</string>
 </resources>

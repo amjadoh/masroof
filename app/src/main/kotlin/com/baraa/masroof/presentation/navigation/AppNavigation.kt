@@ -14,6 +14,7 @@ internal enum class HomeDestination {
     CommitmentsSummary,
     MerchantsSummary,
     DailyExpenses,
+    Analysis,
     NotificationCenter,
     Review,
     AllTransactions,

@@ -1,6 +1,5 @@
 package com.baraa.masroof.presentation.dashboard
 
-import com.baraa.masroof.presentation.navigation.AnalyticsNavigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -68,10 +67,10 @@ fun DashboardRoute(
     onOpenDebitDetail: (DebitCardOverview) -> Unit = { onOpenCardsSummary() },
     onRequestSmsPermission: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
-    onOpenReview: () -> Unit = {},
     onImportSms: () -> Unit = onOpenSettings,
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
+    onOpenAnalysis: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) {
         viewModel.refresh()
@@ -102,7 +101,7 @@ fun DashboardRoute(
         onOpenDebitDetail = onOpenDebitDetail,
         onRequestSmsPermission = onRequestSmsPermission,
         onOpenAppSettings = onOpenAppSettings,
-        onOpenReview = onOpenReview,
+        onOpenAnalysis = onOpenAnalysis,
         pendingApprovals = pendingApprovals,
         onOpenPendingApprovals = onOpenPendingApprovals,
         ledgerWork = ledgerWork,
@@ -146,26 +145,11 @@ internal fun DashboardScreen(
     onMoveCustomizeSection: (DashboardSectionId, Int) -> Unit,
     onToggleCustomizeQuickExpense: () -> Unit,
     onToggleCustomizeQuickIncome: () -> Unit,
-    onOpenReview: () -> Unit = {},
+    onOpenAnalysis: () -> Unit = {},
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
     ledgerWork: com.baraa.masroof.application.maintenance.LedgerWork = com.baraa.masroof.application.maintenance.LedgerWork.NONE,
 ) {
-    var labAnalysisOpen by rememberSaveable { mutableStateOf(false) }
-    val labDestination by AnalyticsNavigation.target.collectAsState()
-    LaunchedEffect(labDestination) { if (labDestination != null) labAnalysisOpen = true }
-    if (labAnalysisOpen) {
-        androidx.compose.runtime.DisposableEffect(Unit) {
-            AnalyticsNavigation.setAnalysisVisible(true)
-            onDispose { AnalyticsNavigation.setAnalysisVisible(false) }
-        }
-        com.baraa.masroof.presentation.analytics.AnalyticsRoute(
-            onBack = { labAnalysisOpen = false; AnalyticsNavigation.finish() },
-            onOpenTransaction = onOpenTransaction,
-            onOpenReview = onOpenReview, onRequestSmsPermission = onRequestSmsPermission, onRescan = onRescan,
-        )
-        return
-    }
     var flowDetailMode by rememberSaveable { mutableStateOf<DashboardFlowDetailMode?>(null) }
     val context = LocalContext.current
     val periodRangeLabel = state.period?.let {
@@ -286,7 +270,7 @@ internal fun DashboardScreen(
                                 onOpenAllTransactions = onOpenAllTransactions,
                                 onOpenTransaction = onOpenTransaction,
                                 onRescan = onRescan,
-                                onOpenAnalytics = { labAnalysisOpen = true },
+                                onOpenAnalytics = onOpenAnalysis,
                                 onOpenCardDetail = onOpenCardDetail,
                                 onOpenDoubtful = onOpenAllTransactions,
                             ) }

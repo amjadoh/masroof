@@ -124,7 +124,7 @@ import java.time.ZoneId
     val alerts = visibleAnalysisAlerts(analysis, now)
     val unread = state.unreadCount + alerts.count { !it.read }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        if (workflow != null) MasroofTextButton(onClick = { AnalyticsNavigation.open("settings", fromCenter = true) }) { Text(stringResource(R.string.lab_analysis_settings)) }
+        if (workflow != null) MasroofTextButton(onClick = { AnalyticsNavigation.open("settings") }) { Text(stringResource(R.string.lab_analysis_settings)) }
         if (state.loading && state.items.isEmpty() && alerts.isEmpty()) CircularProgressIndicator()
         else if (state.items.isEmpty() && alerts.isEmpty()) Text(stringResource(R.string.notification_center_empty))
         else MasroofCard {
@@ -142,7 +142,7 @@ import java.time.ZoneId
                     }), subtitle = listOf(alert.title, formatLocalizedMoney(analysisAmount(alert.amount))).filter { it.isNotBlank() }.joinToString(" · "),
                         icon = MasroofIcons.notifications, modifier = Modifier.weight(1f).testTag("lab-alert-${alert.id}"),
                         status = if (alert.read) null else stringResource(R.string.reference_unread), showChevron = false,
-                        divider = i != alerts.lastIndex, onClick = { AnalyticsNavigation.open(alert.id, fromCenter = true) })
+                        divider = i != alerts.lastIndex, onClick = { AnalyticsNavigation.open(alert.id) })
                     Box {
                         androidx.compose.material3.IconButton(onClick = { menu = true }) {
                             androidx.compose.material3.Icon(MasroofIcons.more, stringResource(R.string.lab_analysis_actions), Modifier.size(com.baraa.masroof.ui.theme.MasroofIconSizes.md))

@@ -93,7 +93,9 @@ val LocalLabAnalyticsCardsEnabled = staticCompositionLocalOf { true }
 }
 
 @Composable fun AnalyticsRoute(onBack: () -> Unit, onOpenTransaction: (String) -> Unit,
-    onOpenReview: () -> Unit = {}, onRequestSmsPermission: () -> Unit = {}, onRescan: () -> Unit = {}) {
+    onOpenReview: () -> Unit = {}, onRequestSmsPermission: () -> Unit = {}, onRescan: () -> Unit = {},
+    /** The daily spending of the shown period, first on the spending tab. */
+    daily: @Composable () -> Unit = {}) {
     val workflow = workflow()
     val state by workflow.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -224,7 +226,7 @@ val LocalLabAnalyticsCardsEnabled = staticCompositionLocalOf { true }
                 if (endedAlert) Text(stringResource(R.string.lab_analysis_alert_ended))
                 if (state.unavailable) MasroofTextButton(onClick = workflow::request) { Text(stringResource(R.string.dashboard_retry)) }
                 when (displayedTab) {
-                    0 -> SpendingTab(state, purchaseRange, { purchaseRange = it }, { detail = "merchants" }, { evidenceKey = it })
+                    0 -> SpendingTab(state, purchaseRange, { purchaseRange = it }, { detail = "merchants" }, { evidenceKey = it }, daily)
                     1 -> ForecastTab(state, workflow, { detail = "quality" }, { detail = "performance" })
                     2 -> {
                         if (state.snapshot?.dues?.isEmpty() == true) MasroofCard {
@@ -315,13 +317,13 @@ val LocalLabAnalyticsCardsEnabled = staticCompositionLocalOf { true }
 }
 
 @Composable private fun SpendingTab(state: AnalysisUiState, range: Int, onRangeChanged: (Int) -> Unit,
-    onMerchants: () -> Unit, onOpenGroup: (String) -> Unit) {
+    onMerchants: () -> Unit, onOpenGroup: (String) -> Unit, daily: @Composable () -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap)) {
         listOf(0 to R.string.lab_analysis_current_period, 3 to R.string.lab_analysis_last_three, 6 to R.string.lab_analysis_last_six).forEach { (value, label) ->
             MasroofChoice(label = stringResource(label), selected = range == value, onClick = { onRangeChanged(value) }, modifier = Modifier.testTag("lab-history-$value"))
         }
     }
-    if (range > 0) HistoricalPurchases(state, range)
+    if (range > 0) HistoricalPurchases(state, range) else daily()
     state.snapshot?.let { s ->
         if (range == 0) {
             MasroofCard {

@@ -131,4 +131,6 @@
         <item quantity="many">بدون حركة من %d يوم</item>
         <item quantity="other">بدون حركة من %d يوم</item>
     </plurals>
+    <string name="nav_visa">الفيزا</string>
+    <string name="nav_analysis">التحليل</string>
 </resources>

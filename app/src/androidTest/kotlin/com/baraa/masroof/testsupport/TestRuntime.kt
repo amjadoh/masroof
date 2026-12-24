@@ -29,7 +29,7 @@ object TestRuntime {
     @Synchronized fun close() { current?.close(); current = null }
     suspend fun reset(context: Context) = withContext(Dispatchers.IO) {
         close()
-        AnalyticsNavigation.reset()
+        AnalyticsNavigation.clear()
         java.io.File(context.filesDir, "test-storage").deleteRecursively()
         java.io.File(context.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty()
             .filter { it.name.startsWith("test-storage:") }.forEach {

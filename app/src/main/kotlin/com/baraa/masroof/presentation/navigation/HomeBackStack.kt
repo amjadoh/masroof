@@ -38,12 +38,19 @@ internal fun popHome(stack: HomeBackStack): HomeBackStack? =
 /** Home clears history and reopens a fresh dashboard; the current tab restarts fresh; another tab is pushed like any link. */
 internal fun switchHomeTab(stack: HomeBackStack, tab: HomeDestination): HomeBackStack = when {
     tab == HomeDestination.Dashboard -> HomeBackStack(listOf(HomeBackStackEntry(stack.nextId, tab)), stack.nextId + 1)
-    stack.top().destination.tab() == tab -> withVisit(stack.copy(entries = stack.entries.dropLast(1)), tab)
+    // A loan opened from its tab goes away with it: the tab starts over, not under its own older visit.
+    stack.top().destination.tab() == tab -> withVisit(stack.copy(entries = stack.entries.dropLastWhile { it.destination.tab() == tab }), tab)
     else -> withVisit(stack, tab)
 }
 
-/** Review lives inside the Transactions tab, so both light up the same bottom item. */
-internal fun HomeDestination.tab(): HomeDestination = if (this == HomeDestination.Review) HomeDestination.AllTransactions else this
+/** The bottom item a screen belongs to: Review is half of Transactions, loans are part of what is owed, a bank's accounts are the home's. */
+internal fun HomeDestination.tab(): HomeDestination = when (this) {
+    HomeDestination.Review -> HomeDestination.AllTransactions
+    HomeDestination.LoansSummary -> HomeDestination.CommitmentsSummary
+    HomeDestination.AccountsSummary -> HomeDestination.Dashboard
+    HomeDestination.MerchantsSummary, HomeDestination.DailyExpenses -> HomeDestination.Analysis
+    else -> this
+}
 
 /** Swaps the visible visit for [destination] (the segmented switch inside the Transactions tab), so Back does not bounce between its two halves. */
 internal fun replaceTopHome(stack: HomeBackStack, destination: HomeDestination): HomeBackStack =
