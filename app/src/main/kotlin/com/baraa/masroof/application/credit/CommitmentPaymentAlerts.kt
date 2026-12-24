@@ -256,7 +256,7 @@ object CommitmentPaymentAlerts {
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_masroof)
             .setContentTitle(AppDigits.display(title))
             .setContentText(texts.first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(texts.joinToString("\n")))

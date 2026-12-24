@@ -59,7 +59,7 @@ object AnalyticsNotifications {
                 "ACTUAL" -> R.string.lab_analysis_actual_alert
                 else -> R.string.lab_analysis_budget_alert
             })
-            val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+            val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_masroof)
                 .setContentTitle(title).setContentText(row.title.ifBlank { context.getString(R.string.lab_analysis_title) })
                 .setContentIntent(pending).setOnlyAlertOnce(true).setAutoCancel(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()

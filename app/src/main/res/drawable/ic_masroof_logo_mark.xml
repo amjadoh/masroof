@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon as the page sees it -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group
+        android:translateX="-18"
+        android:translateY="-18">
+        <path
+            android:fillColor="#0F4D3A"
+            android:pathData="M18,18h72v72H18Z" />
+        <path
+            android:strokeColor="#FBF6EC"
+            android:strokeAlpha="0.09"
+            android:strokeWidth="1"
+            android:pathData="M18,4a14,14 0,1 1,0 28a14,14 0,1 1,0 -28M18,-10a28,28 0,1 1,0 56a28,28 0,1 1,0 -56M18,-24a42,42 0,1 1,0 84a42,42 0,1 1,0 -84M18,-38a56,56 0,1 1,0 112a56,56 0,1 1,0 -112M18,-52a70,70 0,1 1,0 140a70,70 0,1 1,0 -140M18,-66a84,84 0,1 1,0 168a84,84 0,1 1,0 -168M18,-80a98,98 0,1 1,0 196a98,98 0,1 1,0 -196" />
+        <path
+            android:fillColor="#FBF6EC"
+            android:pathData="M54,49.5H52.5A20,20 0,0 0,32.5 69.5V77.5a3,3 0,0 0,3 3h6a3,3 0,0 0,3 -3V69.5A8,8 0,0 1,52.5 61.5H61.5V52H54Z" />
+        <path
+            android:fillColor="#FFC857"
+            android:fillType="evenOdd"
+            android:pathData="M61.5,25.5a18,18 0,1 0,0 36a18,18 0,1 0,0 -36ZM61.5,36.5a7,7 0,1 1,0 14a7,7 0,1 1,0 -14Z" />
+    </group>
+</vector>

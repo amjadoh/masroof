@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same letter in one colour, for themed icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,49.5H52.5A20,20 0,0 0,32.5 69.5V77.5a3,3 0,0 0,3 3h6a3,3 0,0 0,3 -3V69.5A8,8 0,0 1,52.5 61.5H61.5V52H54Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M61.5,25.5a18,18 0,1 0,0 36a18,18 0,1 0,0 -36ZM61.5,36.5a7,7 0,1 1,0 14a7,7 0,1 1,0 -14Z" />
+</vector>
