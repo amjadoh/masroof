@@ -211,7 +211,8 @@ class PaymentNotificationsTest {
     }
 
     @Test fun turnedOffNothingAboutPaymentsIsToldAndWhatIsOnTheScreenGoes() {
-        val rows = listOf(row("قسط السيارة", source = CommitmentDashboardSource.LOAN), row("النادي", due.minusDays(1)))
+        // Not the same amount: his own entry of a loan's amount, days apart, is the same debt written twice.
+        val rows = listOf(row("قسط السيارة", source = CommitmentDashboardSource.LOAN), row("النادي", due.minusDays(1), "250"))
         val statement = cases.cards("700", owed = "700")
         assertEquals(emptyList<Long>(), heard(days = null, rows, statement))
 
