@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import java.time.ZoneId
 
@@ -32,14 +33,19 @@ fun CardDetailScreen(
         showPeriod = false,
     ) {
         CreditCardFace(row = row, facility = facility, modifier = Modifier.fillMaxWidth())
+        // A shared due stands on its primary card only. In a month that ended, a card with no limit has only that month's
+        // payments, so nothing on it can be called late or still owed.
+        val owing = facility?.takeIf { it.bank == row.bank && it.primaryLast4 == row.last4 && (state.isCurrentPeriod || it.companionDue != null) }
+        owing?.let { CardDueCard(it, Modifier.fillMaxWidth()) }
         CardCompanionSection(row = row, modifier = Modifier.fillMaxWidth())
         CreditCardDetailSummaryCard(
             row = row,
             facility = facility,
             position = companionPosition(row),
+            owedSaidAbove = owing != null && (owing.everythingOwedHasADay || owing.dueParts.isEmpty()),
             zoneId = ZoneId.systemDefault(),
             ownedCards = state.ownedCards,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("card-data"),
         )
 
         onManageCard?.let { manage ->

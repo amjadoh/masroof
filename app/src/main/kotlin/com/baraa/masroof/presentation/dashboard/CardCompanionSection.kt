@@ -11,13 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -39,7 +35,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,8 +59,6 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 /** Provided by MainActivity so the card detail screen can host the companion without threading it through navigation. */
 val LocalCardCompanionViewModel = staticCompositionLocalOf<CardCompanionViewModel?> { null }
@@ -78,8 +71,8 @@ internal fun companionPosition(row: CreditCardDashboardRow): CompanionPosition? 
 }
 
 /**
- * The SAB Visa tracker, inside Masroof, under the one card face: what to pay and by when, installment months
- * and the last verified statement. Every number comes from [CompanionPosition]; nothing is summed here.
+ * The SAB Visa tracker, inside Masroof, under what is owed ([CardDueCard]): installment months and the last verified
+ * statement. Every number comes from [CompanionPosition]; nothing is summed here.
  */
 @Composable
 fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modifier) {
@@ -96,7 +89,6 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
         return
     }
     val position = snapshot.position
-    val today = LocalDate.now(ZoneId.systemDefault())
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         if (position.limit == null || !snapshot.profile.closeDayConfirmed) {
             CardSetupCard(
@@ -104,9 +96,6 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
                 initialDay = snapshot.profile.closeDay,
                 onSave = viewModel::setup,
             )
-        }
-        if (position.limit != null) {
-            PayHeadline(position, today)
         }
         val active = position.plans.filterNot { it.finished }
         if (active.isNotEmpty()) {
@@ -127,118 +116,11 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
     }
 }
 
-/* ---------- What to pay ---------- */
-
 @Composable
-private fun PayHeadline(position: CompanionPosition, today: LocalDate) {
-    var explain by rememberSaveable { mutableStateOf(false) }
-    val extended = MasroofThemeExtras.extendedColors
-    val toPay = position.toPay
-    Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { explain = !explain }
-            .padding(vertical = MasroofReference.metadataGap).testTag("companion-pay"),
-        verticalArrangement = Arrangement.spacedBy(MasroofReference.metadataGap),
-    ) {
-        val headline = when {
-            toPay == null -> stringResource(R.string.cc_waiting_balance)
-            (position.amountDue ?: 0L) < 0L -> stringResource(R.string.cc_nothing_to_pay_credit, money(-(position.amountDue ?: 0L)))
-            toPay == 0L -> stringResource(R.string.cc_nothing_to_pay)
-            else -> stringResource(R.string.cc_pay_before, money(toPay), shortDate(position.payBy))
-        }
-        MasroofText(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = MasroofFontWeights.semiBold)
-        if (toPay != null && toPay > 0) {
-            MasroofText(
-                daysLeft(today, position.payBy) + " • " + stringResource(R.string.cc_tap_for_details),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CompositionBar(installment = position.installmentDue ?: 0, purchases = position.purchasesDue ?: 0)
-        }
-    }
-    AnimatedVisibility(explain) {
-        MasroofCard {
-            val used = position.used
-            if (used != null) {
-                Explain(stringResource(R.string.cc_explain_used), money(used))
-            }
-            val unbilled = position.latestBill?.unbilledPrincipal ?: position.plans.sumOf { it.remainingPrincipal }
-            Explain(stringResource(R.string.cc_explain_unbilled), money(unbilled))
-            Explain(stringResource(R.string.cc_installment_due), money(position.installmentDue ?: 0))
-            Explain(stringResource(R.string.cc_purchases), money(position.purchasesDue ?: 0))
-            if ((position.credit ?: 0) > 0) Explain(stringResource(R.string.cc_credit), money(position.credit ?: 0), extended.inflow)
-            MasroofText(
-                stringResource(if (position.verified) R.string.cc_explain_verified else R.string.cc_explain_estimate),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = MasroofSpacing.sectionHeaderGap),
-            )
-        }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
-        val installmentBy = position.installmentBy
-        StatChip(
-            label = stringResource(R.string.cc_installment_due),
-            dot = MasroofCardFace.gold,
-            value = position.installmentDue,
-            pill = when {
-                (position.installmentDue ?: 0) == 0L -> stringResource(R.string.cc_none)
-                installmentBy == null -> stringResource(R.string.cc_before_close)
-                installmentBy.isBefore(today) -> stringResource(R.string.cc_overdue)
-                else -> stringResource(R.string.cc_before, shortDate(installmentBy))
-            },
-            warn = (position.installmentDue ?: 0) > 0,
-        )
-        StatChip(
-            label = stringResource(R.string.cc_purchases),
-            dot = MaterialTheme.colorScheme.primary,
-            value = position.purchasesDue,
-            pill = stringResource(R.string.cc_goal, shortDate(position.purchaseGoal)),
-        )
-        StatChip(
-            label = stringResource(R.string.cc_credit),
-            dot = extended.inflow,
-            value = position.credit,
-            pill = stringResource(if ((position.credit ?: 0) > 0) R.string.cc_in_your_favor else R.string.cc_none),
-        )
-    }
-}
-
-@Composable
-private fun CompositionBar(installment: Long, purchases: Long) {
-    val total = installment + purchases
-    if (total <= 0) return
-    Row(
-        Modifier.fillMaxWidth().padding(top = MasroofSpacing.sectionHeaderGap).height(MasroofCardFace.compositionBar)
-            .clip(RoundedCornerShape(MasroofCardFace.compositionBar)),
-    ) {
-        if (installment > 0) Box(Modifier.weight(installment.toFloat()).fillMaxHeight().background(MasroofCardFace.gold))
-        if (purchases > 0) Box(Modifier.weight(purchases.toFloat()).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-    }
-}
-
-@Composable
-private fun Explain(label: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+private fun Explain(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = MasroofReference.metadataGap), horizontalArrangement = Arrangement.SpaceBetween) {
         MasroofText(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        MasroofText(value, style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = MasroofFontWeights.medium)
-    }
-}
-
-@Composable
-private fun RowScope.StatChip(label: String, dot: Color, value: Long?, pill: String, warn: Boolean = false) {
-    val extended = MasroofThemeExtras.extendedColors
-    Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surface)
-            .border(MasroofSpacing.borderWidth, extended.cardBorder, MaterialTheme.shapes.large)
-            .padding(horizontal = MasroofSpacing.sectionHeaderGap + MasroofReference.metadataGap, vertical = MasroofReference.rowVertical),
-        verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofReference.metadataGap + MasroofReference.metadataGap)) {
-            Box(Modifier.size(MasroofCardFace.legendDot).clip(CircleShape).background(dot))
-            MasroofText(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-        MasroofText(value?.let { money(it) } ?: "—", style = MaterialTheme.typography.titleLarge, fontWeight = MasroofFontWeights.bold, maxLines = 1)
-        MasroofBadge(pill, if (warn) MasroofCardAccent.Liability else MasroofCardAccent.Credit)
+        MasroofText(value, style = MaterialTheme.typography.bodyMedium, fontWeight = MasroofFontWeights.medium)
     }
 }
 
@@ -475,13 +357,3 @@ internal fun money(halalas: Long): String {
 private fun shortDate(date: LocalDate): String = "${date.dayOfMonth}/${date.monthValue}"
 
 private fun monthLabel(date: LocalDate): String = "${date.monthValue}/${date.year % 100}"
-
-@Composable
-private fun daysLeft(today: LocalDate, date: LocalDate): String {
-    val days = ChronoUnit.DAYS.between(today, date)
-    return when {
-        days < 0 -> stringResource(R.string.cc_overdue)
-        days == 0L -> stringResource(R.string.cc_today)
-        else -> stringResource(R.string.cc_days_left, days.toInt())
-    }
-}

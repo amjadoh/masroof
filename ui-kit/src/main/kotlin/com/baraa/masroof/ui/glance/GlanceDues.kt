@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.ui.theme.MasroofBadgeShape
 import com.baraa.masroof.ui.theme.MasroofGlance
@@ -54,6 +56,7 @@ data class GlanceDue(
     val month: String,
     val title: String,
     val meta: String,
+    /** How sure it is, on a small pill; empty for a row that has nothing to say about it. */
     val state: String,
     val confirmed: Boolean,
     val amount: String,
@@ -147,17 +150,12 @@ private const val WEEK_SHARE = 7f / 30f
 fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOpen: ((GlanceDue) -> Unit)? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val rail = MaterialTheme.colorScheme.outline
-    // One choice for the whole list: when the widest amount leaves too little for a name, every amount goes under its name.
-    val measurer = rememberTextMeasurer()
-    val widest = remember(dues, measurer) {
-        dues.maxOfOrNull { measurer.measure(glanceMoney(it.amount, MasroofGlance.caption), MasroofGlance.figure, softWrap = false, maxLines = 1).size.width } ?: 0
-    }
+    val widest = widestAmount(dues.map { it.amount })
     Column(modifier.fillMaxWidth()) {
         dues.forEachIndexed { index, due ->
             val first = index == 0
             val last = index == dues.lastIndex
-            Row(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget)
-                .then(if (onOpen != null && due.canOpen) Modifier.clickable { onOpen(due) } else Modifier)
+            DueRow(due, widest, (if (onOpen != null && due.canOpen) Modifier.clickable { onOpen(due) } else Modifier)
                 .drawBehind {
                     val half = MasroofGlance.dateBadge.toPx() * fontScale.coerceAtLeast(1f) / 2
                     val x = if (rtl) size.width - half else half
@@ -165,27 +163,71 @@ fun GlanceDueTimeline(dues: List<GlanceDue>, modifier: Modifier = Modifier, onOp
                     val from = if (first) middle else 0f
                     val to = if (last) middle else size.height
                     if (to > from) drawLine(rail, Offset(x, from), Offset(x, to), MasroofGlance.railWidth.toPx())
-                }
-                .padding(vertical = MasroofGlance.timelineRowGap)
-                .testTag("due-row-${due.key}"),
-                verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
-                DateBadge(due)
-                BesideOrUnder(widest, MasroofGlance.dueTextMin, Modifier.weight(1f).padding(top = MasroofGlance.hairGap), first = {
-                    Column(verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
-                        Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                        FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
-                            verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
-                            Text(due.meta, style = MasroofGlance.caption, color = toneColor(due.tone))
-                            StatePill(due.state, due.stateNeedsLook)
-                        }
-                        due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
-                }, second = {
-                    Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
-                        style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 })
-            }
         }
+    }
+}
+
+/**
+ * The parts one amount is made of, each beside its own day, and under them the line that adds them up: the rows of
+ * [GlanceDueTimeline], parted by hairlines because they are a sum. [total] is a label and an amount; null when one part is all.
+ */
+@Composable
+fun GlanceDueParts(parts: List<GlanceDue>, modifier: Modifier = Modifier, total: Pair<String, String>? = null) {
+    val widest = widestAmount(parts.map { it.amount } + listOfNotNull(total?.second))
+    Column(modifier.fillMaxWidth()) {
+        parts.forEachIndexed { index, part ->
+            if (index > 0) PartLine()
+            DueRow(part, widest, Modifier.semantics(mergeDescendants = true) { })
+        }
+        total?.let { (label, amount) ->
+            if (parts.isNotEmpty()) PartLine()
+            BesideOrUnder(widest, MasroofGlance.dueTextMin, Modifier.fillMaxWidth().padding(vertical = MasroofGlance.timelineRowGap)
+                .semantics(mergeDescendants = true) { }, first = {
+                Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            }, second = {
+                Text(glanceMoney(amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
+                    style = MasroofGlance.sentence, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            })
+        }
+    }
+}
+
+@Composable
+private fun PartLine() = HorizontalDivider(Modifier.padding(vertical = MasroofGlance.timelineRowGap), color = MasroofThemeExtras.extendedColors.cardBorder)
+
+/** One choice for a whole list: when its widest amount leaves too little for a name, every amount goes under its name. */
+@Composable
+private fun widestAmount(amounts: List<String>): Int {
+    val measurer = rememberTextMeasurer()
+    return remember(amounts, measurer) {
+        amounts.maxOfOrNull { measurer.measure(glanceMoney(it, MasroofGlance.caption), MasroofGlance.figure, softWrap = false, maxLines = 1).size.width } ?: 0
+    }
+}
+
+/** A payment's line: its day on a badge, its name and when, and its amount at the end. */
+@Composable
+private fun DueRow(due: GlanceDue, widest: Int, modifier: Modifier) {
+    Row(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget).then(modifier)
+        .padding(vertical = MasroofGlance.timelineRowGap)
+        .testTag("due-row-${due.key}"),
+        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.innerGap)) {
+        DateBadge(due)
+        BesideOrUnder(widest, MasroofGlance.dueTextMin, Modifier.weight(1f).padding(top = MasroofGlance.hairGap), first = {
+            Column(verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                Text(due.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap),
+                    verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
+                    Text(due.meta, style = MasroofGlance.caption, color = toneColor(due.tone))
+                    // Where the rows say where they come from, a word on how sure they are would only repeat it.
+                    if (due.state.isNotEmpty()) StatePill(due.state, due.stateNeedsLook)
+                }
+                due.note?.let { Text(it, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }, second = {
+            Text(glanceMoney(due.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
+                style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        })
     }
 }
 

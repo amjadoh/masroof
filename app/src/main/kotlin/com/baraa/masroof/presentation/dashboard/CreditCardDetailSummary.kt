@@ -1,8 +1,9 @@
 package com.baraa.masroof.presentation.dashboard
 
 import com.baraa.masroof.application.locale.AppDigits
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import com.baraa.masroof.presentation.common.MasroofText as Text
+import com.baraa.masroof.presentation.common.MasroofText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.testTag
 import com.baraa.masroof.application.dashboard.CompanionPosition
@@ -18,6 +19,9 @@ import com.baraa.masroof.ui.glance.GlanceCardStat
 import com.baraa.masroof.presentation.common.MasroofDetailRow
 import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
+import com.baraa.masroof.ui.theme.MasroofReference
+import com.baraa.masroof.ui.theme.MasroofThemeExtras
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -39,7 +43,9 @@ internal fun CreditCardFace(
     val statement = row.statementDueFor(own)
     val due = own?.nextDueShown?.let { formatLocalizedMoney(it) } ?: statement?.amount?.let { formatLocalizedMoney(it) }
     val estimate = statement != null && statement === own?.beforeClose
-    val dueHint = listOfNotNull(statement?.dueDate?.let { com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate(it) },
+    // A day stands only beside an amount that is still asked for, never beside a zero or a credit.
+    val dueDay = if (own != null) own.nextDueDate else statement?.takeIf { it.amount.amount.signum() > 0 }?.dueDate
+    val dueHint = listOfNotNull(dueDay?.let { com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate(it) },
         stringResource(R.string.home_card_estimate).takeIf { estimate }).joinToString(" · ").takeIf { it.isNotEmpty() }
     val available = row.snapshot?.negativeAvailableBalance?.let { "−${formatLocalizedMoney(it)}" }
         ?: row.snapshot?.availableBalance?.let { formatLocalizedMoney(it) }
@@ -73,22 +79,24 @@ fun CreditCardDetailSummaryCard(
     modifier: Modifier = Modifier,
     facility: CreditFacilityOverview? = null,
     position: CompanionPosition? = null,
+    /** [CardDueCard] on the same page already says everything owed; said again here it would read as another debt. */
+    owedSaidAbove: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val date = DateTimeFormatter.ofPattern("d MMM", locale)
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     val statement = row.statementDueFor(facility)
     val due = statement?.amount
-    val dueDate = statement?.dueDate
+    val settled = due != null && due.amount.signum() == 0
     MasroofCard(modifier) {
-        com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)
+        MasroofText(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)
         val shared = facility != null && facility.primaryLast4 != row.last4
         MasroofDetailRow(stringResource(if (shared) R.string.reference_shared_due_amount else R.string.approved_due_amount),
             facility?.nextDueShown?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) } ?: unavailable,
             guidance = if (facility != null && facility.primaryLast4 != row.last4) stringResource(R.string.approved_shared_due) else null,
-            valueColor = com.baraa.masroof.ui.theme.MasroofThemeExtras.extendedColors.liability)
-        MasroofDetailRow(stringResource(R.string.approved_due_date), dueDate?.let(date::format) ?: unavailable)
-        facility?.currentOwed?.takeIf { it.amount.signum() > 0 }?.let {
+            valueColor = MasroofThemeExtras.extendedColors.liability)
+        if (!settled) MasroofDetailRow(stringResource(R.string.approved_due_date), statement?.dueDate?.let(date::format) ?: unavailable)
+        facility?.currentOwed?.takeIf { it.amount.signum() > 0 && !owedSaidAbove }?.let {
             MasroofDetailRow(stringResource(R.string.credit_current_owed), formatLocalizedMoney(it),
                 guidance = if (shared) stringResource(R.string.approved_shared_due) else null)
         }
@@ -103,6 +111,7 @@ fun CreditCardDetailSummaryCard(
             if (left != null && (byBank == null || byBank.compareTo(java.math.BigDecimal.valueOf(left, 2)) != 0)) {
                 MasroofDetailRow(AppDigits.display(stringResource(R.string.cc_available_of, money(limit)) + estimated), AppDigits.display(money(left)))
             }
+            CompanionParts(position, date, LocalDate.now(zoneId))
         }
         val registry = ownedCards.firstOrNull { it.bank == row.bank && it.last4 == row.last4 }
         val cardTypeLabel = when {
@@ -116,5 +125,27 @@ fun CreditCardDetailSummaryCard(
         if (facility != null && facility.primaryLast4 != row.last4) {
             MasroofDetailRow(stringResource(R.string.approved_linked_primary), "•• " + com.baraa.masroof.presentation.common.formatCardLast4(facility.primaryLast4), divider = false)
         }
+        if (used != null && limit != null) MasroofText(
+            stringResource(if (position.verified) R.string.cc_explain_verified else R.string.cc_explain_estimate),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = MasroofReference.rowVertical),
+        )
+    }
+}
+
+/** What the used part of the limit is made of, each only when there is some of it. */
+@Composable
+private fun CompanionParts(position: CompanionPosition, date: DateTimeFormatter, today: LocalDate) {
+    val installment = position.installmentDue ?: 0
+    if (position.unbilled > 0) MasroofDetailRow(stringResource(R.string.cc_explain_unbilled), AppDigits.display(money(position.unbilled)))
+    if (installment > 0) {
+        val by = position.installmentBy?.let { " · " + if (it.isBefore(today)) stringResource(R.string.card_due_late) else date.format(it) }.orEmpty()
+        MasroofDetailRow(AppDigits.display(stringResource(R.string.cc_installment_due) + by), AppDigits.display(money(installment)))
+        // Without an installment this is the whole amount due, which the card already says.
+        position.purchasesDue?.takeIf { it > 0 }?.let { MasroofDetailRow(stringResource(R.string.cc_purchases), AppDigits.display(money(it))) }
+    }
+    position.credit?.takeIf { it > 0 }?.let {
+        MasroofDetailRow(stringResource(R.string.cc_credit), AppDigits.display(money(it)), valueColor = MasroofThemeExtras.extendedColors.inflow)
     }
 }

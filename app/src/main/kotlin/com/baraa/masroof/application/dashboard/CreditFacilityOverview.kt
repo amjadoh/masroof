@@ -11,6 +11,18 @@ import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.parsing.repository.ParsedEventRecord
 import java.time.LocalDate
 
+/** One amount owed on a card and the day it is asked for. */
+data class CardDuePart(val kind: Kind, val amount: Money, val payBy: LocalDate?) {
+    enum class Kind {
+        /** What is left of the bank's statement, by the bank's own date. */
+        STATEMENT,
+        /** What was bought after that statement, by the day the running one closes. */
+        AFTER_STATEMENT,
+        /** Everything owed, while no statement stands. */
+        WHOLE,
+    }
+}
+
 data class CreditFacilityOverview(
     val bank: Bank,
     val primary: CreditCardDashboardRow,
@@ -44,6 +56,20 @@ data class CreditFacilityOverview(
 
     /** The day beside [nextDueShown]; null once nothing is left to pay, so no date stands beside a zero or a credit. */
     val nextDueDate: LocalDate? get() = nextDue?.takeIf { it.amount.amount.signum() > 0 }?.dueDate
+
+    /** What is owed on the card, each amount on its own day. The card's page and the reminder read it here, so they cannot differ. */
+    val dueParts: List<CardDuePart>
+        get() = listOfNotNull(
+            facilityDue?.let {
+                val whole = statementLeft == null && companionDue != null
+                CardDuePart(if (whole) CardDuePart.Kind.WHOLE else CardDuePart.Kind.STATEMENT, statementLeft ?: it.amount, it.dueDate)
+            },
+            beforeClose?.let { CardDuePart(CardDuePart.Kind.AFTER_STATEMENT, it.amount, it.dueDate) },
+        ).filter { it.amount.amount.signum() > 0 }
+
+    /** False when part of [currentOwed] has no day: what a card with no limit saved bought after its statement. */
+    val everythingOwedHasADay: Boolean
+        get() = currentOwed == null || dueParts.sumOf { it.amount.amount }.compareTo(currentOwed.amount.max(java.math.BigDecimal.ZERO)) == 0
 
     val allCards: List<CreditCardDashboardRow>
         get() = listOf(primary) + supplementaries

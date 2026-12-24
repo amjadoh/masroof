@@ -9,6 +9,4 @@ object MasroofCardFace {
     val dotGap = 4.dp
     val monthCell = 10.dp
     val monthBorder = 2.dp
-    val compositionBar = 10.dp
-    val legendDot = 8.dp
 }

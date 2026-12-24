@@ -41,7 +41,9 @@ internal class CardDueCases(val today: LocalDate) {
         val issued = today.minusDays(20).atTime(9, 0).toInstant(ZoneOffset.UTC)
         val row = CreditCardDashboardRow(
             bank = bank, last4 = LAST4, statementSpendingNet = signed(boughtAfter), salaryPeriodSpendingNet = signed(boughtAfter), statementPeriodLabel = null,
-            snapshot = statement?.let { CreditCardBalanceSnapshot(availableBalance = null, dueAmount = money(it), dueDate = dated, statementIssuedAt = issued, updatedAt = issued) },
+            // What is left of the limit, as the bank last said it: it agrees with [owed].
+            snapshot = CreditCardBalanceSnapshot(availableBalance = owed?.let { Money.of(LIMIT - BigDecimal(it), Currency.SAR) }, dueAmount = statement?.let(::money),
+                dueDate = dated.takeIf { statement != null }, statementIssuedAt = issued.takeIf { statement != null }, updatedAt = issued, availableUpdatedAt = now),
             paymentsSinceStatement = money(paidSince),
         )
         val due = resolveLatestStatementDue(listOf(row))
@@ -76,6 +78,7 @@ internal class CardDueCases(val today: LocalDate) {
 
     companion object {
         const val LAST4 = "4321"
+        val LIMIT: BigDecimal = BigDecimal("20000")
         fun money(value: String): Money = Money.of(value, Currency.SAR)
         fun signed(value: String) = SignedMoneyAmount(BigDecimal(value), Currency.SAR)
 

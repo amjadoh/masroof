@@ -109,6 +109,9 @@ data class CompanionPosition(
     val used: Long? get() = if (limit != null && available != null) limit - available else null
 
     val verified: Boolean get() = latestBill != null
+
+    /** Installments the bank has not billed yet: inside [used], and not due now. */
+    val unbilled: Long get() = latestBill?.unbilledPrincipal ?: plans.sumOf { it.remainingPrincipal }
 }
 
 object CardCompanionCalculator {
