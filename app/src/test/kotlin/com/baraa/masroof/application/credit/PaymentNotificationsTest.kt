@@ -84,7 +84,8 @@ class PaymentNotificationsTest {
     /** As on a phone where nothing was told yet. */
     private fun forget() {
         manager.cancelAll()
-        for (memory in listOf("commitment_payment_alerts", "commitment_due_reminders", "card_due_reminders")) app.deleteSharedPreferences(memory)
+        for (memory in listOf("commitment_payment_alerts", "commitment_due_reminders", "card_due_reminders"))
+            app.getSharedPreferences(memory, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     /* ---------- What is on the screen ---------- */
