@@ -53,16 +53,17 @@ class PaymentNotificationsTest {
 
     /* ---------- What runs ---------- */
 
-    private fun check(today: LocalDate, rows: List<CommitmentDashboardRow>, cards: CreditFacilitiesOverview?, held: String, postNew: Boolean) =
-        CommitmentPaymentAlerts.publish(app, cards?.facilities.orEmpty(), rows + cards?.let(::rows).orEmpty(), listOf(balance(held, today)), today, postNew)
+    private fun check(today: LocalDate, rows: List<CommitmentDashboardRow>, cards: CreditFacilitiesOverview?, held: String, days: Int?, postNew: Boolean) =
+        if (days == null) CommitmentPaymentAlerts.clear(app)
+        else CommitmentPaymentAlerts.publish(app, cards?.facilities.orEmpty(), rows + cards?.let(::rows).orEmpty(), listOf(balance(held, today)), today, days, postNew)
 
-    /** The check of every morning. */
-    private fun morning(today: LocalDate, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, held: String = "99999") =
-        check(today, rows, cards, held, postNew = true)
+    /** The check of every morning. [days] is the owner's own number, null when he turned his reminders off. */
+    private fun morning(today: LocalDate, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, held: String = "99999", days: Int? = 3) =
+        check(today, rows, cards, held, days, postNew = true)
 
     /** What runs after a new message of a bank. */
     private fun message(today: LocalDate, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, held: String = "99999") =
-        check(today, rows, cards, held, postNew = false)
+        check(today, rows, cards, held, days = 3, postNew = false)
 
     private fun row(name: String, day: LocalDate = due, amount: String = "1500", source: CommitmentDashboardSource = CommitmentDashboardSource.USER) =
         CommitmentDashboardRow("key-$name", source, name, Money.of(amount, Currency.SAR), day, CommitmentPaymentStatus.UNPAID,
@@ -115,10 +116,11 @@ class PaymentNotificationsTest {
 
     @Test fun aCardStatementKeepsOneNotificationUntilItIsPaid() {
         val statement = cases.cards("700", owed = "700")
-        val seen = listOf(5L, 1L, 0L, -1L).associateWith { before -> morning(due.minusDays(before), cards = statement, held = "100"); only() }
+        val seen = listOf(5L, 3L, 1L, 0L, -1L).associateWith { before -> morning(due.minusDays(before), cards = statement, held = "100"); only() }
 
         assertEquals("one tag and one number all along", 1, seen.values.distinctBy { it.tag to it.id }.size)
         assertTrue(seen.toString(), "بطاقة ساب •• 4321" in seen.getValue(5).lines.first())
+        assertTrue(seen.toString(), "آخر يوم لسداد كشف البطاقة 4321 بعد 3 أيام" in seen.getValue(3).lines.first())
         assertTrue(seen.toString(), "آخر يوم لسداد كشف البطاقة 4321 بكرة" in seen.getValue(1).lines.first())
         assertTrue(seen.toString(), "اليوم آخر يوم لسداد كشف البطاقة 4321" in seen.getValue(0).lines.first())
         assertTrue(seen.toString(), "كان موعدها" in seen.getValue(-1).line("بطاقة ساب •• 4321"))
@@ -174,6 +176,43 @@ class PaymentNotificationsTest {
 
         morning(due.plusDays(1), listOf(paid(rent), paid(gym), water))
         assertTrue(only().toString(), "المويه" in only().lines.single() && !only().silent)
+    }
+
+    /* ---------- His switch, and his number of days ---------- */
+
+    /** How many days before [day] something is told, from two weeks before it, when he swipes it away each time. */
+    private fun heard(days: Int?, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, day: LocalDate = due): List<Long> {
+        app.deleteSharedPreferences("commitment_payment_alerts")
+        return (14L downTo 0L).filter { before ->
+            morning(day.minusDays(before), rows, cards, days = days)
+            screen().isNotEmpty().also { manager.cancelAll() }
+        }
+    }
+
+    @Test fun heIsRemindedHisOwnNumberOfDaysBeforeAndAlwaysOnTheDay() {
+        val gym = listOf(row("النادي"))
+        val statement = cases.cards("700", owed = "700")
+        for (days in listOf(3, 7, 1)) {
+            assertEquals("a commitment, $days", listOf(days.toLong(), 0L), heard(days, gym))
+            assertEquals("the bank's statement, $days", listOf(days.toLong(), 0L), heard(days, cards = statement))
+        }
+        // Not a date to be reminded of early: it is what the running statement will ask for if it is not paid before.
+        val afterTheStatement = cases.cards("700", paidSince = "700", boughtAfter = "200", owed = "200")
+        assertEquals("what was bought after the statement", listOf(1L), heard(7, cards = afterTheStatement, day = cases.closingDay))
+    }
+
+    @Test fun turnedOffNothingAboutPaymentsIsToldAndWhatIsOnTheScreenGoes() {
+        val rows = listOf(row("قسط السيارة", source = CommitmentDashboardSource.LOAN), row("النادي", due.minusDays(1)))
+        val statement = cases.cards("700", owed = "700")
+        assertEquals(emptyList<Long>(), heard(days = null, rows, statement))
+
+        morning(due, rows, statement, held = "100")
+        assertEquals(3, only().lines.count { "المتوفر" !in it })
+        morning(due, rows, statement, held = "100", days = null)
+        assertNothing()
+        // Turned on again: it is told like the first time.
+        morning(due, rows, statement, held = "100")
+        assertFalse(only().silent)
     }
 
     /* ---------- The phone ---------- */

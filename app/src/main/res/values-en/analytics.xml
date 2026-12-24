@@ -83,7 +83,7 @@
     <string name="lab_analysis_budget_toggle">Alert me when purchases exceed the limit</string>
     <string name="lab_analysis_budget_hint">Choose a limit for one salary period. We compare actual and expected purchases, including cash withdrawals and outgoing external transfers. Leave blank to stop monitoring the limit; this does not change forecasts or block spending.</string>
     <string name="lab_analysis_due_toggle">Remind me about dues</string>
-    <string name="lab_analysis_due_hint">A reminder before a recorded commitment is due. Choose the number of days; the default is three.</string>
+    <string name="lab_analysis_due_hint">A reminder before a commitment or a card statement is due, and on the day itself. Choose the number of days; the default is three. When this is off, nothing about payments is sent.</string>
     <string name="lab_analysis_payment_toggle">Alert me when a recurring payment increases</string>
     <string name="lab_analysis_payment_hint" formatted="false">Alerts when a recurring payment increases by at least 20% and SAR 10 against three earlier payments. It does not change a commitment automatically.</string>
     <string name="lab_analysis_phone_hint">Turning this off keeps alerts available in the in-app notification center.</string>

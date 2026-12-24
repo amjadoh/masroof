@@ -83,7 +83,7 @@
     <string name="lab_analysis_budget_toggle">نبّهني عند تجاوز حد المشتريات</string>
     <string name="lab_analysis_budget_hint">اختر حدًا لفترة الراتب الواحدة. نقارنه بالمشتريات الفعلية والمتوقعة، ويشمل نطاق المشتريات السحب النقدي والحوالات الخارجية الصادرة. ترك المبلغ فارغًا يلغي مراقبة الحد؛ لا يغيّر التوقع أو يمنع الصرف.</string>
     <string name="lab_analysis_due_toggle">ذكّرني بالاستحقاقات</string>
-    <string name="lab_analysis_due_hint">تذكير بالالتزامات المسجلة قبل موعدها بعدد الأيام الذي تختاره. الافتراضي ثلاثة أيام.</string>
+    <string name="lab_analysis_due_hint">تذكير بالالتزامات وكشوف البطاقات قبل موعدها بعدد الأيام الذي تختاره، ويوم الموعد نفسه. الافتراضي ثلاثة أيام. عند إيقافه لا يصلك أي تنبيه عن السداد.</string>
     <string name="lab_analysis_payment_toggle">نبّهني عند ارتفاع دفعة متكررة</string>
     <string name="lab_analysis_payment_hint">تنبيه عند زيادة دفعة متكررة بنسبة 20٪ و10 ريالات على الأقل، مقارنة بثلاث دفعات سابقة. لا يعدّل الالتزام تلقائيًا.</string>
     <string name="lab_analysis_phone_hint">عند إيقافها تبقى التنبيهات في مركز التنبيهات داخل التطبيق.</string>

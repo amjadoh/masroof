@@ -39,6 +39,7 @@ import java.time.temporal.ChronoUnit
  *
  * Each of these is told once, with a sound. Whatever else changes is written in its place without one: a day less to go, or
  * a date that passed. A line goes as soon as its debit is recorded (the row is paid), and the notification with the last one.
+ * How early he is reminded is the owner's own number of days, and with his reminders turned off nothing of this is told.
  */
 object CommitmentPaymentAlerts {
     const val SHORT_DAYS = 5L
@@ -119,13 +120,16 @@ object CommitmentPaymentAlerts {
         listOf(Alert("short:" + short.joinToString("+") { it.key.removePrefix("short:") }, Kind.SHORT_BALANCE, "", missing.setScale(2, RoundingMode.HALF_EVEN),
             short.first().payBy, total.setScale(2, RoundingMode.HALF_EVEN), short))
 
-    /** The day's reminders. A commitment's is told before its date and again on it, a card's once. */
-    private fun reminders(facilities: List<CreditFacilityOverview>, rows: List<CommitmentDashboardRow>, today: LocalDate): List<Alert> =
-        CommitmentDueReminders.due(rows, today).map {
-            Alert("${if (it.today) "day" else "soon"}:${it.key.substringBeforeLast(':')}", Kind.DUE, it.name, it.amount, it.payBy, currency = it.currency)
-        } + CardDueReminders.due(facilities, today).map {
-            Alert("card:${it.key}", if (it.statement) Kind.CARD_STATEMENT else Kind.CARD_CLOSES, it.last4, it.amount, it.payBy)
+    /** The day's reminders, told before the date and again on it; what a card bought after its statement is told once. */
+    private fun reminders(facilities: List<CreditFacilityOverview>, rows: List<CommitmentDashboardRow>, today: LocalDate, daysBefore: Int): List<Alert> {
+        fun stage(payBy: LocalDate) = if (payBy == today) "day" else "soon"
+        return CommitmentDueReminders.due(rows, today, daysBefore).map {
+            Alert("${stage(it.payBy)}:${it.key.substringBeforeLast(':')}", Kind.DUE, it.name, it.amount, it.payBy, currency = it.currency)
+        } + CardDueReminders.due(facilities, today, daysBefore).map {
+            if (it.statement) Alert("${stage(it.payBy)}:${it.key}", Kind.CARD_STATEMENT, it.last4, it.amount, it.payBy)
+            else Alert("closes:${it.key}", Kind.CARD_CLOSES, it.last4, it.amount, it.payBy)
         }
+    }
 
     /** Payments not recorded after their date: a line already on the screen stays, and only says that the day has passed. */
     private fun late(rows: List<CommitmentDashboardRow>, today: LocalDate): List<Alert> = CommitmentDues.unique(rows, today)
@@ -146,26 +150,34 @@ object CommitmentPaymentAlerts {
     fun hasActive(context: Context): Boolean =
         context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == TAG }
 
+    /** The owner turned his reminders off: what is on the screen goes, and nothing counts as told. */
+    fun clear(context: Context) {
+        NotificationManagerCompat.from(context).cancel(TAG, ID)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     /**
      * Reads the current period and brings the notification in step. [postNew] is false after a new message: a debit that
-     * just arrived takes its line away at once, while anything new to tell waits for the morning check.
+     * just arrived takes its line away at once, while anything new to tell waits for the morning check. [daysBefore] is
+     * the owner's own number of days, null when he turned his reminders off.
      */
-    suspend fun refresh(context: Context, postNew: Boolean, loadOverview: suspend (FinancialPeriod) -> DashboardOverview) {
+    suspend fun refresh(context: Context, daysBefore: Int?, postNew: Boolean, loadOverview: suspend (FinancialPeriod) -> DashboardOverview) {
+        if (daysBefore == null) return clear(context)
         val today = LocalDate.now(ZoneId.systemDefault())
         // The coming days may reach into the next salary period: its commitments come with the current one.
         val overview = loadOverview(FinancialPeriodPolicy.periodContaining(today))
         publish(context, overview.creditFacilities.facilities, overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
-            overview.accountBalances, today, postNew)
+            overview.accountBalances, today, daysBefore, postNew)
     }
 
     fun publish(context: Context, facilities: List<CreditFacilityOverview>, rows: List<CommitmentDashboardRow>, balances: List<AccountBalance>,
-        today: LocalDate, postNew: Boolean = true) {
+        today: LocalDate, daysBefore: Int, postNew: Boolean = true) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val active = prefs.getStringSet(ACTIVE, emptySet()).orEmpty().toSet()
         val before = active.mapTo(hashSetOf(), ::paymentOf)
         val late = late(rows, today).filter { it.payment in before }
         val alerts = alerts(rows, balances, today)
-        val current = alerts.flatMap { it.payments.ifEmpty { listOf(it) } } + reminders(facilities, rows, today) + late
+        val current = alerts.flatMap { it.payments.ifEmpty { listOf(it) } } + reminders(facilities, rows, today, daysBefore) + late
         val change = change(current, active + late.map { it.key }, postNew && canPost(context))
         val told = change.active.mapTo(hashSetOf(), ::paymentOf)
         val lines = current.filter { it.payment in told }.groupBy { it.payment }.values.map(::Line)
@@ -204,7 +216,8 @@ object CommitmentPaymentAlerts {
             val text = when (kind) {
                 Kind.DUE -> if (left == 0) context.getString(R.string.commitment_reminder_today, name, sum)
                     else context.resources.getQuantityString(R.plurals.commitment_reminder_soon, left, name, sum, left)
-                Kind.CARD_STATEMENT -> context.getString(if (left == 0) R.string.cc_reminder_statement_today else R.string.cc_reminder_statement_tomorrow, figure(amount), name)
+                Kind.CARD_STATEMENT -> if (left == 0) context.getString(R.string.cc_reminder_statement_today, figure(amount), name)
+                    else context.resources.getQuantityString(R.plurals.cc_reminder_statement_soon, left, figure(amount), name, left)
                 Kind.CARD_CLOSES -> context.getString(if (left == 0) R.string.cc_reminder_today else R.string.cc_reminder_tomorrow, figure(amount), name)
                 Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_text, name, sum, payBy.toString())
                 Kind.LATE -> context.getString(R.string.payment_alert_late_line, name, sum, payBy.toString())

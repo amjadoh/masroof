@@ -404,6 +404,7 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
                 val old = store.analytics().preferences()
                 store.analytics().preferences(value.copy(id = 1, enabledAt = old?.enabledAt?.takeIf { it > 0 } ?: clock.millis(), gapDays = old?.gapDays.orEmpty()))
             }
+            if (!value.dueAlerts) com.baraa.masroof.application.credit.CommitmentPaymentAlerts.clear(context)
         }
         request()
     }

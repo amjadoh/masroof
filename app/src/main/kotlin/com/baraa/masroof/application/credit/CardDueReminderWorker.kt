@@ -27,7 +27,7 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
         val container = (applicationContext as MasroofApplication).container
         if (container.awaitStartupMaintenance() != StartupMaintenanceOutcome.READY) Result.retry()
         else {
-            CommitmentPaymentAlerts.refresh(applicationContext, postNew = true) { container.dashboardService.loadOverview(it) }
+            CommitmentPaymentAlerts.refresh(applicationContext, container.analytics.reminderDays(), postNew = true) { container.dashboardService.loadOverview(it) }
             Result.success()
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -65,39 +65,41 @@ object CardDueReminders {
         val statement: Boolean = false)
 
     /**
-     * Cards with something to pay today or tomorrow, each amount on its own day ([CreditFacilityOverview.dueParts]): what
-     * is left of the statement by the bank's date, and what was bought after it by the day the running statement closes.
-     * A card with no saved limit is reminded about its statement too.
+     * Cards with something to pay, each amount on its own day ([CreditFacilityOverview.dueParts]): what is left of the
+     * statement from [daysBefore] days before the bank's date, and what was bought after it on the last two days before
+     * the running statement closes. A card with no saved limit is reminded about its statement too.
      */
-    fun due(facilities: List<CreditFacilityOverview>, today: LocalDate): List<Reminder> = facilities.flatMap { facility ->
+    fun due(facilities: List<CreditFacilityOverview>, today: LocalDate, daysBefore: Int = CommitmentDueReminders.DAYS_BEFORE): List<Reminder> = facilities.flatMap { facility ->
         facility.dueParts.mapNotNull { part ->
-            val payBy = part.payBy?.takeIf { it in today..today.plusDays(1) } ?: return@mapNotNull null
+            val statement = part.kind == CardDuePart.Kind.STATEMENT
+            val payBy = part.payBy?.takeIf { it in today..today.plusDays(if (statement) daysBefore.toLong() else 1L) } ?: return@mapNotNull null
             val row = facility.dueKey(closing = payBy.takeIf { part.kind == CardDuePart.Kind.AFTER_STATEMENT })
-            Reminder("$row:$payBy", facility.primaryLast4, part.amount.amount, payBy, statement = part.kind == CardDuePart.Kind.STATEMENT)
+            Reminder("$row:$payBy", facility.primaryLast4, part.amount.amount, payBy, statement)
         }
     }
 }
 
 /**
- * Reminds before every commitment except credit cards (those have [CardDueReminders]): once in the three days before the
- * date and once on the morning of it. Each debt is reminded once even when it shows up from two sources ([CommitmentDues]).
+ * Reminds before every commitment except credit cards (those have [CardDueReminders]): once in the days before the date
+ * and once on the morning of it. Each debt is reminded once even when it shows up from two sources ([CommitmentDues]).
  */
 object CommitmentDueReminders {
-    const val DAYS_BEFORE = 3L
+    /** While the owner chose no number of his own. */
+    const val DAYS_BEFORE = 3
 
     data class Reminder(val key: String, val name: String, val amount: BigDecimal, val currency: String,
         val payBy: LocalDate, val daysLeft: Long) {
         val today: Boolean get() = daysLeft == 0L
     }
 
-    fun due(rows: List<CommitmentDashboardRow>, today: LocalDate): List<Reminder> =
+    fun due(rows: List<CommitmentDashboardRow>, today: LocalDate, daysBefore: Int = DAYS_BEFORE): List<Reminder> =
         CommitmentDues.unique(rows, today).asSequence()
             .filter { it.source != CommitmentDashboardSource.CREDIT_CARD }
             .filter { it.state == DueState.UPCOMING }
             .mapNotNull { due ->
                 val date = due.dueDate ?: return@mapNotNull null
                 val left = due.daysUntil ?: return@mapNotNull null
-                if (left !in 0..DAYS_BEFORE) return@mapNotNull null
+                if (left !in 0L..daysBefore) return@mapNotNull null
                 Reminder("${due.key}:$date:${if (left == 0L) "day" else "soon"}", due.name, due.amount.amount,
                     due.amount.currency.name, date, left)
             }

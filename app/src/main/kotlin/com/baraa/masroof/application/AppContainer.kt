@@ -1083,7 +1083,7 @@ class AppContainer(
                     // A debit that just arrived takes its line off the payment notification at once.
                     if (com.baraa.masroof.application.credit.CommitmentPaymentAlerts.hasActive(appContext)) applicationScope.launch {
                         try {
-                            com.baraa.masroof.application.credit.CommitmentPaymentAlerts.refresh(appContext, postNew = false) {
+                            com.baraa.masroof.application.credit.CommitmentPaymentAlerts.refresh(appContext, analytics.reminderDays(), postNew = false) {
                                 dashboardService.loadOverview(it)
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
