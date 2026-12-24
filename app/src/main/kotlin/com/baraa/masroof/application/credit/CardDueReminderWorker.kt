@@ -19,6 +19,7 @@ import androidx.work.WorkerParameters
 import com.baraa.masroof.MainActivity
 import com.baraa.masroof.MasroofApplication
 import com.baraa.masroof.R
+import com.baraa.masroof.application.dashboard.CardDuePart
 import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.maintenance.StartupMaintenanceOutcome
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
@@ -89,17 +90,15 @@ object CardDueReminders {
         val statement: Boolean = false)
 
     /**
-     * Cards with a positive amount to pay today or tomorrow: the statement's own amount by its date, and what was bought
-     * after it by the day the running statement closes. Never one amount on the other's day.
+     * Cards with something to pay today or tomorrow, each amount on its own day ([CreditFacilityOverview.dueParts]): what
+     * is left of the statement by the bank's date, and what was bought after it by the day the running statement closes.
+     * A card with no saved limit is reminded about its statement too.
      */
     fun due(facilities: List<CreditFacilityOverview>, today: LocalDate): List<Reminder> = facilities.flatMap { facility ->
-        val due = facility.companionDue ?: return@flatMap emptyList()
-        val after = facility.beforeClose
-        val parts = if (after == null) listOf(Triple(due.amount.amount, due.payBy, false))
-            else listOf(Triple(facility.statementLeft?.amount ?: BigDecimal.ZERO, facility.facilityDue?.dueDate, true), Triple(after.amount.amount, after.dueDate, false))
-        parts.mapNotNull { (amount, payBy, statement) ->
-            if (payBy == null || amount.signum() <= 0 || payBy.isBefore(today) || payBy.isAfter(today.plusDays(1))) null
-            else Reminder("${facility.bank.id}:${facility.primaryLast4}:$payBy", facility.primaryLast4, amount, payBy, statement)
+        facility.dueParts.mapNotNull { part ->
+            val payBy = part.payBy?.takeIf { it in today..today.plusDays(1) } ?: return@mapNotNull null
+            Reminder("${facility.bank.id}:${facility.primaryLast4}:$payBy", facility.primaryLast4, part.amount.amount, payBy,
+                statement = part.kind == CardDuePart.Kind.STATEMENT)
         }
     }
 

@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.dashboard
 
 import androidx.test.core.app.ApplicationProvider
+import com.baraa.masroof.application.credit.CardDueReminders
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
@@ -66,6 +67,14 @@ class CardDueMatchTest {
     @Test fun theCardInTheMoneySummarySaysTheSame() =
         assertEquals(everyCase { text(it.parts.take(1)) }, everyCase { case ->
             text(listOfNotNull(MoneyAtAGlance.cards(case.cards).single().takeIf { it.dueAmount?.amount?.signum() == 1 }?.let { it.dueDate to it.dueAmount!! }))
+        })
+
+    /** Regression: a card with no saved limit was never reminded about, though its statement says the amount and the day. */
+    @Test fun theReminderAsksForTheSameAmountsOnTheSameDays() =
+        assertEquals(everyCase { case -> text(case.parts.filterNot { (day, _) -> day.isBefore(cases.today) }) }, everyCase { case ->
+            // Every morning of the coming weeks: a payment is asked for on its own day and at no other.
+            text((0L..40L).flatMap { ahead -> cases.today.plusDays(ahead).let { morning -> CardDueReminders.due(case.cards.facilities, morning).filter { it.payBy == morning } } }
+                .map { it.payBy to Money.of(it.amount, Currency.SAR) })
         })
 
     @Test fun thePartsAddUpToEverythingOwedAndNothingIsCountedTwice() {
