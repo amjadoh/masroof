@@ -60,7 +60,7 @@ class CardDueReminderWorker(context: Context, params: WorkerParameters) : Corout
 /** Which cards to remind about. */
 object CardDueReminders {
     /** [key] is the payment's row among the commitments and its day. */
-    data class Reminder(val key: String, val last4: String, val amount: BigDecimal, val payBy: LocalDate,
+    data class Reminder(val key: String, val last4: String, val amount: BigDecimal, val currency: String, val payBy: LocalDate,
         /** The date of a statement already issued, not the day the running one closes. */
         val statement: Boolean = false)
 
@@ -74,7 +74,7 @@ object CardDueReminders {
             val statement = part.kind == CardDuePart.Kind.STATEMENT
             val payBy = part.payBy?.takeIf { it in today..today.plusDays(if (statement) daysBefore.toLong() else 1L) } ?: return@mapNotNull null
             val row = facility.dueKey(closing = payBy.takeIf { part.kind == CardDuePart.Kind.AFTER_STATEMENT })
-            Reminder("$row:$payBy", facility.primaryLast4, part.amount.amount, payBy, statement)
+            Reminder("$row:$payBy", facility.primaryLast4, part.amount.amount, part.amount.currency.name, payBy, statement)
         }
     }
 }

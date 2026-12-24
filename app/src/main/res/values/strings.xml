@@ -782,17 +782,17 @@
     <string name="dashboard_account_main">الحساب الرئيسي</string>
     <string name="commitment_overdraft_label">مستحق متأخر • %1$s</string>
     <string name="cc_reminder_title">سداد البطاقة الائتمانية</string>
-    <string name="cc_reminder_tomorrow">كشف البطاقة %2$s ينقفل بكرة. سدّد %1$s ر.س اليوم.</string>
-    <string name="cc_reminder_today">كشف البطاقة %2$s ينقفل اليوم. سدّد %1$s ر.س قبل نهاية اليوم.</string>
+    <string name="cc_reminder_tomorrow">كشف البطاقة %2$s ينقفل بكرة. سدّد %1$s اليوم.</string>
+    <string name="cc_reminder_today">كشف البطاقة %2$s ينقفل اليوم. سدّد %1$s قبل نهاية اليوم.</string>
     <plurals name="cc_reminder_statement_soon">
-        <item quantity="zero">اليوم آخر يوم لسداد كشف البطاقة %2$s. سدّد %1$s ر.س.</item>
-        <item quantity="one">آخر يوم لسداد كشف البطاقة %2$s بكرة. سدّد %1$s ر.س.</item>
-        <item quantity="two">آخر يوم لسداد كشف البطاقة %2$s بعد يومين. سدّد %1$s ر.س.</item>
-        <item quantity="few">آخر يوم لسداد كشف البطاقة %2$s بعد %3$d أيام. سدّد %1$s ر.س.</item>
-        <item quantity="many">آخر يوم لسداد كشف البطاقة %2$s بعد %3$d يوم. سدّد %1$s ر.س.</item>
-        <item quantity="other">آخر يوم لسداد كشف البطاقة %2$s بعد %3$d يوم. سدّد %1$s ر.س.</item>
+        <item quantity="zero">اليوم آخر يوم لسداد كشف البطاقة %2$s. سدّد %1$s.</item>
+        <item quantity="one">آخر يوم لسداد كشف البطاقة %2$s بكرة. سدّد %1$s.</item>
+        <item quantity="two">آخر يوم لسداد كشف البطاقة %2$s بعد يومين. سدّد %1$s.</item>
+        <item quantity="few">آخر يوم لسداد كشف البطاقة %2$s بعد %3$d أيام. سدّد %1$s.</item>
+        <item quantity="many">آخر يوم لسداد كشف البطاقة %2$s بعد %3$d يوم. سدّد %1$s.</item>
+        <item quantity="other">آخر يوم لسداد كشف البطاقة %2$s بعد %3$d يوم. سدّد %1$s.</item>
     </plurals>
-    <string name="cc_reminder_statement_today">اليوم آخر يوم لسداد كشف البطاقة %2$s. سدّد %1$s ر.س.</string>
+    <string name="cc_reminder_statement_today">اليوم آخر يوم لسداد كشف البطاقة %2$s. سدّد %1$s.</string>
     <string name="due_name_card">بطاقة %1$s •• %2$s</string>
     <string name="due_name_after_statement">%1$s · بعد الكشف</string>
     <string name="due_name_account">حساب %1$s •• %2$s</string>

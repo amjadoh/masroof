@@ -766,13 +766,13 @@
     <string name="dashboard_account_main">Main account</string>
     <string name="commitment_overdraft_label">Overdue • %1$s</string>
     <string name="cc_reminder_title">Credit card payment</string>
-    <string name="cc_reminder_tomorrow">Card %2$s statement closes tomorrow. Pay SAR %1$s today.</string>
-    <string name="cc_reminder_today">Card %2$s statement closes today. Pay SAR %1$s before the day ends.</string>
+    <string name="cc_reminder_tomorrow">Card %2$s statement closes tomorrow. Pay %1$s today.</string>
+    <string name="cc_reminder_today">Card %2$s statement closes today. Pay %1$s before the day ends.</string>
     <plurals name="cc_reminder_statement_soon">
-        <item quantity="one">The statement of card %2$s is due tomorrow. Pay SAR %1$s.</item>
-        <item quantity="other">The statement of card %2$s is due in %3$d days. Pay SAR %1$s.</item>
+        <item quantity="one">The statement of card %2$s is due tomorrow. Pay %1$s.</item>
+        <item quantity="other">The statement of card %2$s is due in %3$d days. Pay %1$s.</item>
     </plurals>
-    <string name="cc_reminder_statement_today">The statement of card %2$s is due today. Pay SAR %1$s.</string>
+    <string name="cc_reminder_statement_today">The statement of card %2$s is due today. Pay %1$s.</string>
     <string name="due_name_card">%1$s card •• %2$s</string>
     <string name="due_name_after_statement">%1$s · since the statement</string>
     <string name="due_name_account">%1$s account •• %2$s</string>

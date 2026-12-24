@@ -1,5 +1,7 @@
 package com.baraa.masroof.application.locale
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object AppLocale {
@@ -19,4 +21,8 @@ object AppLocale {
             Locale.Builder().setLanguage(TAG_AR)
                 .setUnicodeLocaleKeyword("nu", AppDigits.numberingSystem).build()
         }
+
+    /** A day as the whole app writes it, on its screens and in its notifications: «27 ديسمبر». */
+    fun date(date: LocalDate, languageTag: String, pattern: String = "d MMM"): String =
+        DateTimeFormatter.ofPattern(pattern, displayLocale(languageTag)).format(date)
 }

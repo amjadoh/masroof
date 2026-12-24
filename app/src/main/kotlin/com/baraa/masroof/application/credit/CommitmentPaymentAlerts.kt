@@ -21,9 +21,14 @@ import com.baraa.masroof.application.dashboard.CommitmentDues
 import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.DashboardOverview
 import com.baraa.masroof.application.dashboard.DueState
+import com.baraa.masroof.application.locale.AppDigits
+import com.baraa.masroof.application.locale.AppLocale
+import com.baraa.masroof.application.locale.AppLocaleBootstrap
+import com.baraa.masroof.application.locale.AppLocaleContextFactory
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.domain.period.FinancialPeriod
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
+import com.baraa.masroof.ui.components.MasroofMoneyDisplay
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -126,8 +131,8 @@ object CommitmentPaymentAlerts {
         return CommitmentDueReminders.due(rows, today, daysBefore).map {
             Alert("${stage(it.payBy)}:${it.key.substringBeforeLast(':')}", Kind.DUE, it.name, it.amount, it.payBy, currency = it.currency)
         } + CardDueReminders.due(facilities, today, daysBefore).map {
-            if (it.statement) Alert("${stage(it.payBy)}:${it.key}", Kind.CARD_STATEMENT, it.last4, it.amount, it.payBy)
-            else Alert("closes:${it.key}", Kind.CARD_CLOSES, it.last4, it.amount, it.payBy)
+            if (it.statement) Alert("${stage(it.payBy)}:${it.key}", Kind.CARD_STATEMENT, it.last4, it.amount, it.payBy, currency = it.currency)
+            else Alert("closes:${it.key}", Kind.CARD_CLOSES, it.last4, it.amount, it.payBy, currency = it.currency)
         }
     }
 
@@ -208,47 +213,51 @@ object CommitmentPaymentAlerts {
 
     /** [together] is the one alert for all that is short, when all of it is in [lines]. [news] makes the sound. */
     private fun show(context: Context, lines: List<Line>, together: Alert?, today: LocalDate, news: Boolean): Boolean {
-        fun figure(amount: BigDecimal?) = (amount ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()
-        fun money(amount: BigDecimal?, currency: String = Currency.SAR.name) = "${figure(amount)} $currency"
+        // In the language of the app, and amounts and days as its screens write them.
+        val language = AppLocaleBootstrap.readStoredLanguageTag(context)
+        val words = AppLocaleContextFactory.wrap(context, language).resources
+        // The eye button is for the screens: a reminder that does not say how much reminds of nothing.
+        fun money(amount: BigDecimal?, currency: String = Currency.SAR.name) = MasroofMoneyDisplay.format(amount ?: BigDecimal.ZERO, currency, language, hidden = false)
+        fun day(date: LocalDate) = AppLocale.date(date, language)
         fun text(line: Line): String = with(line.said) {
             val left = ChronoUnit.DAYS.between(today, payBy).toInt()
             val sum = money(amount, currency)
             val text = when (kind) {
-                Kind.DUE -> if (left == 0) context.getString(R.string.commitment_reminder_today, name, sum)
-                    else context.resources.getQuantityString(R.plurals.commitment_reminder_soon, left, name, sum, left)
-                Kind.CARD_STATEMENT -> if (left == 0) context.getString(R.string.cc_reminder_statement_today, figure(amount), name)
-                    else context.resources.getQuantityString(R.plurals.cc_reminder_statement_soon, left, figure(amount), name, left)
-                Kind.CARD_CLOSES -> context.getString(if (left == 0) R.string.cc_reminder_today else R.string.cc_reminder_tomorrow, figure(amount), name)
-                Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_text, name, sum, payBy.toString())
-                Kind.LATE -> context.getString(R.string.payment_alert_late_line, name, sum, payBy.toString())
-                Kind.SHORT_BALANCE -> context.getString(R.string.payment_alert_short_line, name, sum, payBy.toString())
+                Kind.DUE -> if (left == 0) words.getString(R.string.commitment_reminder_today, name, sum)
+                    else words.getQuantityString(R.plurals.commitment_reminder_soon, left, name, sum, left)
+                Kind.CARD_STATEMENT -> if (left == 0) words.getString(R.string.cc_reminder_statement_today, sum, name)
+                    else words.getQuantityString(R.plurals.cc_reminder_statement_soon, left, sum, name, left)
+                Kind.CARD_CLOSES -> words.getString(if (left == 0) R.string.cc_reminder_today else R.string.cc_reminder_tomorrow, sum, name)
+                Kind.ASK_TAKEN -> words.getString(R.string.payment_alert_ask_text, name, sum, day(payBy))
+                Kind.LATE -> words.getString(R.string.payment_alert_late_line, name, sum, day(payBy))
+                Kind.SHORT_BALANCE -> words.getString(R.string.payment_alert_short_line, name, sum, day(payBy))
             }
             // Where every line is short the title says it for all of them.
-            if (line.short != null && lines.any { it.short == null }) "$text ${context.getString(R.string.payment_alert_short_note)}" else text
+            if (line.short != null && lines.any { it.short == null }) "$text ${words.getString(R.string.payment_alert_short_note)}" else text
         }
         val title = when {
-            together != null -> context.getString(R.string.payment_alert_short_many_title, money(together.amount), together.payBy.toString())
-            lines.all { it.short != null } -> context.getString(R.string.payment_alert_short_title)
-            lines.size > 1 -> if (lines.last().said.payBy < today) context.getString(R.string.home_upcoming_title) else context.getString(R.string.commitment_reminder_many, lines.size)
+            together != null -> words.getString(R.string.payment_alert_short_many_title, money(together.amount), day(together.payBy))
+            lines.all { it.short != null } -> words.getString(R.string.payment_alert_short_title)
+            lines.size > 1 -> if (lines.last().said.payBy < today) words.getString(R.string.home_upcoming_title) else words.getString(R.string.commitment_reminder_many, lines.size)
             else -> with(lines.single().said) {
                 when (kind) {
-                    Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_title, name)
-                    Kind.CARD_STATEMENT, Kind.CARD_CLOSES -> context.getString(R.string.cc_reminder_title)
-                    Kind.LATE -> context.getString(R.string.home_upcoming_title)
-                    Kind.DUE, Kind.SHORT_BALANCE -> context.getString(R.string.commitment_reminder_title)
+                    Kind.ASK_TAKEN -> words.getString(R.string.payment_alert_ask_title, name)
+                    Kind.CARD_STATEMENT, Kind.CARD_CLOSES -> words.getString(R.string.cc_reminder_title)
+                    Kind.LATE -> words.getString(R.string.home_upcoming_title)
+                    Kind.DUE, Kind.SHORT_BALANCE -> words.getString(R.string.commitment_reminder_title)
                 }
             }
         }
-        val held = (together ?: lines.firstNotNullOfOrNull { it.short })?.let { context.getString(R.string.payment_alert_short_held, money(it.available)) }
-        val texts = lines.map(::text) + listOfNotNull(held)
+        val held = (together ?: lines.firstNotNullOfOrNull { it.short })?.let { words.getString(R.string.payment_alert_short_held, money(it.available)) }
+        val texts = (lines.map(::text) + listOfNotNull(held)).map(AppDigits::display)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, context.getString(R.string.payment_alert_channel), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL, words.getString(R.string.payment_alert_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
+            .setContentTitle(AppDigits.display(title))
             .setContentText(texts.first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(texts.joinToString("\n")))
             .setContentIntent(PendingIntent.getActivity(context, TAG.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))

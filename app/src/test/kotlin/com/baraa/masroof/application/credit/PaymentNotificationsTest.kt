@@ -16,6 +16,7 @@ import com.baraa.masroof.application.dashboard.LoansOverview
 import com.baraa.masroof.application.dashboard.LocalizedDueNames
 import com.baraa.masroof.application.dashboard.SignedMoneyAmount
 import com.baraa.masroof.application.locale.AppLocaleContextFactory
+import com.baraa.masroof.application.locale.AppLocalePreferences
 import com.baraa.masroof.application.logging.AppLogService
 import com.baraa.masroof.application.maintenance.MaintenancePreferences
 import com.baraa.masroof.application.maintenance.RetiredWorkCleanup
@@ -24,6 +25,7 @@ import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.period.FinancialPeriod
 import com.baraa.masroof.testsupport.CardDueCases
+import com.baraa.masroof.ui.components.MasroofAmountPrivacy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -78,6 +80,12 @@ class PaymentNotificationsTest {
 
     private fun balance(amount: String, today: LocalDate) = AccountBalance(Bank("BANK_A"), "1111", SignedMoneyAmount(BigDecimal(amount).setScale(2), Currency.SAR),
         today.minusDays(1), SignedMoneyAmount(BigDecimal("0.00"), Currency.SAR))
+
+    /** As on a phone where nothing was told yet. */
+    private fun forget() {
+        manager.cancelAll()
+        for (memory in listOf("commitment_payment_alerts", "commitment_due_reminders", "card_due_reminders")) app.deleteSharedPreferences(memory)
+    }
 
     /* ---------- What is on the screen ---------- */
 
@@ -182,7 +190,7 @@ class PaymentNotificationsTest {
 
     /** How many days before [day] something is told, from two weeks before it, when he swipes it away each time. */
     private fun heard(days: Int?, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, day: LocalDate = due): List<Long> {
-        app.deleteSharedPreferences("commitment_payment_alerts")
+        forget()
         return (14L downTo 0L).filter { before ->
             morning(day.minusDays(before), rows, cards, days = days)
             screen().isNotEmpty().also { manager.cancelAll() }
@@ -213,6 +221,62 @@ class PaymentNotificationsTest {
         // Turned on again: it is told like the first time.
         morning(due, rows, statement, held = "100")
         assertFalse(only().silent)
+    }
+
+    /* ---------- Its words ---------- */
+
+    /** The title and the lines as he reads them. */
+    private fun said(today: LocalDate, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, held: String = "99999"): String {
+        forget()
+        morning(today, rows, cards, held)
+        return screen().joinToString("\n") { (listOf(it.title) + it.lines).joinToString("\n") }
+    }
+
+    @Test fun everyAmountAndDayIsWrittenAsTheScreensWriteIt() {
+        val loan = listOf(row("قسط السيارة", source = CommitmentDashboardSource.LOAN))
+        val statement = cases.cards("1500", owed = "1500")
+        val afterTheStatement = cases.cards("700", paidSince = "700", boughtAfter = "1500", owed = "1500")
+        val texts = listOf(
+            said(due.minusDays(5), loan, held = "1000") to """
+                الرصيد ما يكفي لدفعة قريبة
+                قسط السيارة: 1,500 ر.س موعدها 27 ديسمبر.
+                المتوفر في حساباتك 1,000 ر.س.""",
+            said(due.minusDays(5), loan + row("الإيجار", due.minusDays(1), "2250.50"), held = "1000") to """
+                ينقصك 2,750.50 ر.س لدفعات أولها 26 ديسمبر
+                الإيجار: 2,250.50 ر.س موعدها 26 ديسمبر.
+                قسط السيارة: 1,500 ر.س موعدها 27 ديسمبر.
+                المتوفر في حساباتك 1,000 ر.س.""",
+            said(due.minusDays(3), loan) to """
+                موعد سداد قريب
+                قسط السيارة: باقي على موعده 3 أيام، المبلغ 1,500 ر.س.""",
+            said(due, loan) to """
+                موعد سداد قريب
+                قسط السيارة: موعده اليوم، المبلغ 1,500 ر.س.""",
+            said(due.plusDays(3), loan) to """
+                انخصمت دفعة قسط السيارة؟
+                قسط السيارة: 1,500 ر.س كان موعدها 27 ديسمبر وما وصلت رسالة خصمها. لو انخصمت، افتح الالتزامات واختر «دفعت القسط» من النقاط الثلاث.""",
+            said(due.minusDays(3), cards = statement) to """
+                سداد البطاقة الائتمانية
+                آخر يوم لسداد كشف البطاقة 4321 بعد 3 أيام. سدّد 1,500 ر.س.""",
+            said(due, cards = statement) to """
+                سداد البطاقة الائتمانية
+                اليوم آخر يوم لسداد كشف البطاقة 4321. سدّد 1,500 ر.س.""",
+            said(cases.closingDay.minusDays(1), cards = afterTheStatement) to """
+                سداد البطاقة الائتمانية
+                كشف البطاقة 4321 ينقفل بكرة. سدّد 1,500 ر.س اليوم.""",
+        )
+        assertEquals(texts.joinToString("\n\n") { it.second.trimIndent().trim() }, texts.joinToString("\n\n") { it.first })
+    }
+
+    @Test fun itSpeaksTheLanguageOfTheAppAndTheEyeButtonIsForTheScreens() {
+        app.getSharedPreferences(AppLocalePreferences.PREFS_NAME, Context.MODE_PRIVATE).edit().putString(AppLocalePreferences.KEY_LANGUAGE_TAG, "en").commit()
+        MasroofAmountPrivacy.hidden = true
+        try {
+            assertEquals("Balance does not cover an upcoming payment\nCar: 1,500 SAR is due on 27 Dec.\nYour accounts hold 1,000 SAR.", said(due.minusDays(5), listOf(row("Car")), held = "1000"))
+            assertEquals("Credit card payment\nThe statement of card 4321 is due tomorrow. Pay 1,500 SAR.", said(due.minusDays(1), cards = cases.cards("1500", owed = "1500")))
+        } finally {
+            MasroofAmountPrivacy.hidden = false
+        }
     }
 
     /* ---------- The phone ---------- */

@@ -19,7 +19,7 @@ object LocaleDisplayFormatters {
         MoneyUiFormatter.format(money, languageTag)
 
     fun transactionDate(date: LocalDate, languageTag: String, pattern: String = "d MMM"): String =
-        DateTimeFormatter.ofPattern(pattern, AppLocale.displayLocale(languageTag)).format(date)
+        AppLocale.date(date, languageTag, pattern)
 }
 
 @Composable
