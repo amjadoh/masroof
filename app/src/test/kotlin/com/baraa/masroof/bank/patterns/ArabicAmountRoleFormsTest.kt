@@ -15,7 +15,7 @@ import java.time.Instant
 /** Every bundled bank reads the common Arabic amount roles, with or without spaces and Arabic digits. */
 class ArabicAmountRoleFormsTest {
     private val banks = mapOf("BANK_ALJAZIRA" to "AlJazira", "BANK_SNB" to "SNB-AlAhli", "BANK_ALINMA" to "alinma",
-        "BANK_SAB" to "SAB", "BANK_BARQ" to "barq app", "BANK_EMIRATES_NBD" to "EmiratesNBD")
+        "BANK_SAB" to "SAB", "BANK_BARQ" to "barq app", "BANK_EMIRATES_NBD" to "EmiratesNBD", "BANK_ALRAJHI" to "AlRajhiBank")
     private fun adapter(bank: String) = MessagePatternConfigurationCodec.decode(File("src/main/assets/bank-patterns/$bank.patterns.json").readText())
         .let { MessagePatternSmsAdapter(it.banks.single(), PatternFactInterpreter(it)) }
     private fun parse(bank: String, body: String) =
