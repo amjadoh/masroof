@@ -472,6 +472,36 @@
   {
     "bankId": "BANK_ALRAJHI",
     "sender": "AlRajhiBank",
+    "id": "alrajhi-refund",
+    "body": "استرداد شراء\nبطاقة:3333;مدى\nمبلغ:SAR 45.50\nلدى:TEST SHOP 7777\nفي:25-10-10 20:11",
+    "family": "REFUND",
+    "amount": "45.50",
+    "cardChannel": "DEBIT",
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-refund-reversal",
+    "body": "عكس عملية شراء\nبطاقة:3333;مدى(Google Pay)\nمبلغ:SAR 30\nلدى:TEST SHOP 7777\nفي:25-10-11 20:11",
+    "family": "REFUND",
+    "amount": "30",
+    "cardChannel": "DEBIT",
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-refund-plain",
+    "body": "استرجاع مبلغ\nبطاقة:3333;مدى\nمبلغ:SAR 12.25\nلدى:TEST SHOP 7777\nفي:25-10-12 20:11",
+    "family": "REFUND",
+    "amount": "12.25",
+    "cardChannel": "DEBIT",
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
     "id": "alrajhi-deposit",
     "body": "تحويل\nالى:1111\nمبلغ:SAR 105\nفي:25-10-9 20:11",
     "family": "TRANSFER_IN",

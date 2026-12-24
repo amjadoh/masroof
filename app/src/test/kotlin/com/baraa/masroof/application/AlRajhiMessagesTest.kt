@@ -85,6 +85,8 @@ class AlRajhiMessagesTest {
             }
             assertEquals(FinancialTransactionType.BILL_PAYMENT, type("bill"))
             assertEquals(FinancialTransactionType.EXPENSE, type("purchase"))
+            // Regression: money a store gave back was read as one more purchase.
+            for (id in listOf("refund", "refund-reversal", "refund-plain")) assertEquals(id, FinancialTransactionType.REFUND, type(id))
             // Money from any person or company is income (D-010), whatever wording brought it.
             for (id in movements.filter { it.startsWith("in-") } + "deposit") assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, type(id))
             for (id in listOf("out-local", "out-internal", "out-wallet")) assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_OUT, type(id))

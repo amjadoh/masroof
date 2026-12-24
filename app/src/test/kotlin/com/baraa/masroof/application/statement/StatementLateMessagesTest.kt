@@ -331,6 +331,41 @@ class StatementLateMessagesTest {
         }
     }
 
+    /** Regression: cash from his card and a financing paid out to him became income as soon as their old message was read. */
+    @Test fun moneyOnlyTheStatementKnowsIsNoIncomeStaysSoWhicheverCameFirst() {
+        val lines = csv(A, "2026-10-05,CREDIT,1000.00,ايداع من بطاقة ائتمان", "2026-10-07,CREDIT,5000.00,ايداع مبلغ تمويل شخصي", "2026-10-09,CREDIT,700.00,تمويل",
+            "2026-10-11,CREDIT,300.00,حوالة واردة")
+        suspend fun messages(c: AppContainer) {
+            c.message("cash", EXTERNAL_TRANSFER_IN, "1000.00", 5, destination = A.id)
+            c.message("paid-out", EXTERNAL_TRANSFER_IN, "5000.00", 7, destination = A.id, from = "شركة إمكان للتمويل")
+            // Someone who sends him money for his financing: his message names the sender, and it is income (D-010).
+            c.message("person", EXTERNAL_TRANSFER_IN, "700.00", 9, destination = A.id, from = "شخص غيره للتجربة")
+            c.message("plain", EXTERNAL_TRANSFER_IN, "300.00", 11, destination = A.id)
+        }
+        val told = listOf("tx-cash" to SELF_TRANSFER, "tx-paid-out" to FinancialTransactionType.ADJUSTMENT, "tx-person" to EXTERNAL_TRANSFER_IN, "tx-plain" to EXTERNAL_TRANSFER_IN)
+        suspend fun check(c: AppContainer, order: String) {
+            assertEquals(order, told, c.rows().map { it.id to it.type })
+            assertEquals(order, StatementPlanner.FUNDED_CATEGORY, c.rows().single { it.id == "tx-paid-out" }.categoryId)
+            c.statementUploads.undoLast()
+            assertEquals("$order, taken back", told.map { it.first to EXTERNAL_TRANSFER_IN }, c.rows().map { it.id to it.type })
+        }
+        fixture { c -> c.upload(lines); messages(c); repeat(2) { c.statementUploads.meetLateMessages() }; check(c, "the statement first") }
+        fixture { c -> messages(c); c.upload(lines); check(c, "the messages first") }
+    }
+
+    /** Regression: a purchase of the night before a statement's first day stood beside the line that printed it. */
+    @Test fun aPurchaseOfTheNightBeforeTheStatementStartsIsItsFirstLine() {
+        val lines = csv(A, "2026-10-06,DEBIT,45.50,شراء SHOP", "2026-10-08,DEBIT,64.00,شراء SHOP", from = "2026-10-06")
+        suspend fun messages(c: AppContainer) {
+            c.message("night", EXPENSE, "45.50", 5, source = A.id)
+            // Long before it: a movement of an earlier statement.
+            c.message("earlier", EXPENSE, "64.00", 1, source = A.id)
+        }
+        val all = listOf("45.50 SAR", "64.00 SAR", "64.00 SAR")
+        fixture { c -> c.upload(lines); messages(c); repeat(2) { c.statementUploads.meetLateMessages() }; assertEquals("the statement first", all, c.amounts().sorted()) }
+        fixture { c -> messages(c); c.upload(lines); assertEquals("the messages first", all, c.amounts().sorted()) }
+    }
+
     @Test fun anOrderAndAPaymentAfterTheListWasReadStayAsTheyAre() = fixture { c ->
         fun order(id: String, store: String, first: String) = com.baraa.masroof.application.commitment.PaymentSchedule(id, com.baraa.masroof.application.commitment.PaymentScheduleOrigin.TAMARA, store,
             com.baraa.masroof.application.commitment.PaymentSchedules.monthly(java.time.LocalDate.parse(first), List(3) { Money.of("75.00", Currency.SAR) }))
@@ -411,13 +446,13 @@ class StatementLateMessagesTest {
     private suspend fun AppContainer.amounts() = rows().map { it.amount.amount.setScale(2).toPlainString() + " " + it.amount.currency }
 
     private suspend fun AppContainer.message(id: String, type: FinancialTransactionType, amount: String, day: Int, source: String? = null, destination: String? = null,
-        currency: Currency = Currency.SAR, rate: String? = null, decided: Boolean = false) {
+        currency: Currency = Currency.SAR, rate: String? = null, decided: Boolean = false, from: String? = null) {
         val at = Instant.parse("2026-10-%02dT09:00:00Z".format(day))
         rawSmsRepository.insertIfAbsent(RawSms("raw-$id", "SAB", "invented $id", at, "raw-$id", SmsBodyHasher.sha256Hex("invented $id")))
         parsedEventRepository.save(ParsedEvent("event-$id", "raw-$id", Bank((source ?: destination)?.split(':')?.get(1) ?: BANK), MessageFamily.PURCHASE,
             if (type == EXTERNAL_TRANSFER_IN) MoneyDirection.INCOMING else MoneyDirection.OUTGOING, Money.of(amount, currency), null, null, null, null, "Shop", null, at, null,
             Confidence(1.0), ParseStatus.SUCCESS), ParsedEventDetails())
-        financialTransactionRepository.save(FinancialTransaction("tx-$id", type, Money.of(amount, currency), at, source, destination, "Shop", null, null, listOf("event-$id"),
+        financialTransactionRepository.save(FinancialTransaction("tx-$id", type, Money.of(amount, currency), at, source, destination, "Shop", from, null, listOf("event-$id"),
             rate?.let(::BigDecimal), rate?.let { ExchangeRateSource.entries.first() }, zone.id), listOf("raw-$id"))
         if (decided) userCorrectionRepository.save(UserCorrection("said-$id", "raw-$id", null, null, null, "He said", at))
     }

@@ -211,7 +211,8 @@ class StatementPlanner(private val zone: ZoneId) {
             if (late != null && line.id !in late) return true
             val account = line.account.containerId
             if (side.date.isAfter(line.date)) return covers(account, side.date, 0) && covers(account, side.date.plusDays(posting(line.account)), 0)
-            return late == null || covers(account, side.date, 0)
+            // One of the night before the first covered day is printed on that day, as when its message came first.
+            return late == null || covers(account, side.date, 0) || covers(account, side.date.plusDays(posting(line.account)), 0)
         }
 
         private fun posting(account: QualifiedAccount?) = if (account?.card == true) CARD_POSTING_DAYS else ACCOUNT_POSTING_DAYS
@@ -584,12 +585,17 @@ class StatementPlanner(private val zone: ZoneId) {
             val out = line.signed.signum() < 0
             val named = own(line)?.takeUnless { toldElsewhere(line, it.account.containerId) }
             val otherEnd = if (out) tx.destinationContainerId else tx.sourceContainerId
+            val his = !namesAnother(tx, facts.ownerNames)
             return when {
                 line.kind == StatementLineKind.TRANSFER && named?.sure == true && otherEnd == null -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null,
                     sourceContainerId = if (out) tx.sourceContainerId else named.account.containerId, destinationContainerId = if (out) named.account.containerId else tx.destinationContainerId)
-                line.kind == StatementLineKind.TRANSFER && otherEnd == null && toHimself(line) && (namesOwner(tx) || !TransactionMatcher.isFullHolderName(tx.counterparty)) -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
-                otherEnd == null && sentByHim(line) != null && (namesOwner(tx) || !TransactionMatcher.isFullHolderName(tx.counterparty)) ->
+                line.kind == StatementLineKind.TRANSFER && otherEnd == null && toHimself(line) && his -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
+                otherEnd == null && sentByHim(line) != null && his ->
                     tx.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = sentByHim(line)?.from, categoryId = null)
+                // Its message could only say it came in: cash of his own, or a financing paid out to him, is no income.
+                !out && line.kind == StatementLineKind.CASH_DEPOSIT && otherEnd == null && his -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
+                !out && line.kind == StatementLineKind.LOAN && (his || FinanceCompanyPolicy.isFinanceCompany(tx.counterparty)) ->
+                    tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
                 line.kind == StatementLineKind.CARD_PAYMENT && out && named != null ->
                     tx.copy(type = FinancialTransactionType.CREDIT_CARD_PAYMENT, destinationContainerId = named.account.containerId, categoryId = null)
                 line.kind == StatementLineKind.CASH_WITHDRAWAL && out -> tx.copy(type = FinancialTransactionType.CASH_WITHDRAWAL, destinationContainerId = null)
@@ -661,6 +667,10 @@ class StatementPlanner(private val zone: ZoneId) {
 
     companion object {
         /** A purchase moved to installments, and each installment of it: the purchase was counted when it was made. */
+        /** A message that names someone else in full knows whose money it was better than the wording of a line. */
+        fun namesAnother(tx: FinancialTransaction, ownerNames: Set<String>): Boolean =
+            TransactionMatcher.isFullHolderName(tx.counterparty) && ownerNames.none { TransactionMatcher.sameHolderName(tx.counterparty, it) }
+
         const val PLAN_CATEGORY = "statement:installment-plan"
         /** The owner's own payment as it reaches the financing's account; it was counted where it left. */
         const val FUNDED_CATEGORY = "statement:financing-funded"

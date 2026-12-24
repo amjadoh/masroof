@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.baraa.masroof.application.AppContainer
 import com.baraa.masroof.application.BANKS_LEARNED_LATER
 import com.baraa.masroof.application.statement.PickedStatement
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
@@ -80,23 +82,26 @@ class LearnedBankMessagesTest {
             rajhi("حوالة محلية واردة بـSR 310.50\nلـ1111 من2345;$OWNER\n26/7/16 12:00", "2026-07-16T09:00:58Z"),
             rajhi("حوالة محلية واردة بـSR 1200\nلـ1111\nمن2345;$OWNER\n26/8/17 12:00", "2026-08-17T09:00:24Z"),
             rajhi("قسط شركة تمويلية\nمبلغ: SAR 500.25\nمن: 1111\n26/8/17 12:10", "2026-08-17T09:10:00Z"),
+            // It may name no sender at all, and a statement may print the sum without SNB's fee.
+            rajhi("تحويل\nالى:1111\nمبلغ:SAR 250\nفي:26-8-19 12:00", "2026-08-19T09:00:40Z"),
         )
         UpgradeLedger.open(prepare = UpgradeLedger::stored, inbox = inbox, configure = { it.autoReviewEnabled = false }) { c ->
             assertTrue(c.correctHistoryAfterUpdateBestEffort())
             for ((sum, said, at) in listOf(Triple("400.25", "15/06/26 12:02", "2026-06-15T09:02:01Z"), Triple("310.75", "16/07/26 12:00", "2026-07-16T09:00:11Z"),
-                Triple("1200", "17/08/26 12:03", "2026-08-17T09:03:16Z"))) {
+                Triple("1200", "17/08/26 12:03", "2026-08-17T09:03:16Z"), Triple("250.25", "19/08/26 12:01", "2026-08-19T09:01:05Z"))) {
                 c.processRawSmsUseCase.ingest(AndroidSmsMapper.toRawSms(ProviderSmsRecord(null, "SNB-AlAhli",
                     "حوالة صادرة محلية\nمن:2345*\nإلى:$OWNER\nعبر:AL RAJHI BANK\nآيبان:*1111\nمبلغ:$sum SAR\nفي:$said", Instant.parse(at))), logOutcome = false)
             }
             settle(c)
-            upload(c, "2026-08-15", "2026-08-31", "2026-08-17,CREDIT,1200.00,SAR,حوالة واردة", "2026-08-17,DEBIT,500.25,SAR,قسط تمويل")
+            upload(c, "2026-08-15", "2026-08-31", "2026-08-17,CREDIT,1200.00,SAR,حوالة واردة", "2026-08-17,DEBIT,500.25,SAR,قسط تمويل",
+                "2026-08-19,CREDIT,250.00,SAR,تحويل")
             val before = all(c)
 
             c.readLearnedBanksBestEffort()
             settle(c)
             val told = "before:\n${before.joinToString("\n")}\nafter:\n${all(c).joinToString("\n")}"
             assertEquals(told, emptyList<String>(), ofRajhi(c).filter { it.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN }.map(::line))
-            assertEquals(told, listOf("LOAN_REPAYMENT", "SELF_TRANSFER", "SELF_TRANSFER", "SELF_TRANSFER"),
+            assertEquals(told, listOf("LOAN_REPAYMENT", "SELF_TRANSFER", "SELF_TRANSFER", "SELF_TRANSFER", "SELF_TRANSFER"),
                 ofRajhi(c).map { it.type.name }.filter { it != "FEE" }.sorted())
             for (move in ofRajhi(c).filter { it.type == FinancialTransactionType.SELF_TRANSFER }) {
                 assertEquals("both banks told of ${line(move)}", 2, told(c, move))
@@ -119,6 +124,27 @@ class LearnedBankMessagesTest {
             settle(c)
             assertEquals(listOf("FEE 0.58", "SELF_TRANSFER 800.00"), kinds(c))
             assertEquals(2, told(c, ofRajhi(c).single { it.type == FinancialTransactionType.SELF_TRANSFER }))
+        }
+    }
+
+    /** Regression: a line added by hand that no pass had seen yet stood beside its own message, and the money counted twice. */
+    @Test
+    fun aLineHeAddedByHandGivesWayAndTheFormatsAreReadFromTheFileOnce() {
+        val message = rajhi("قسط شركة تمويلية\nمبلغ: SAR 500.25\nمن: 1111\n26/8/20 10:15", "2026-08-20T07:15:00Z")
+        lateinit var app: AppContainer
+        var once = false
+        UpgradeLedger.open(prepare = UpgradeLedger::stored, inbox = listOf(message), configure = { it.autoReviewEnabled = false; app = it },
+            beforeInbox = { once = app.messagePatternStore.isReadingOnce }) { c ->
+            assertTrue(c.correctHistoryAfterUpdateBestEffort())
+            c.settingsRegistryWorkflow.addAccount("BANK_ALRAJHI", "1111", null)
+            c.financialTransactionRepository.saveWithoutSms(FinancialTransaction(id = "statement:by-hand", type = FinancialTransactionType.EXPENSE,
+                amount = Money.of("500.25", Currency.SAR), occurredAt = Instant.parse("2026-08-20T09:00:00Z"), sourceContainerId = "account:BANK_ALRAJHI:1111",
+                destinationContainerId = null, merchant = "Added by hand", counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(),
+                occurredAtZone = UpgradeLedger.zone.id))
+            c.readLearnedBanksBestEffort()
+            assertTrue("the formats are not read from the file again for each message", once)
+            settle(c)
+            assertEquals(listOf("LOAN_REPAYMENT 500.25"), kinds(c))
         }
     }
 

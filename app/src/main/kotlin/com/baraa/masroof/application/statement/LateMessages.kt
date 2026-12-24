@@ -13,6 +13,7 @@ import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.repository.FinancialTransactionRepository
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import com.baraa.masroof.domain.statement.StatementCoverage
 import com.baraa.masroof.domain.statement.StatementMatchPolicy.QualifiedAccount
 import kotlinx.coroutines.NonCancellable
@@ -70,14 +71,15 @@ internal class LateMessages(
             if (id in joinedAway) continue
             val fact = rows.getValue(id)
             val taken = meetings.map { ends.getValue(it.end) }.map { it.copy(movement = now(it.movement)) }
-            joinedAway += withContext(NonCancellable) { settle(went, fact, taken, meetings.firstNotNullOfOrNull { it.fee }, rows[TransactionAssembler.feeCompanionId(id)]?.transaction) }
+            joinedAway += withContext(NonCancellable) { settle(went, fact, taken, meetings.firstNotNullOfOrNull { it.fee }, rows[TransactionAssembler.feeCompanionId(id)]?.transaction, known.ownerNames) }
             count++
         }
         return count
     }
 
     /** Returns the rows that went away with it. */
-    private suspend fun settle(went: MutableMap<String, String>, fact: LedgerFact, taken: List<StoredEnd>, feeInside: String?, fee: FinancialTransaction?): Set<String> {
+    private suspend fun settle(went: MutableMap<String, String>, fact: LedgerFact, taken: List<StoredEnd>, feeInside: String?, fee: FinancialTransaction?,
+        ownerNames: Set<String>): Set<String> {
         val message = transactions.getById(fact.transaction.id) ?: return emptySet()
         val current = taken.map { it.movement }.distinct().mapNotNull { id -> transactions.getById(id) }.filter { it.id != message.id }
         val (told, written) = current.partition { it.linkedParsedEventIds.isNotEmpty() }
@@ -111,7 +113,7 @@ internal class LateMessages(
             else -> {
                 val row = written.firstOrNull { it.type != FinancialTransactionType.FEE } ?: written.firstOrNull()
                 for (one in written) { gone[one.id] = message.id; changes += { giveWay(one, message.id) } }
-                val joined = joined(message, row, taken, wholeInside = feeInside != null || taken.map { it.account }.distinct().size < taken.size)
+                val joined = joined(message, row, taken, ownerNames, wholeInside = feeInside != null || taken.map { it.account }.distinct().size < taken.size)
                 if (joined != message) {
                     corrections += StoredCorrection(StoredMovement.of(message), StoredMovement.of(joined), transactions.listRawSmsIds(message.id))
                     changes += { check(transactions.update(joined)) { "The late message could not take the statement's facts" } }
@@ -142,17 +144,33 @@ internal class LateMessages(
         check(transactions.deleteWithoutSms(row.id)) { "The statement's row could not give way" }
     }
 
-    private fun joined(message: FinancialTransaction, row: FinancialTransaction?, taken: List<StoredEnd>, wholeInside: Boolean): FinancialTransaction {
+    private fun joined(message: FinancialTransaction, row: FinancialTransaction?, taken: List<StoredEnd>, ownerNames: Set<String>, wholeInside: Boolean): FinancialTransaction {
         // What the owner made of the row since is his word, and it goes with it.
         val renamed = row != null && journal.applied().firstNotNullOfOrNull { upload -> upload.added.firstOrNull { it.id == row.id } }?.let { !same(row, it) } == true
+        val known = row != null && knowsBetter(row, message, ownerNames)
         fun end(out: Boolean) = taken.firstOrNull { it.signed.startsWith("-") == out }?.toDomain()?.account?.containerId
         val source = message.sourceContainerId ?: row?.sourceContainerId ?: end(true)
         val destination = message.destinationContainerId ?: row?.destinationContainerId ?: end(false)
         return message.copy(
             // A line that holds a transfer and its fee stands for the message's two rows as they are.
             amount = if (wholeInside) message.amount else Money(BigDecimal(taken.first().signed).abs(), Currency.SAR),
-            type = if (row != null && (renamed || row.sourceContainerId != null && row.destinationContainerId != null)) row.type else worded(message, taken),
-            categoryId = if (renamed) row?.categoryId else message.categoryId, sourceContainerId = source, destinationContainerId = destination)
+            type = if (row != null && (renamed || known || row.sourceContainerId != null && row.destinationContainerId != null)) row.type else worded(message, taken),
+            categoryId = if (renamed || known) row?.categoryId else message.categoryId, sourceContainerId = source, destinationContainerId = destination)
+    }
+
+    /**
+     * Money of his own that only changed place, and a financing paid out to him: the statement can tell, where a message can
+     * only say that money came or went. One that names someone else in full is right all the same.
+     */
+    private fun knowsBetter(row: FinancialTransaction, message: FinancialTransaction, ownerNames: Set<String>): Boolean {
+        if (message.type !in SAID_TO_MOVE) return false
+        val another = StatementPlanner.namesAnother(message, ownerNames)
+        val otherEnd = if (row.sourceContainerId != null) message.destinationContainerId else message.sourceContainerId
+        return when (row.type) {
+            FinancialTransactionType.SELF_TRANSFER -> otherEnd == null && !another
+            FinancialTransactionType.ADJUSTMENT -> row.categoryId == StatementPlanner.FUNDED_CATEGORY && (!another || FinanceCompanyPolicy.isFinanceCompany(message.counterparty))
+            else -> false
+        }
     }
 
     /** The bank's plain wording of its line, where the message had no more than a general one: as when the message came first. */
@@ -203,6 +221,7 @@ internal class LateMessages(
         fun same(now: FinancialTransaction, stored: StoredMovement): Boolean =
             StoredMovement.of(now).copy(rate = null, rateSource = null, events = emptyList()) == stored.copy(rate = null, rateSource = null, events = emptyList())
 
+        private val SAID_TO_MOVE = setOf(FinancialTransactionType.INCOME, FinancialTransactionType.EXTERNAL_TRANSFER_IN, FinancialTransactionType.EXTERNAL_TRANSFER_OUT)
         private const val DAY_MILLIS = 86_400_000L
     }
 }

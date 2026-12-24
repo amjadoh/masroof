@@ -38,7 +38,12 @@
                 "phrases": [
                   "شراء"
                 ],
-                "excludes": [],
+                "excludes": [
+                  "استرداد",
+                  "استرجاع",
+                  "إعادة مبلغ",
+                  "عكس عملية"
+                ],
                 "labels": {
                   "AMOUNT": [
                     "بمبلغ",
@@ -65,6 +70,172 @@
                   "purchase.online": [
                     "إنترنت",
                     "الإنترنت"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.refund",
+          "sender": "AlRajhiBank",
+          "label": "REFUND",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "REFUND",
+            "direction": "INCOMING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.refund",
+                "family": "REFUND",
+                "direction": "INCOMING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "استرداد",
+                  "استرجاع",
+                  "إعادة مبلغ",
+                  "عكس عملية"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "بمبلغ",
+                    "مبلغ",
+                    "المبلغ",
+                    "ب"
+                  ],
+                  "CARD": [
+                    "بطاقة مدى",
+                    "بطاقة"
+                  ],
+                  "DESTINATION_ACCOUNT": [
+                    "الى حساب",
+                    "لحساب",
+                    "الى"
+                  ],
+                  "MERCHANT": [
+                    "لدى"
+                  ]
+                },
+                "detailLabels": {},
+                "observations": {
+                  "card.debit": [
+                    "مدى"
                   ]
                 }
               }

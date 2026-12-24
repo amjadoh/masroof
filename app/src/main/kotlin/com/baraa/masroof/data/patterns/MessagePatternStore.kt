@@ -43,6 +43,9 @@ class MessagePatternStore(private val file: File, private val beforeReplace: () 
         }
     }
 
+    /** Whether a pass of [readingOnce] is under way. */
+    internal val isReadingOnce: Boolean get() = synchronized(lock) { holds > 0 }
+
     /** Startup-only before this container admits work; interactive installation uses the exclusive access gate. */
     fun installMissingBanks(bundled: List<BankMessagePatterns>, mergeBankIds: Set<String> = emptySet()): MessagePatternConfiguration = synchronized(lock) {
         var current = load()

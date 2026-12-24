@@ -176,7 +176,7 @@ class AppContainer(
             appContext.assets.open("bank-patterns/$file").bufferedReader(Charsets.UTF_8).use { it.readText() }).banks
     }
     // Restore recovery has finished and this container has not admitted work yet.
-    private val messagePatternStore = com.baraa.masroof.data.patterns.MessagePatternStore(appContext).also {
+    internal val messagePatternStore = com.baraa.masroof.data.patterns.MessagePatternStore(appContext).also {
         if (bankAdapterOverride == null) it.installMissingBanks(bundledPatternBanks, setOf(Bank.BANK_ALJAZIRA.id))
     }
 
@@ -1255,7 +1255,7 @@ class AppContainer(
             // The restored ledger may come from an older version: it is corrected once, like an updated one.
             beforeImportedInstall = {
                 appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).edit().remove(HISTORY_CORRECTED).remove(WAITING_READ_WITH)
-                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).remove(LEARNED_BANKS_READ)
+                    .remove(HISTORY_FAILURES).remove(HISTORY_STARTS_BEFORE).remove(HISTORY_COPY).remove(PAY_LATER_READ).remove(LEARNED_BANKS_READ).remove(LEARNED_BANKS_FAILURES)
                     .remove(UPDATE_COPY_VERSION).remove(UPDATE_COPY).remove(UPDATE_WENT_BACK).commit()
             },
             // What uploaded statements did is about the ledger that left; uploaded again, they match this one line for line.
@@ -1712,18 +1712,23 @@ class AppContainer(
             val start = rawSmsRepository.listIdsByReceivedAt().firstOrNull()?.let { rawSmsRepository.getById(it) }?.receivedAt
             if (start != null) {
                 if (!keepLedgerBeforeUpdateChanges()) return
-                val result = historicalSmsScanner.scan(receivedAfter = start, bankScopes = banks.mapTo(hashSetOf(), ::Bank), readPayLater = false)
+                // A line he added by hand before is noted first: the message that tells of it takes its place.
+                statementLinesCovered.observe()
+                val result = messagePatternStore.readingOnce { historicalSmsScanner.scan(receivedAfter = start, bankScopes = banks.mapTo(hashSetOf(), ::Bank), readPayLater = false) }
                 // Stored by a reading that was stopped before anything was worked out from them.
                 if (result.duplicates > 0) refreshDerivedState()
                 if (result.inserted + result.duplicates > 0) maintenanceCompletionSignal.notifyCompleted()
-                val incomplete = result.failed > 0 || result.failure is com.baraa.masroof.application.sms.SmsScanFailure.PermissionDenied ||
+                val closed = result.failure is com.baraa.masroof.application.sms.SmsScanFailure.PermissionDenied ||
                     result.failure is com.baraa.masroof.application.sms.SmsScanFailure.ProviderError
-                if (incomplete) {
+                // A message that fails every time does not have the whole inbox read at every start for good.
+                val failures = preferences.getInt(LEARNED_BANKS_FAILURES, 0) + 1
+                if (closed || result.failed > 0 && failures < HISTORY_MAX_FAILURES) {
+                    if (!closed) preferences.edit().putInt(LEARNED_BANKS_FAILURES, failures).commit()
                     appLogService.warn(AppLogCategories.SCAN, "Older messages of a new bank not all read: tried again at the next start")
                     return
                 }
             }
-            preferences.edit().putStringSet(LEARNED_BANKS_READ, read + banks).commit()
+            preferences.edit().putStringSet(LEARNED_BANKS_READ, read + banks).remove(LEARNED_BANKS_FAILURES).commit()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1859,6 +1864,9 @@ internal val BANKS_LEARNED_LATER = setOf("BANK_ALRAJHI")
 
 /** The ones of [BANKS_LEARNED_LATER] whose older messages were read into this ledger. */
 private const val LEARNED_BANKS_READ = "learned_banks_read"
+
+/** How many starts found a message of theirs that could not be stored. */
+private const val LEARNED_BANKS_FAILURES = "learned_banks_failures"
 
 /** Raised when a change of the reading or posting rules must also reach movements already posted. */
 private const val HISTORY_CORRECTION_VERSION = 1
