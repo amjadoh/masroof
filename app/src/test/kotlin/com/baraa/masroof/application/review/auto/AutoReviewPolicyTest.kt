@@ -14,8 +14,9 @@ class AutoReviewPolicyTest {
 
     private fun decide(body: String, family: MessageFamily? = MessageFamily.UNKNOWN, amount: Money? = null,
         reasons: List<String> = unreadable, counted: Boolean = false, ignored: Boolean = false, again: Boolean = false, onCard: Boolean = false,
-        accountPaid: Boolean = false) =
-        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again, cardHoldsNoAccountMoney = onCard, accountPaid = accountPaid))
+        accountPaid: Boolean = false, prepaid: Boolean = false, debit: Boolean = false) =
+        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again, cardHoldsNoAccountMoney = onCard,
+            prepaidCard = prepaid, debitCard = debit, accountPaid = accountPaid))
 
     @Test fun noticeWithoutAmountIsSetAside() {
         assertEquals(AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null),
@@ -155,6 +156,15 @@ class AutoReviewPolicyTest {
         // An advert at the end names a card nobody paid with, and an account the message names is the one that paid.
         assertEquals(false, quiet(decide("شراء عبر مدى\nالمبلغ: 50 SAR\nلدى: متجر\nتقدر الحين تطلب بطاقة ائتمانية بدون رسوم", family = MessageFamily.PURCHASE)).offAccount)
         assertEquals(false, quiet(decide("شراء عبر مدى\nمن حساب 1234\nالمبلغ: 50 SAR\nبطاقة ائتمانية بدون رسوم سنوية", family = MessageFamily.PURCHASE, accountPaid = true)).offAccount)
+        // The bank said mada: an advert that starts with the card's name is still an advert.
+        for (advert in listOf("بطاقة ائتمانية مجانية، عرض لنهاية الشهر", "لا تفوتك البطاقة الائتمانية بحد 5000 ريال", "عرض البطاقة الائتمانية حتى 31/12/2026")) {
+            assertEquals(advert, false, quiet(decide("شراء عبر نقاط البيع\nبطاقة مدى: 0000\nبمبلغ: 127.00 SAR\n$advert", family = MessageFamily.PURCHASE, debit = true)).offAccount)
+        }
+        // Cash drawn with a prepaid card leaves the account behind it, as the same message does when it is read whole; with a credit card it does not.
+        val cash = "سحب صراف آلي\nالبطاقة: ***0000؛ VISA\nالمبلغ: 300 SAR"
+        assertEquals(false, quiet(decide(cash, family = MessageFamily.WITHDRAWAL, onCard = true, prepaid = true)).offAccount)
+        assertEquals(true, quiet(decide(cash, family = MessageFamily.WITHDRAWAL, onCard = true)).offAccount)
+        assertEquals(true, quiet(decide("سحب نقدي\nبطاقة ائتمانية: 0000\nمبلغ: SAR 500", family = MessageFamily.WITHDRAWAL)).offAccount)
         // Nothing to count is nothing on a card either.
         assertEquals(false, quiet(decide("شراء انترنت\nبطاقة ائتمانية *0000\nالرصيد المتاح: 900 SAR")).offAccount)
     }

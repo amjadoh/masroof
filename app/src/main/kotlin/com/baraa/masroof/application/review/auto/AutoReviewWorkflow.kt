@@ -11,6 +11,7 @@ import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.data.autoreview.AutoDecisionRecord
 import com.baraa.masroof.data.autoreview.AutoDecisionStore
+import com.baraa.masroof.domain.model.CardType
 import com.baraa.masroof.domain.model.ReviewItem
 import com.baraa.masroof.domain.model.ReviewKind
 import com.baraa.masroof.domain.model.ReviewResolutionKind
@@ -20,6 +21,7 @@ import com.baraa.masroof.domain.repository.RawSmsRepository
 import com.baraa.masroof.domain.repository.ReviewRepository
 import com.baraa.masroof.domain.repository.UserCorrectionRepository
 import com.baraa.masroof.parsing.model.isCreditCardSms
+import com.baraa.masroof.parsing.model.isDebitCardSms
 import com.baraa.masroof.parsing.repository.ParsedEventRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -111,8 +113,8 @@ class AutoReviewWorkflow(
     /** Settles what other messages prove, and returns how many; it brings derived state up to date itself. */
     private val prove: suspend () -> Int = { 0 },
     private val undoProof: suspend (AutoDecisionRecord) -> Boolean = { false },
-    /** `bankId:last4` of the owner's credit and prepaid cards: what they pay is no account's money. */
-    private val cardsOffAccount: suspend () -> Set<String> = { emptySet() },
+    /** `bankId:last4` of each card the owner has, and what it is: a credit or a prepaid one pays with no account's money. */
+    private val ownCards: suspend () -> Map<String, CardType> = { emptyMap() },
     /** Messages a bank statement already counted by its own line. */
     private val coveredByStatement: () -> Set<String> = { emptySet() },
     /** `bankId:number` of each account with a balance known from his bank, and the first moment that still moves it. */
@@ -240,7 +242,7 @@ class AutoReviewWorkflow(
             it.status == ReviewStatus.REQUIRED && it.resolutionKind == null && it.kind == ReviewKind.NEEDS_REVIEW
         }
         val precedent = if (waiting.isEmpty()) Precedent(emptySet(), emptySet()) else humanPrecedent()
-        val offAccount = if (waiting.isEmpty()) emptySet() else cardsOffAccount()
+        val cards = if (waiting.isEmpty()) emptyMap() else ownCards()
         val added = mutableListOf<AutoDecisionRecord>()
         val reveal = hashSetOf<String>()
         val replaced = hashSetOf<String>()
@@ -260,6 +262,8 @@ class AutoReviewWorkflow(
                     val record = events[review.rawSmsId]
                     val event = record?.event
                     val structure = structureKey(message.sender, message.body)
+                    val card = event?.cardRef?.let { cards["${it.bank.id}:${it.last4}"] }
+                    val saidCredit = record?.details?.isCreditCardSms() == true
                     AutoReviewPolicy.decide(WaitingMessage(
                         // "Whose card is this?" is a question only when the message names one. A purchase that names
                         // neither a card nor an account was simply not read completely.
@@ -276,8 +280,9 @@ class AutoReviewWorkflow(
                         namesMerchant = event == null || !event.merchant.isNullOrBlank(),
                         otherSidePosted = AutoReviewPolicy.isCardAdvance(message.body) && depositPosted(event?.bank?.id, message.body, message.receivedAt),
                         askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
-                        cardHoldsNoAccountMoney = event != null &&
-                            (record.details.isCreditCardSms() || event.cardRef?.let { "${it.bank.id}:${it.last4}" in offAccount } == true),
+                        cardHoldsNoAccountMoney = saidCredit || card == CardType.CREDIT || card == CardType.PREPAID,
+                        prepaidCard = !saidCredit && card == CardType.PREPAID,
+                        debitCard = record?.details?.isDebitCardSms() == true || card == CardType.DEBIT,
                         accountPaid = event?.sourceAccountRef?.let { AutoReviewPolicy.namesAccount(message.body, it.maskedNumber) } == true,
                     )).let { if (it is AutoReviewDecision.Quiet) it.copy(bankId = event?.bank?.id) else it }
                 }

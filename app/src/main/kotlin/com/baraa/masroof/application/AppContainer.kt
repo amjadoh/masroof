@@ -250,10 +250,7 @@ class AppContainer(
                 else ownAccountFromHolder.takeBack(com.baraa.masroof.domain.model.AccountReference(com.baraa.masroof.domain.model.Bank.fromId(bank), last4))
             },
             prove = ::settleProvenMovements,
-            cardsOffAccount = {
-                cardRegistryRepository.listAll().filter { it.cardType == com.baraa.masroof.domain.model.CardType.CREDIT || it.cardType == com.baraa.masroof.domain.model.CardType.PREPAID }
-                    .mapTo(hashSetOf()) { "${it.bank.id}:${it.last4}" }
-            },
+            ownCards = { cardRegistryRepository.listAll().associate { "${it.bank.id}:${it.last4}" to it.cardType } },
             coveredByStatement = { statementUploads.coveredRawSmsIds() },
             balanceKnownFrom = { accountOpeningBalanceStore.load().associate { it.key to it.movementStart(java.time.ZoneId.systemDefault()) } },
             undoProof = { record ->

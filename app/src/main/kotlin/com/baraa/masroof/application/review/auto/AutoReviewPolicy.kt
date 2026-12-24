@@ -85,6 +85,10 @@ data class WaitingMessage(
     val otherSidePosted: Boolean = false,
     /** The card it names is a credit or a prepaid one, by the bank's word or the owner's. */
     val cardHoldsNoAccountMoney: Boolean = false,
+    /** Known only as the owner's prepaid card: cash drawn with it still leaves the account, as it does once posted. */
+    val prepaidCard: Boolean = false,
+    /** The card it names is an account's own (mada), by the bank's word or the owner's: another line cannot make it a credit one. */
+    val debitCard: Boolean = false,
     /** The message itself names the account the money left: that account paid, whatever card is mentioned beside it. */
     val accountPaid: Boolean = false,
 )
@@ -187,9 +191,12 @@ object AutoReviewPolicy {
         // The card's side of money moved to an account: the deposit has its own message.
         if (unread && CARD_ADVANCE.any { title.contains(it) }) return true
         if (message.accountPaid || FILLED.any { title.contains(it) }) return false
-        val onCard = message.cardHoldsNoAccountMoney || folded.lineSequence().any { namesSuchACard(it, title) }
+        val ownLines = if (message.debitCard) emptySequence() else folded.lineSequence()
+        val onCard = message.cardHoldsNoAccountMoney || ownLines.any { namesSuchACard(it, title) }
         return when (message.family) {
-            MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.FEE, MessageFamily.WITHDRAWAL -> onCard
+            MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.FEE -> onCard
+            MessageFamily.WITHDRAWAL -> message.cardHoldsNoAccountMoney && !message.prepaidCard ||
+                ownLines.any { line -> CREDIT_CARD.any { line.contains(it) } && namesSuchACard(line, title) }
             // A bill may be the card's own: only the card that paid says where the money came from.
             MessageFamily.BILL_PAYMENT -> message.cardHoldsNoAccountMoney
             null, MessageFamily.UNKNOWN -> onCard && BOUGHT.any { title.contains(it) } && REPAID.none { title.contains(it) }
