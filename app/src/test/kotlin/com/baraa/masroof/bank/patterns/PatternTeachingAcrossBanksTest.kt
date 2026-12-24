@@ -54,7 +54,7 @@ class PatternTeachingAcrossBanksTest {
         MessageInput("taught", base.banks.single().senders.first(), sample.body, Instant.EPOCH, true)
 
     @Test fun everyBankAcceptsATaughtPatternThatMatchesOrCompletesItsProfile() {
-        assertEquals(7, bundled.size)
+        assertEquals(8, bundled.size)
         bundled.forEach { base -> samples.forEach { sample ->
             val bank = base.banks.single().bankId
             val input = input(base, sample)

@@ -29,7 +29,7 @@ class RegistryDeleteAcrossBanksTest {
     @Test fun everyBankRefusesItemsWithPostedTransactionsAndDeletesUnusedOnes() = runBlocking {
         val byBank = FiveBankSmsTest.rows.filter { it.getValue("status").jsonPrimitive.content == "SUCCESS" }
             .groupBy { it.getValue("bankId").jsonPrimitive.content }
-        assertEquals(setOf("BANK_ALINMA", "BANK_BARQ", "BANK_EMIRATES_NBD", "BANK_SAB", "BANK_SNB"), byBank.keys - "BANK_ALJAZIRA")
+        assertEquals(setOf("BANK_ALINMA", "BANK_ALRAJHI", "BANK_BARQ", "BANK_EMIRATES_NBD", "BANK_SAB", "BANK_SNB"), byBank.keys - "BANK_ALJAZIRA")
         byBank.forEach { (bankId, rows) ->
             DashboardLedgerWorld(ApplicationProvider.getApplicationContext(), FiveBankSmsTest.adapters.getValue(bankId)).use { world ->
                 val workflow = SettingsRegistryWorkflow(world.cards, world.accounts, world.loans,
