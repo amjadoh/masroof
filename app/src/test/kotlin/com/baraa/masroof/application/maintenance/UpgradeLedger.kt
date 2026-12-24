@@ -10,6 +10,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.baraa.masroof.application.AppContainer
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.data.preferences.SharedPrefsOnboardingPreferencesRepository
 import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.CardConfiguration
 import com.baraa.masroof.domain.model.CardReference
@@ -126,6 +127,17 @@ object UpgradeLedger {
             occurredAt = Instant.parse("2026-10-15T09:00:00Z"), sourceContainerId = "account:$STC:7123", destinationContainerId = null, merchant = "Added from a statement too",
             counterparty = null, categoryId = null, linkedParsedEventIds = emptyList(), occurredAtZone = zone.id))
         c.commitmentFromTransactionService.createFromTransaction(posted("wallet-card").id, fallbackName = "Invented commitment")
+    }
+
+    /** What version 0.3.33 left on the phone of an owner who had set it up. */
+    fun stored(context: Context) {
+        // The owner had set the older version up, so the update starts with a correction to do.
+        SharedPrefsOnboardingPreferencesRepository(context.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
+            .setOnboardingCompleted(true)
+        fun resource(name: String) = requireNotNull(UpgradeLedger::class.java.getResourceAsStream("/upgrade/0.3.33/$name")) { name }.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val file = context.getDatabasePath("masroof.db").apply { parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db -> resource("ledger.sql").split(";\n").filter { it.isNotBlank() }.forEach { db.execSQL(it) } }
+        File(context.filesDir, "message-patterns").apply { mkdirs() }.resolve("definitions.json").writeText(resource("definitions.json"))
     }
 
     /** Runs [block] on a container in its own storage; [prepare] may put files there before the database opens. */
