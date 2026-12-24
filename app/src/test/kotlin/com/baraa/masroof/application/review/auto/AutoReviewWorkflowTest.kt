@@ -54,6 +54,39 @@ class AutoReviewWorkflowTest {
         }
     }
 
+    /** Regression: with one account at the bank, what a credit card there bought was taken out of that account as well. */
+    @Test fun aDoubtfulPurchaseOnACreditCardIsSpendingAndLeavesTheAccountAsItIs() = runBlocking {
+        fixture { c ->
+            val sar = com.baraa.masroof.core.money.Currency.SAR
+            fun money(value: String) = com.baraa.masroof.core.money.Money.of(value, sar)
+            val snb = com.baraa.masroof.domain.model.Bank("BANK_SNB")
+            c.onboardingOwnershipWorkflow.confirmAccountOwned(com.baraa.masroof.domain.model.AccountReference(snb, "1234"))
+            c.accountOpeningBalanceStore.save(com.baraa.masroof.application.dashboard.AccountOpeningBalance("BANK_SNB", "1234", "1000.00", "SAR", "2026-10-01"))
+            suspend fun glance() = com.baraa.masroof.application.dashboard.MoneyAtAGlance.from(c.dashboardService.loadOverview(
+                com.baraa.masroof.domain.period.FinancialPeriodPolicy.periodContaining(java.time.LocalDate.parse("2026-10-15"))), java.time.LocalDate.parse("2026-10-16"))
+            // One the message calls a credit card, and one that says nothing.
+            c.processRawSmsUseCase.ingest(sms("credit", SNB, "عملية انترنت\nبطاقة ائتمانية\nالمبلغ: 120 SAR\nلدى: متجر تجريبي"))
+            c.processRawSmsUseCase.ingest(sms("plain", SNB, "عملية انترنت\nالمبلغ: 60 SAR\nلدى: متجر اخر"))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(mapOf("120" to true, "60" to false), c.autoReviewWorkflow.standing().associate { it.amount.amount.stripTrailingZeros().toPlainString() to it.offAccount })
+            assertEquals(money("180"), glance().month!!.outflow)
+            assertEquals(money("940"), glance().cashTotal)
+
+            // The second names a card the owner then says is a credit card: the line written before is put right.
+            val card = com.baraa.masroof.domain.model.CardReference(snb, "0000")
+            val plain = c.parsedEventRepository.findByRawSmsId("plain")!!
+            c.parsedEventRepository.save(plain.event.copy(cardRef = card), plain.details)
+            c.autoReviewWorkflow.runPass()
+            assertEquals(money("940"), glance().cashTotal)
+            c.cardRegistryRepository.observe(card, "plain")
+            c.cardRegistryRepository.configure(card, com.baraa.masroof.domain.model.CardConfiguration(com.baraa.masroof.domain.model.CardNetwork.VISA,
+                com.baraa.masroof.domain.model.CardType.CREDIT, com.baraa.masroof.domain.model.CardRole.STANDALONE))
+            c.autoReviewWorkflow.runPass()
+            assertEquals(money("180"), glance().month!!.outflow)
+            assertEquals(money("1000"), glance().cashTotal)
+        }
+    }
+
     /** What an old message could not say no longer matters once the bank's own balance came after it; anything later still does. */
     @Test fun anOldDoubtBeforeAKnownBalanceIsOnlyInTheLogAndOneThatMovesTheBalanceNowStillCounts() = runBlocking {
         fixture { c ->

@@ -44,6 +44,8 @@ data class AutoDecisionRecord(
     val messageAtEpochMillis: Long? = null,
     /** A counted move between the owner's own account and card: it moves the balance only. */
     val ownMove: Boolean = false,
+    /** A counted purchase on a credit or a prepaid card: it moves no account's balance. */
+    val offAccount: Boolean = false,
     /** For [KIND_STATEMENT_LINE_COVERED]: the line as the owner added it, to put it back. */
     val removedLine: RemovedStatementLine? = null,
     /** Written before what it decides is done, and cleared after: the next start finishes one that was stopped. */

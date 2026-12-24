@@ -81,6 +81,11 @@ class AppLockController(
 
 val LocalAppLockController = staticCompositionLocalOf<AppLockController?> { null }
 
+/** While the lock is on, the list of open apps shows no figures. A screenshot the owner takes himself stays allowed. */
+fun android.app.Activity.hideFromRecents(hidden: Boolean) {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!hidden)
+}
+
 /**
  * Opaque cover drawn over the app while locked. The app stays composed underneath so file-picker
  * results (e.g. a statement chosen just before relocking) are still delivered, but nothing is

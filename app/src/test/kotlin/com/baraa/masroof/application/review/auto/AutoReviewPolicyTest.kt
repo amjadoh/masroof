@@ -5,6 +5,7 @@ import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.MessageFamily
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Invented messages only: fictional amounts, names and references. */
@@ -12,8 +13,8 @@ class AutoReviewPolicyTest {
     private val unreadable = listOf("parse_review_required")
 
     private fun decide(body: String, family: MessageFamily? = MessageFamily.UNKNOWN, amount: Money? = null,
-        reasons: List<String> = unreadable, counted: Boolean = false, ignored: Boolean = false, again: Boolean = false) =
-        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again))
+        reasons: List<String> = unreadable, counted: Boolean = false, ignored: Boolean = false, again: Boolean = false, onCard: Boolean = false) =
+        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again, cardHoldsNoAccountMoney = onCard))
 
     @Test fun noticeWithoutAmountIsSetAside() {
         assertEquals(AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null),
@@ -119,6 +120,33 @@ class AutoReviewPolicyTest {
         val bill = decide("سداد فاتورة\nالمبلغ: 250 SAR", family = MessageFamily.BILL_PAYMENT,
             reasons = unreadable) as AutoReviewDecision.Quiet
         assertEquals(false, bill.ownMove)
+    }
+
+    /** Regression: a purchase on a credit card was taken out of the bank's account as well. */
+    @Test fun whatACreditCardPaidIsSpendingButNoAccountsMoney() {
+        fun quiet(decision: AutoReviewDecision) = decision as AutoReviewDecision.Quiet
+        val named = quiet(decide("شراء انترنت\nبطاقة ائتمانية *0000\nالمبلغ: 120 SAR"))
+        assertEquals(false, named.incoming)
+        assertEquals(false, named.ownMove)
+        assertTrue(named.offAccount)
+        assertTrue(quiet(decide("Credit Card purchase\nAmount: 80 SAR")).offAccount)
+        assertTrue(quiet(decide("بطاقة إئتمانية: استرداد مبلغ\nالمبلغ: 45 SAR")).offAccount)
+        // The bank does not say it, but the card is known to be one.
+        val purchase = "شراء\nبطاقة: *0000\nالمبلغ: 120 SAR"
+        assertTrue(quiet(decide(purchase, family = MessageFamily.PURCHASE, onCard = true)).offAccount)
+        assertTrue(quiet(decide(purchase, counted = true, onCard = true)).offAccount)
+        assertEquals(false, quiet(decide(purchase, family = MessageFamily.PURCHASE)).offAccount)
+        assertEquals(false, quiet(decide("عملية انترنت\nالمبلغ: 60 SAR")).offAccount)
+        // Paying the card back, or filling it, is the account's money.
+        for (title in listOf("سداد بطاقة ائتمانية", "بطاقة إئتمانية: تسديد", "عملية سداد بطاقة ائتمانية")) {
+            assertEquals(title, false, quiet(decide("$title\nالمبلغ: 900 SAR", onCard = true)).offAccount)
+            assertEquals(title, false, quiet(decide("$title\nالمبلغ: 900 SAR", family = MessageFamily.CARD_PAYMENT, onCard = true)).offAccount)
+        }
+        assertEquals(false, quiet(decide("ايداع من بطاقة ائتمان\nمبلغ 900 SAR\nحساب1234*", onCard = true)).offAccount)
+        // The card's side of money he moved to his account: the deposit's own message raises the balance, this one lowers none.
+        assertTrue(quiet(decide("سحب من بطاقة ائتمانية\nمبلغ 900 SAR\nالى حساب 1234*")).offAccount)
+        // Nothing to count is nothing on a card either.
+        assertEquals(false, quiet(decide("شراء انترنت\nبطاقة ائتمانية *0000\nالرصيد المتاح: 900 SAR")).offAccount)
     }
 
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */

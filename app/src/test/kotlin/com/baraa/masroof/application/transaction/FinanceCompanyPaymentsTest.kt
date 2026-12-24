@@ -116,6 +116,31 @@ class FinanceCompanyPaymentsTest {
         assertEquals(FinancialTransactionType.LOAN_REPAYMENT, posted("old").type)
     }
 
+    /** Regression: with no statement uploaded, the financing itself was counted as income. */
+    @Test
+    fun aFinancingPaidOutToHimRaisesTheBalanceAndIsNotIncome() = runBlocking {
+        event("paid-out", SNB, MessageFamily.TRANSFER_IN, "20000.00", null, MAIN, "2026-05-01T10:00:00", counterparty = LENDER)
+        event("friend", SNB, MessageFamily.TRANSFER_IN, "100.00", null, MAIN, "2026-05-02T10:00:00", counterparty = "OTHER PERSON NAME")
+        event("salary", SNB, MessageFamily.TRANSFER_IN, "9000.00", null, MAIN, "2026-05-03T10:00:00", counterparty = LENDER, salary = true)
+        // One posted as income before the rule is put right by the next full pass.
+        save(event("old", SNB, MessageFamily.TRANSFER_IN, "5000.00", null, MAIN, "2026-04-01T10:00:00", counterparty = LENDER),
+            FinancialTransactionType.EXTERNAL_TRANSFER_IN, null, "account:BANK_SNB:4321")
+        reconciliation.reconcileStoredEvents()
+
+        for (id in listOf("paid-out", "old")) {
+            assertEquals(id, FinancialTransactionType.ADJUSTMENT, posted(id).type)
+            assertEquals(id, FinanceCompanyPolicy.FUNDED, posted(id).categoryId)
+        }
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, posted("friend").type)
+        assertTrue(posted("salary").type.name, posted("salary").type != FinancialTransactionType.ADJUSTMENT)
+        // The account has the money all the same.
+        val funded = listOf(posted("paid-out"), posted("old"))
+        assertEquals(java.math.BigDecimal("25000.00"), com.baraa.masroof.application.dashboard.AccountHiddenMoves.of("account:BANK_SNB:4321", funded, emptyMap()).setScale(2))
+        // A second pass changes nothing.
+        reconciliation.reconcileStoredEvents()
+        assertEquals(funded, listOf(posted("paid-out"), posted("old")))
+    }
+
     @Test
     fun debitsInsideTheFinancingFedByAnEarlierPaymentAreNotCountedAgain() = runBlocking {
         // One payment of 1,000 into the financing, from the owner's account in another bank.
@@ -176,21 +201,22 @@ class FinanceCompanyPaymentsTest {
 
     private suspend fun event(id: String, bank: Bank, family: MessageFamily, amount: String, source: AccountReference?,
         destination: AccountReference?, local: String, merchant: String? = null, counterparty: String? = null,
-        biller: String? = null): ParsedEvent {
+        biller: String? = null, salary: Boolean? = null): ParsedEvent {
         val at = LocalDateTime.parse(local)
         val receivedAt: Instant = at.atZone(zone).toInstant()
         val body = "fictional $id"
         rawRepo.insertIfAbsent(RawSms(id, bank.id, body, receivedAt, id, SmsBodyHasher.sha256Hex(body)))
         val event = ParsedEvent(
-            id = "evt-$id", rawSmsId = id, bank = bank, messageFamily = family, direction = MoneyDirection.OUTGOING,
+            id = "evt-$id", rawSmsId = id, bank = bank, messageFamily = family,
+            direction = if (family == MessageFamily.TRANSFER_IN) MoneyDirection.INCOMING else MoneyDirection.OUTGOING,
             amount = Money.of(amount, Currency.SAR),
             purchaseChannel = if (family == MessageFamily.PURCHASE) PurchaseChannel.POS else null,
             sourceAccountRef = source, destinationAccountRef = destination, cardRef = null,
             merchant = merchant, counterparty = counterparty, occurredAt = null,
-            bankNetworkType = if (family == MessageFamily.TRANSFER_OUT) BankNetworkType.INTER_BANK else null,
+            bankNetworkType = if (family == MessageFamily.TRANSFER_OUT || family == MessageFamily.TRANSFER_IN) BankNetworkType.INTER_BANK else null,
             confidence = Confidence(1.0, emptyList()), parseStatus = ParseStatus.SUCCESS,
         )
-        parsedRepo.save(event, ParsedEventDetails(occurredAtLocal = at, biller = biller))
+        parsedRepo.save(event, ParsedEventDetails(occurredAtLocal = at, biller = biller, salaryIncomeWording = salary))
         return event
     }
 

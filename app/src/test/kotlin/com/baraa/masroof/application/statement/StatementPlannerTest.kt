@@ -281,6 +281,19 @@ class StatementPlannerTest {
         assertEquals(listOf(true, false), added.map(com.baraa.masroof.domain.rules.FinanceCompanyPolicy::isSettlement))
     }
 
+    /** Regression: a lender the line names in English only, with no word for a loan, was income. */
+    @Test
+    fun moneyFromALenderByNameIsTheFinancingAndNotIncome() {
+        val added = plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE"), line(6, "100.00", "INWARD TRANSFER OTHER PERSON")))).added.sortedBy { it.occurredAt }
+        assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.EXTERNAL_TRANSFER_IN), added.map { it.type })
+        assertEquals(StatementPlanner.FUNDED_CATEGORY, added.first().categoryId)
+        // Its own message told of it first: one movement, not two.
+        val told = tx("told", "20000.00", 5, FinancialTransactionType.ADJUSTMENT).copy(categoryId = StatementPlanner.FUNDED_CATEGORY, counterparty = "EMKAN FINANCE")
+        val again = plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE"))), told)
+        assertTrue(again.added.isEmpty() && again.corrected.isEmpty())
+        assertAllSettled(again)
+    }
+
     @Test
     fun aTransferToTheOwnerHimselfIsNoSpendingAndOneToHisChildIs() {
         val him = "Fahad Salem Testfamily"

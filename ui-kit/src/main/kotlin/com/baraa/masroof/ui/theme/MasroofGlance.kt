@@ -187,19 +187,19 @@ object MasroofGlance {
     private val banks = java.util.concurrent.ConcurrentHashMap<String, CardColours>()
 
     private fun coloursOn(face: Color): CardColours {
-        val ink = readableOn(face, onFace, Color.White, faceInk)
+        val ink = readableOn(face, listOf(onFace, Color.White, faceInk))
         var lifted = face
         var share = 0f
         while (contrast(lifted, MasroofDarkColors.Surface) < visibleMark && share < 1f) {
             share += liftStep
             lifted = lerp(face, Color.White, share)
         }
-        return CardColours(face, ink, readableOn(face, onFaceMuted, ink), readableOn(face, vaultAccent, ink), markOnLight = face,
-            markOnDark = lifted, pillInk = readableOn(onFace, face, faceInk))
+        return CardColours(face, ink, readableOn(face, listOf(onFaceMuted, ink)), readableOn(face, listOf(vaultAccent, ink)), markOnLight = face,
+            markOnDark = lifted, pillInk = readableOn(onFace, listOf(face, faceInk)))
     }
 
     /** The first of [inks] that is readable on [behind], else the last. */
-    private fun readableOn(behind: Color, vararg inks: Color): Color = inks.firstOrNull { contrast(behind, it) >= readableText } ?: inks.last()
+    private fun readableOn(behind: Color, inks: List<Color>): Color = inks.firstOrNull { contrast(behind, it) >= readableText } ?: inks.last()
 
     fun contrast(first: Color, second: Color): Float {
         val a = first.luminance(); val b = second.luminance()

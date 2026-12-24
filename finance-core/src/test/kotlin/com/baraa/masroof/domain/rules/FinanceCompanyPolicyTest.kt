@@ -58,6 +58,31 @@ class FinanceCompanyPolicyTest {
         assertEquals(own, FinanceCompanyPolicy.asRepayment(own))
     }
 
+    /** Regression: the financing a company paid out to him was counted as income. */
+    @Test
+    fun moneyFromAFinanceCompanyIsTheFinancingItselfAndNotIncome() {
+        val paidOut = tx(FinancialTransactionType.EXTERNAL_TRANSFER_IN, counterparty = "TEST FINANCE COMPANY", source = null)
+            .copy(destinationContainerId = "account:BANK_SNB:1111")
+        val funding = FinanceCompanyPolicy.classify(paidOut)
+        assertEquals(FinancialTransactionType.ADJUSTMENT, funding.type)
+        assertEquals(FinanceCompanyPolicy.FUNDED, funding.categoryId)
+        assertEquals(paidOut.destinationContainerId, funding.destinationContainerId)
+        assertFalse(FinancialImpactCalculator.forType(funding.type).countsAsIncome)
+        assertEquals(funding, FinanceCompanyPolicy.classify(funding))
+        // He may work for one: a salary stays a salary, whichever way it is told.
+        assertEquals(paidOut, FinanceCompanyPolicy.classify(paidOut, salary = true))
+        val income = paidOut.copy(type = FinancialTransactionType.INCOME)
+        assertEquals(income, FinanceCompanyPolicy.classify(income))
+        // A person's transfer is income, and money that reached none of his accounts moves nothing.
+        val person = paidOut.copy(counterparty = "OTHER PERSON NAME")
+        assertEquals(person, FinanceCompanyPolicy.classify(person))
+        val nowhere = paidOut.copy(destinationContainerId = null)
+        assertEquals(nowhere, FinanceCompanyPolicy.classify(nowhere))
+        // Money going the other way is read as before.
+        val payment = tx(FinancialTransactionType.EXPENSE, merchant = "TEST FINANCE COMPANY")
+        assertEquals(FinanceCompanyPolicy.asRepayment(payment), FinanceCompanyPolicy.classify(payment))
+    }
+
     @Test
     fun aDebitInsideTheFinancingIsMarkedAndTheMarkComesOffWhole() {
         val fee = tx(FinancialTransactionType.FEE)

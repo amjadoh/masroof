@@ -38,6 +38,17 @@ class DashboardRedesignResourcesTest {
         )
     }
 
+    /** Regression: a movement was called «سداد البطاقة الائتمانية ائتمانية». */
+    @Config(qualifiers = "ar")
+    @Test
+    fun noTextSaysTheSameWordTwice() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val twice = Regex("(?<!\\p{L})(?:ال)?(\\p{L}{3,})\\s+(?:ال)?\\1(?!\\p{L})")
+        val texts = R.string::class.java.fields.associate { it.name to context.getString(it.getInt(null)) }
+        assertTrue(texts.size > 500)
+        assertEquals(emptyMap<String, String>(), texts.filterValues(twice::containsMatchIn))
+    }
+
     @Config(qualifiers = "ar")
     @Test
     fun customizeStrings_arabicUseDefaultResourceBucket() {

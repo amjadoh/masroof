@@ -88,6 +88,8 @@ import java.time.LocalDate
 
 private const val UPCOMING_DAYS = 30L
 private const val WEEK_DAYS = 7L
+/** A few days beside a whole month always look like less, so the two are compared once the period has a week behind it. */
+private const val COMPARED_AFTER_DAYS = 7L
 private const val SOON_DAYS = 3L
 private const val UPCOMING_SHOWN = 3
 
@@ -265,7 +267,8 @@ private fun bankTile(bank: BankCash, whole: Float?): GlanceBank {
 
 /** In against out this month on one scale, last month marked on each bar, then the net and one comparing sentence. */
 @Composable
-internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier,
+    today: LocalDate = LocalDate.now()) {
     val month = state.glance?.month
     if (month == null) {
         MasroofCard(modifier.testTag("home-inout-card")) {
@@ -281,7 +284,7 @@ internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, o
     val scale = listOfNotNull(month.inflow.amount, month.outflow.amount, beforeIn?.amount, beforeOut?.amount)
         .maxOf { it.toFloat() }.takeIf { it > 0f }
     fun share(amount: BigDecimal?): Float? = amount?.let { if (scale == null) 0f else it.toFloat() / scale }
-    val comparison = beforeOut?.let { previous ->
+    val comparison = beforeOut?.takeUnless { state.period?.startDate?.plusDays(COMPARED_AFTER_DAYS)?.let(today::isBefore) == true }?.let { previous ->
         val diff = month.outflow.amount - previous.amount
         when {
             diff.signum() == 0 -> stringResource(R.string.home_vs_last_same) to null

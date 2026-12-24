@@ -19,6 +19,7 @@ import com.baraa.masroof.domain.repository.FinancialTransactionRepository
 import com.baraa.masroof.domain.repository.RawSmsRepository
 import com.baraa.masroof.domain.repository.ReviewRepository
 import com.baraa.masroof.domain.repository.UserCorrectionRepository
+import com.baraa.masroof.parsing.model.isCreditCardSms
 import com.baraa.masroof.parsing.repository.ParsedEventRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -110,6 +111,8 @@ class AutoReviewWorkflow(
     /** Settles what other messages prove, and returns how many; it brings derived state up to date itself. */
     private val prove: suspend () -> Int = { 0 },
     private val undoProof: suspend (AutoDecisionRecord) -> Boolean = { false },
+    /** `bankId:last4` of the owner's credit and prepaid cards: what they pay is no account's money. */
+    private val cardsOffAccount: suspend () -> Set<String> = { emptySet() },
     /** Messages a bank statement already counted by its own line. */
     private val coveredByStatement: () -> Set<String> = { emptySet() },
     /** `bankId:number` of each account with a balance known from his bank, and the first moment that still moves it. */
@@ -164,7 +167,7 @@ class AutoReviewWorkflow(
         if (transactions.listOccurredBetween(at.minus(SAME_OPERATION), at.plus(SAME_OPERATION).plusMillis(1))
                 .any { posted -> posted.amount == amount && (record.bankId == null ||
                     (if (incoming) posted.destinationContainerId else posted.sourceContainerId)?.contains(":${record.bankId}:") == true) }) return@mapNotNull null
-        DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove)
+        DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove, record.offAccount)
     } }
 
     private fun settledSince(): (String?, String?, Instant) -> Boolean {
@@ -237,6 +240,7 @@ class AutoReviewWorkflow(
             it.status == ReviewStatus.REQUIRED && it.resolutionKind == null && it.kind == ReviewKind.NEEDS_REVIEW
         }
         val precedent = if (waiting.isEmpty()) Precedent(emptySet(), emptySet()) else humanPrecedent()
+        val offAccount = if (waiting.isEmpty()) emptySet() else cardsOffAccount()
         val added = mutableListOf<AutoDecisionRecord>()
         val reveal = hashSetOf<String>()
         val replaced = hashSetOf<String>()
@@ -253,7 +257,8 @@ class AutoReviewWorkflow(
                 val decision = if (message == null || review.rawSmsId in corrected || transactions.isRawSmsLinked(review.rawSmsId) ||
                     review.id in behindQuestion) AutoReviewDecision.NotMine
                 else {
-                    val event = events[review.rawSmsId]?.event
+                    val record = events[review.rawSmsId]
+                    val event = record?.event
                     val structure = structureKey(message.sender, message.body)
                     AutoReviewPolicy.decide(WaitingMessage(
                         // "Whose card is this?" is a question only when the message names one. A purchase that names
@@ -271,6 +276,8 @@ class AutoReviewWorkflow(
                         namesMerchant = event == null || !event.merchant.isNullOrBlank(),
                         otherSidePosted = AutoReviewPolicy.isCardAdvance(message.body) && depositPosted(event?.bank?.id, message.body, message.receivedAt),
                         askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
+                        cardHoldsNoAccountMoney = event != null && event.sourceAccountRef == null &&
+                            (record.details.isCreditCardSms() || event.cardRef?.let { "${it.bank.id}:${it.last4}" in offAccount } == true),
                     )).let { if (it is AutoReviewDecision.Quiet) it.copy(bankId = event?.bank?.id) else it }
                 }
                 val account = events[review.rawSmsId]?.event?.let { it.sourceAccountRef ?: it.destinationAccountRef }?.maskedNumber
@@ -280,7 +287,8 @@ class AutoReviewWorkflow(
                     decision !is AutoReviewDecision.Quiet && current != null -> reveal += current.id
                     // An older log line for the same message that does not say what the rules say now is replaced.
                     decision is AutoReviewDecision.Quiet && current != null &&
-                        (current.reason != decision.reason.name || current.incoming != decision.incoming || current.ownMove != decision.ownMove) -> {
+                        (current.reason != decision.reason.name || current.incoming != decision.incoming || current.ownMove != decision.ownMove ||
+                            current.offAccount != decision.offAccount) -> {
                         replaced += current.id
                         added += quietRecord(review, decision, message?.receivedAt, account)
                     }
@@ -302,7 +310,7 @@ class AutoReviewWorkflow(
         reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
         amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
         incoming = decision.incoming.takeIf { decision.amount != null }, messageAtEpochMillis = receivedAt?.toEpochMilli(),
-        accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove,
+        accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove, offAccount = decision.offAccount,
     )
 
     /** The account's own message of a cash advance: the same sum put into this bank's account within minutes. */

@@ -573,7 +573,7 @@ class StatementPlanner(private val zone: ZoneId) {
                 }
                 StatementLineKind.PURCHASE, StatementLineKind.REFUND -> on(if (out) FinancialTransactionType.EXPENSE else FinancialTransactionType.REFUND)
             }
-            return FinanceCompanyPolicy.asRepayment(row)
+            return FinanceCompanyPolicy.classify(row)
         }
 
         private fun onAccount(tx: FinancialTransaction, line: StatementLine): FinancialTransaction =
@@ -681,7 +681,7 @@ class StatementPlanner(private val zone: ZoneId) {
 
         const val PLAN_CATEGORY = "statement:installment-plan"
         /** The owner's own payment as it reaches the financing's account; it was counted where it left. */
-        const val FUNDED_CATEGORY = "statement:financing-funded"
+        const val FUNDED_CATEGORY = FinanceCompanyPolicy.FUNDED
         private val NOON: LocalTime = LocalTime.NOON
         private val NEAR = BigDecimal("1.00")
         private val HALALAS = BigDecimal("0.10")

@@ -57,7 +57,9 @@ sealed interface AutoReviewDecision {
     data class Quiet(val reason: QuietReason, val amount: Money?, val bankId: String? = null,
         val incoming: Boolean? = null,
         /** A counted move between the owner's own account and card: it moves the balance, not income or spending. */
-        val ownMove: Boolean = false) : AutoReviewDecision
+        val ownMove: Boolean = false,
+        /** A counted purchase on a credit or a prepaid card: it is spending, and moves no account's balance. */
+        val offAccount: Boolean = false) : AutoReviewDecision
     data class Ask(val reason: AskReason) : AutoReviewDecision
     /** Not a reading question (ownership, pairing, bank choice, retries): left exactly as it is. */
     data object NotMine : AutoReviewDecision
@@ -81,6 +83,8 @@ data class WaitingMessage(
     val namesMerchant: Boolean = true,
     /** A move of the same amount into the owner's account at the same bank was posted within minutes. */
     val otherSidePosted: Boolean = false,
+    /** It names no account, and the card it names is a credit or a prepaid one, by the bank's word or the owner's. */
+    val cardHoldsNoAccountMoney: Boolean = false,
 )
 
 /**
@@ -130,8 +134,9 @@ object AutoReviewPolicy {
         // A structure the user counted before is money: never set aside as plain noise.
         // The largest number sizes the decision; what is counted is the movement's own amount, never a balance line.
         val counted = message.amount?.takeIf { it.amount.signum() > 0 } ?: movementAmountIn(folded)
+        val offAccount = counted != null && paidOffAccount(message, folded)
         if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, counted ?: amount,
-            incoming = counted?.let { isIncoming(message.family, folded) })
+            incoming = counted?.let { isIncoming(message.family, folded) }, offAccount = offAccount)
         if (message.ignoredSimilar && !knownMovement) return AutoReviewDecision.Quiet(QuietReason.YOU_IGNORED_SIMILAR, amount)
         if (amount == null) {
             return if (knownMovement) AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null)
@@ -167,7 +172,25 @@ object AutoReviewPolicy {
         val ownMove = OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT ||
             message.family == MessageFamily.BILL_PAYMENT && FinanceCompanyPolicy.isFinanceCompany(title)
         return AutoReviewDecision.Quiet(if (isLarge(amount)) QuietReason.LARGE_UNREADABLE else QuietReason.SMALL_UNREADABLE,
-            counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove)
+            counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove, offAccount = offAccount)
+    }
+
+    /**
+     * The money was a credit or a prepaid card's, not an account's. Repaying such a card or filling it is the account's own
+     * money, so only what was bought, returned, charged or withdrawn with it counts here.
+     */
+    private fun paidOffAccount(message: WaitingMessage, folded: String): Boolean {
+        val onCard = message.cardHoldsNoAccountMoney || CREDIT_CARD.any { folded.contains(it) }
+        val title = titleOf(folded)
+        return when (message.family) {
+            MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.FEE, MessageFamily.WITHDRAWAL -> onCard
+            // A bill may be the card's own: only the card that paid says where the money came from.
+            MessageFamily.BILL_PAYMENT -> message.cardHoldsNoAccountMoney
+            // The card's side of money moved to an account: the deposit has its own message.
+            null, MessageFamily.UNKNOWN -> CARD_ADVANCE.any { title.contains(it) } ||
+                onCard && BOUGHT.any { title.contains(it) } && REPAID.none { title.contains(it) }
+            else -> false
+        }
     }
 
     /**
@@ -282,6 +305,11 @@ object AutoReviewPolicy {
     private val CASH_BACK = words("استرداد نقدي", "كاش باك", "cashback", "cash back", "تم ايداع", "تم إيداع")
     private val CARD_BILL = words("القيمة المستحقة على بطاقتك")
     private val CARD_ADVANCE = words("سحب من بطاقة ائتمانية")
+    private val CREDIT_CARD = words("ائتمانية", "credit card")
+    private val BOUGHT = words("شراء", "purchase", "عملية", "استرداد", "استرجاع", "refund")
+
+    /** A title that settles the card, or fills it, is about the account's money. */
+    private val REPAID = words("سداد", "تسديد", "شحن", "تحويل", "ايداع", "payment", "transfer", "deposit")
 
     /** «محفظة <اسم المتجر>»: a wallet named after someone else. «محفظتك» or «المحفظة» may be the account itself. */
     private val SHOP_WALLET by lazy {

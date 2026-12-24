@@ -13,10 +13,15 @@ import java.time.LocalDate
  * - A card purchase, a bill or a direct debit to one is an installment ([FinancialTransactionType.LOAN_REPAYMENT]).
  * - A bank transfer to one pays the debt itself off ([SETTLEMENT]): it leaves the account, and the month's
  *   spending leaves it out, like a credit card repayment.
+ * - Money that comes in from one is the financing itself, or a payment of his returned ([FUNDED]): the account goes up and
+ *   nothing was earned.
  */
 object FinanceCompanyPolicy {
     /** [FinancialTransaction.categoryId] of a transfer that paid a financing off. */
     const val SETTLEMENT = "liability:settlement"
+
+    /** [FinancialTransaction.categoryId] of money a financing put into the owner's account: the balance has it, the month's income does not. */
+    const val FUNDED = "statement:financing-funded"
 
     /** Prefix of [FinancialTransaction.categoryId] for a debit inside a financing account that an earlier payment covered. */
     private const val INSIDE_PREFIX = "liability:inside:"
@@ -40,6 +45,19 @@ object FinanceCompanyPolicy {
         if (folded.isBlank() || NOT_LENDERS.any { it in folded }) return false
         return NAMES.any { containsWord(folded, it) } || GENERIC.any { it in folded }
     }
+
+    /** [transaction] as what money to a finance company ([asRepayment]) or from one ([asFunding]) is; otherwise unchanged. */
+    fun classify(transaction: FinancialTransaction, otherNames: List<String> = emptyList(), salary: Boolean = false): FinancialTransaction =
+        asRepayment(transaction, otherNames).let { if (salary) it else asFunding(it) }
+
+    /**
+     * [transaction] as the financing paid out to the owner when a finance company sent it to one of his accounts. Not for a
+     * salary: he may work for one.
+     */
+    fun asFunding(transaction: FinancialTransaction): FinancialTransaction =
+        if (transaction.type != FinancialTransactionType.EXTERNAL_TRANSFER_IN || transaction.destinationContainerId == null ||
+            listOf(transaction.counterparty, transaction.merchant).none(::isFinanceCompany)) transaction
+        else transaction.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED)
 
     /**
      * [transaction] as a commitment payment when it pays a finance company named by its merchant, its beneficiary

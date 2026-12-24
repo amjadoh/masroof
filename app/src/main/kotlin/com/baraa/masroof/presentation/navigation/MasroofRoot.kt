@@ -364,7 +364,7 @@ private fun MasroofContent(
                     // The strip counts patterns and review items; open whichever one actually has something.
                     if (com.baraa.masroof.presentation.patterns.PendingApprovals.count(settingsState.bankCatalog, settingsState.askingPatterns) > 0)
                         openSettings(launch = SettingsLaunchRequest(SettingsDestination.PendingApprovals))
-                    else onStackChange(replaceTopHome(stack, HomeDestination.Review))
+                    else push(HomeDestination.Review)
                 },
             )
                 if (labOverlayDetail) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {

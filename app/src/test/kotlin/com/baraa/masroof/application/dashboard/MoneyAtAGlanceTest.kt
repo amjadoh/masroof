@@ -61,11 +61,13 @@ class MoneyAtAGlanceTest {
             // Two accounts in the bank and none named: it moves no balance but still counts in the month.
             doubt("d", "20", false, "2026-11-05", "BANK_A"),
             // A deposit from his own card: the balance moves, the month's income does not.
-            doubt("e", "400", true, "2026-11-06", "BANK_B").copy(ownMove = true))
+            doubt("e", "400", true, "2026-11-06", "BANK_B").copy(ownMove = true),
+            // Bought with a credit card: spent this month, and no account of the bank paid it.
+            doubt("f", "75", false, "2026-11-07", "BANK_B").copy(offAccount = true))
         val month = DoubtfulMovements.addTo(MonthFlow(Money.of("1000", Currency.SAR), Money.of("400", Currency.SAR)), movements,
             LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"), zone)
         assertEquals(Money.of("1050", Currency.SAR), month.inflow)
-        assertEquals(Money.of("600.25", Currency.SAR), month.outflow)
+        assertEquals(Money.of("675.25", Currency.SAR), month.outflow)
 
         val balances = listOf(balance("BANK_A", "1111", "3000", "0"), balance("BANK_A", "2222", "500", "0"), balance("BANK_B", "3333", "200", "0"))
         val starts = balances.associate { "${it.bank.id}:${it.maskedNumber}" to today.minusDays(30).atStartOfDay(zone).toInstant() }
@@ -78,7 +80,7 @@ class MoneyAtAGlanceTest {
         // The accounts that carry doubtful money are marked; the untouched one is not.
         assertEquals(mapOf("1111" to true, "2222" to false, "3333" to true),
             glance.banks.flatMap { it.accounts }.associate { it.maskedNumber to it.doubtful })
-        assertEquals(Money.of("1649.25", Currency.SAR), DoubtfulMovements.total(movements))
+        assertEquals(Money.of("1724.25", Currency.SAR), DoubtfulMovements.total(movements))
         assertNull(DoubtfulMovements.total(emptyList()))
     }
 

@@ -395,7 +395,7 @@
     <string name="dashboard_merchants_empty">لا يوجد تاجر لديه حركتا شراء أو أكثر في هذه الفترة</string>
     <string name="dashboard_merchants_transaction_count">%1$d حركات شراء / دفع</string>
     <string name="dashboard_merchants_qualifying_count">%1$d تاجر لديه حركتا شراء أو أكثر</string>
-    <string name="dashboard_credit_card_payment">سداد البطاقة الائتمانية ائتمانية</string>
+    <string name="dashboard_credit_card_payment">سداد البطاقة الائتمانية</string>
 <string name="dashboard_salary_period_label">فترة الراتب: %1$s</string>
     <string name="dashboard_period_adjustment_early_friday">بدأت 26 لأن 27 جمعة</string>
     <string name="dashboard_period_adjustment_late_saturday">بدأت 28 لأن 27 سبت</string>

@@ -1256,19 +1256,19 @@ class TransactionReconciliationService(
         return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
     }
 
-    /** Purchases, bills and transfers to a finance company posted before [FinanceCompanyPolicy]: re-saved as commitment payments. */
+    /** Money to or from a finance company posted before [FinanceCompanyPolicy] knew it: re-saved as a commitment payment, or as the financing itself. */
     private suspend fun upgradeFinanceCompanyPayments(records: List<ParsedEventRecord>): UpgradePassResult {
         var failed = 0
         val failedIds = linkedSetOf<String>()
         for (record in records) {
             val event = record.event
             if (event.messageFamily != MessageFamily.PURCHASE && event.messageFamily != MessageFamily.BILL_PAYMENT &&
-                event.messageFamily != MessageFamily.TRANSFER_OUT) continue
+                event.messageFamily != MessageFamily.TRANSFER_OUT && event.messageFamily != MessageFamily.TRANSFER_IN) continue
             val names = listOfNotNull(event.merchant, event.counterparty, record.details.biller)
             if (names.none(FinanceCompanyPolicy::isFinanceCompany)) continue
             val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
             if (posted.linkedParsedEventIds.size != 1) continue
-            val healed = FinanceCompanyPolicy.asRepayment(posted, listOfNotNull(record.details.biller))
+            val healed = FinanceCompanyPolicy.classify(posted, listOfNotNull(record.details.biller), record.details.salaryIncomeWording == true)
             if (healed == posted || preservesExplicitUserDecision(event.rawSmsId)) continue
             if (!financialTransactionRepository.update(healed)) {
                 failed++
@@ -1580,8 +1580,9 @@ class TransactionReconciliationService(
     ): PersistOutcome =
         when (guardedWrite(rawSmsIds, evidence) {
             val confirmed = confirmedLoanPayments?.attribute(transaction, rawSmsIds.map { evidence.getValue(it) }) ?: transaction
-            // Money to a finance company settles a commitment, whichever account or card paid it.
-            val attributed = FinanceCompanyPolicy.asRepayment(confirmed, rawSmsIds.mapNotNull { evidence[it]?.details?.biller })
+            // Money to a finance company settles a commitment, whichever account or card paid it; money from one is no income.
+            val details = rawSmsIds.mapNotNull { evidence[it]?.details }
+            val attributed = FinanceCompanyPolicy.classify(confirmed, details.mapNotNull { it.biller }, details.any { it.salaryIncomeWording == true })
             if (companions.isEmpty()) financialTransactionRepository.save(attributed, rawSmsIds)
             else financialTransactionRepository.save(attributed, rawSmsIds, companions)
         }) {

@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.baraa.masroof.presentation.startup.rememberStartupMaintenanceOutcome
+import com.baraa.masroof.presentation.security.hideFromRecents
 import com.baraa.masroof.presentation.startup.StartupBlockedScreen
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -150,6 +151,7 @@ class MainActivity : FragmentActivity() {
             android.widget.Toast.makeText(this, R.string.settings_import_failed, android.widget.Toast.LENGTH_LONG).show()
         }
         setContent {
+            androidx.compose.runtime.LaunchedEffect(appLock.enabled) { hideFromRecents(appLock.enabled) }
             var startupOutcome by rememberStartupMaintenanceOutcome(container::awaitStartupMaintenance) { outcome ->
                 startupFinancialReady = outcome == StartupMaintenanceOutcome.READY
                 if (startupFinancialReady) container.scheduleMissedSmsCatchUp()

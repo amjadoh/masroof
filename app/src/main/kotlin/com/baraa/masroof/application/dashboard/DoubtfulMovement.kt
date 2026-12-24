@@ -27,6 +27,8 @@ data class DoubtfulMovement(
      * income nor spending, so the month's totals leave it out.
      */
     val ownMove: Boolean = false,
+    /** Bought with a credit or a prepaid card, or returned to it: it is spending, but no account's money moved. */
+    val offAccount: Boolean = false,
 )
 
 /** Read-only source of the doubtful movements still standing; the dashboard never writes it. */
@@ -57,7 +59,7 @@ object DoubtfulMovements {
     /**
      * Moves each balance by the doubtful movements of its account since its reference instant. The account is the
      * one the message named, or the bank's only account with a balance; a movement that fits no single account
-     * moves none (it still counts in the month's totals).
+     * moves none (it still counts in the month's totals), and neither does what a credit or a prepaid card paid.
      */
     fun applyTo(balances: List<AccountBalance>, movementStart: Map<String, Instant>, movements: List<DoubtfulMovement>,
         zoneId: ZoneId = ZoneId.systemDefault()): List<AccountBalance> {
@@ -65,6 +67,7 @@ object DoubtfulMovements {
         val delta = hashMapOf<String, BigDecimal>()
         val latest = hashMapOf<String, LocalDate>()
         for (movement in movements) {
+            if (movement.offAccount) continue
             val inBank = balances.filter { it.bank.id == movement.bankId && it.balance.currency == movement.amount.currency }
             val named = movement.accountLast4?.let { digits -> inBank.filter { sameAccount(it.maskedNumber, digits) } }.orEmpty()
             val target = named.singleOrNull() ?: inBank.singleOrNull()?.takeIf { movement.accountLast4 == null } ?: continue
