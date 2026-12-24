@@ -531,7 +531,7 @@ class StatementUploads(
             added.copy(type = FinancialTransactionType.SELF_TRANSFER.name) to StatementLineKind.CASH_DEPOSIT
         // What a finance company sent is the financing itself; its line stays the transfer it was worded as.
         (added.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN.name || added.type == FinancialTransactionType.INCOME.name) && !salary &&
-            (added.counterparty ?: added.merchant).let { FinanceCompanyPolicy.isFinanceCompany(it) && !StatementLineReading.namesSalary(it) } ->
+            (added.counterparty ?: added.merchant).let { FinanceCompanyPolicy.isLender(it) && !StatementLineReading.namesSalary(it) } ->
             added.copy(type = FinancialTransactionType.ADJUSTMENT.name, category = FinanceCompanyPolicy.FUNDED) to null
         else -> null
     }
