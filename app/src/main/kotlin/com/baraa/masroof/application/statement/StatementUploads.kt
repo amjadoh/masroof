@@ -10,6 +10,7 @@ import com.baraa.masroof.data.statement.StoredJoin
 import com.baraa.masroof.data.statement.StoredLoanBalance
 import com.baraa.masroof.data.statement.StoredPrepaid
 import com.baraa.masroof.domain.model.LoanType
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import com.baraa.masroof.domain.statement.ActualPrepaid
 import com.baraa.masroof.domain.statement.StatementActuals
 import com.baraa.masroof.data.schedule.toDomain
@@ -502,29 +503,36 @@ class StatementUploads(
 
     /**
      * Rows an older version wrote under the wrong kind, told by the wording kept with them: a salary as money returned
-     * when the employer's name read like a biller's, and cash from his own card as income. The upload remembers them as
-     * they are now, so taking it back still removes them. Returns how many.
+     * when the employer's name read like a biller's, and cash from his own card, or a financing paid out to him, as income.
+     * The upload remembers them as they are now, so taking it back still removes them. Returns how many.
      */
     suspend fun correctKinds(): Int = mutex.withLock {
         var count = 0
         for (upload in journal.applied()) for (added in upload.added) {
-            val (type, kind) = rightKind(added) ?: continue
-            val right = added.copy(type = type.name)
+            val (right, kind) = righted(added, upload.ends.any { it.movement == added.id && it.kind == StatementLineKind.SALARY.name }) ?: continue
             val row = transactions.getById(added.id) ?: continue
             // A row the owner gave another type or name is his.
-            if (!LateMessages.same(row, right) && !(LateMessages.same(row, added) && transactions.update(row.copy(type = type)))) continue
+            if (!LateMessages.same(row, right) && !(LateMessages.same(row, added) &&
+                    transactions.update(row.copy(type = FinancialTransactionType.valueOf(right.type), categoryId = right.category)))) continue
             journal.update { log -> log.copy(uploads = log.uploads.map { stored -> if (stored.id != upload.id) stored else stored.copy(
                 added = stored.added.map { if (it.id == added.id) right else it },
-                ends = stored.ends.map { if (it.movement == added.id) it.copy(kind = kind.name) else it }) }) }
+                ends = stored.ends.map { if (kind != null && it.movement == added.id) it.copy(kind = kind.name) else it }) }) }
             count++
         }
         count
     }
 
-    private fun rightKind(added: StoredMovement): Pair<FinancialTransactionType, StatementLineKind>? = when {
+    /** What this version writes for a line an older one read otherwise, and the line's kind where that changed too. */
+    private fun righted(added: StoredMovement, salary: Boolean): Pair<StoredMovement, StatementLineKind?>? = when {
         added.destination?.startsWith("account:") != true || added.source != null -> null
-        added.type == FinancialTransactionType.REFUND.name && StatementLineReading.namesSalary(added.merchant) -> FinancialTransactionType.INCOME to StatementLineKind.SALARY
-        added.type == FinancialTransactionType.INCOME.name && StatementLineReading.fromHisCard(added.merchant) -> FinancialTransactionType.SELF_TRANSFER to StatementLineKind.CASH_DEPOSIT
+        added.type == FinancialTransactionType.REFUND.name && StatementLineReading.namesSalary(added.merchant) ->
+            added.copy(type = FinancialTransactionType.INCOME.name) to StatementLineKind.SALARY
+        added.type == FinancialTransactionType.INCOME.name && StatementLineReading.fromHisCard(added.merchant) ->
+            added.copy(type = FinancialTransactionType.SELF_TRANSFER.name) to StatementLineKind.CASH_DEPOSIT
+        // What a finance company sent is the financing itself; its line stays the transfer it was worded as.
+        (added.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN.name || added.type == FinancialTransactionType.INCOME.name) && !salary &&
+            (added.counterparty ?: added.merchant).let { FinanceCompanyPolicy.isFinanceCompany(it) && !StatementLineReading.namesSalary(it) } ->
+            added.copy(type = FinancialTransactionType.ADJUSTMENT.name, category = FinanceCompanyPolicy.FUNDED) to null
         else -> null
     }
 

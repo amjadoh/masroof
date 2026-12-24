@@ -435,11 +435,12 @@
    - القاعدة: لون البنك من أيقونة تطبيقه الرسمية وينرسم بدون خلط في كل مكان. اللي يتغيّر هو الحبر فوقه: أول حبر تباينه 4.5 وفوق. واللون الغامق في الوضع الليلي له خط رفيع حوله، وما ينفتح إلا خطه في الرسم.
    - الاختبارات: `GlanceContrastTest` (الثلاثة) و`BankColourInAndOutTest.whatIsOpenedKeepsItsBanksColour`.
 111. **مشترى بالفيزا ما انقرا كامل نقص من رصيد الحساب.** البنك له حساب واحد، فالحركة المشكوك فيها راحت عليه وهي على البطاقة.
-   - القاعدة: كل حركة مشكوك فيها يتحدد هل دفعها حساب ولا بطاقة ائتمانية أو مسبقة الدفع (كلام الرسالة، أو نوع البطاقة المسجل). اللي على البطاقة صرف بس وما ينقص رصيد. وسداد البطاقة وشحنها فلوس الحساب.
+   - القاعدة: كل حركة مشكوك فيها يتحدد هل دفعها حساب ولا بطاقة ائتمانية أو مسبقة الدفع (كلام الرسالة، أو نوع البطاقة المسجل). اللي على البطاقة صرف بس وما ينقص رصيد. ولو الرسالة سمّت الحساب اللي دفع فهو اللي دفع، وإعلان بطاقة في آخر الرسالة مو دليل. وسداد البطاقة وشحنها فلوس الحساب.
    - الاختبارات: `AutoReviewWorkflowTest.aDoubtfulPurchaseOnACreditCardIsSpendingAndLeavesTheAccountAsItIs` و`AutoReviewPolicyTest.whatACreditCardPaidIsSpendingButNoAccountsMoney`.
 112. **تمويل نزل في الحساب انحسب دخل لأن كشفه ما انرفع.** القاعدة كانت تعرف الفلوس اللي تروح لشركة التمويل بس، مو اللي تجي منها.
-   - القاعدة: `FinanceCompanyPolicy.classify` للاتجاهين، من الرسالة والكشف وتصحيح القديم. والراتب يبقى راتب لو المالك يشتغل عندهم.
-   - الاختبارات: `FinanceCompanyPaymentsTest.aFinancingPaidOutToHimRaisesTheBalanceAndIsNotIncome` و`StatementPlannerTest.moneyFromALenderByNameIsTheFinancingAndNotIncome`.
+   - القاعدة: أي قاعدة جديدة عن نوع الحركة تنكتب للطرق الخمس: رسالة جديدة، ورسالة ما سمّت المرسل وكشفها سمّاه، وسطر كشف جديد، وسطر كشف كتبته نسخة قديمة، ورسالة رحّلتها نسخة قديمة. المراجعة الثانية لقت ثلاث طرق ناقصة. والراتب يبقى راتب لو المالك يشتغل عندهم، من كلام الرسالة أو من اسم المرسل.
+   - القديم يتصلح مع خطوات «ما تثبته الرسايل الثانية» (`settleProvenMovements`) وقبله نسخة رجوع (`UPDATE_CHANGES_VERSION` يزيد واحد)، مو بتصحيح كامل للدفتر.
+   - الاختبارات: `FinanceCompanyPaymentsTest` (`aFinancingPaidOutToHimRaisesTheBalanceAndIsNotIncome` و`aFinancingAnOlderVersionPostedAsIncomeIsPutRightWithoutAFullPass`) و`StatementPlannerTest.moneyFromALenderByNameIsTheFinancingAndNotIncome` و`StatementUploadsTest.aFinancingAnOlderVersionWroteAsIncomeIsTheFinancingItselfAndTheUploadStillTakesItBack`.
 113. **«أقل من الشهر الماضي» كانت تطلع كل أول شهر.** كم يوم جنب شهر كامل دايماً أقل.
    - القاعدة: ما نقارن فترة بفترة كاملة قبل ما يمر عليها أسبوع.
    - الاختبار: `HomeComparisonTest.lastMonthIsComparedOnceThePeriodHasAWeekBehindIt`.

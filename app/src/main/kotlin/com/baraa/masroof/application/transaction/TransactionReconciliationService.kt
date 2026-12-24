@@ -1,5 +1,6 @@
 package com.baraa.masroof.application.transaction
 
+import com.baraa.masroof.application.dashboard.SalaryIncomeHeuristics
 import com.baraa.masroof.application.review.EffectiveParsedEventProvider
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.assembly.TransactionAssembler
@@ -1256,6 +1257,17 @@ class TransactionReconciliationService(
         return UpgradePassResult(failed = failed, failedRawSmsIds = failedIds)
     }
 
+    /**
+     * What a finance company sent the owner and an older version posted as income: the financing itself. It runs with every
+     * pass, so it reads only the incoming transfers that name one. Returns how many changed.
+     */
+    suspend fun correctMoneyFromLenders(): Int {
+        val named = financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).filter { FinanceCompanyPolicy.asFunding(it) != it }
+        if (named.isEmpty()) return 0
+        upgradeFinanceCompanyPayments(loadByRawSmsIds(named.flatMap { financialTransactionRepository.listRawSmsIds(it.id) }))
+        return named.count { financialTransactionRepository.getById(it.id)?.type == FinancialTransactionType.ADJUSTMENT }
+    }
+
     /** Money to or from a finance company posted before [FinanceCompanyPolicy] knew it: re-saved as a commitment payment, or as the financing itself. */
     private suspend fun upgradeFinanceCompanyPayments(records: List<ParsedEventRecord>): UpgradePassResult {
         var failed = 0
@@ -1268,7 +1280,8 @@ class TransactionReconciliationService(
             if (names.none(FinanceCompanyPolicy::isFinanceCompany)) continue
             val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
             if (posted.linkedParsedEventIds.size != 1) continue
-            val healed = FinanceCompanyPolicy.classify(posted, listOfNotNull(record.details.biller), record.details.salaryIncomeWording == true)
+            val healed = FinanceCompanyPolicy.classify(posted, listOfNotNull(record.details.biller),
+                SalaryIncomeHeuristics.isSalaryIncome(posted, mapOf(event.id to record)))
             if (healed == posted || preservesExplicitUserDecision(event.rawSmsId)) continue
             if (!financialTransactionRepository.update(healed)) {
                 failed++
@@ -1581,8 +1594,9 @@ class TransactionReconciliationService(
         when (guardedWrite(rawSmsIds, evidence) {
             val confirmed = confirmedLoanPayments?.attribute(transaction, rawSmsIds.map { evidence.getValue(it) }) ?: transaction
             // Money to a finance company settles a commitment, whichever account or card paid it; money from one is no income.
-            val details = rawSmsIds.mapNotNull { evidence[it]?.details }
-            val attributed = FinanceCompanyPolicy.classify(confirmed, details.mapNotNull { it.biller }, details.any { it.salaryIncomeWording == true })
+            val told = rawSmsIds.mapNotNull(evidence::get)
+            val attributed = FinanceCompanyPolicy.classify(confirmed, told.mapNotNull { it.details.biller },
+                SalaryIncomeHeuristics.isSalaryIncome(confirmed, told.associateBy { it.event.id }))
             if (companions.isEmpty()) financialTransactionRepository.save(attributed, rawSmsIds)
             else financialTransactionRepository.save(attributed, rawSmsIds, companions)
         }) {

@@ -84,6 +84,14 @@ class AutoReviewWorkflowTest {
             c.autoReviewWorkflow.runPass()
             assertEquals(money("180"), glance().month!!.outflow)
             assertEquals(money("1000"), glance().cashTotal)
+
+            // The message names the account it left: that account paid, whatever card an advert under it offers.
+            c.processRawSmsUseCase.ingest(sms("advert", SNB, "عملية انترنت\nمن حساب 1234\nالمبلغ: 40 SAR\nلدى: متجر ثالث\nبطاقة ائتمانية بدون رسوم سنوية"))
+            val advert = c.parsedEventRepository.findByRawSmsId("advert")!!
+            c.parsedEventRepository.save(advert.event.copy(sourceAccountRef = com.baraa.masroof.domain.model.AccountReference(snb, "1234")), advert.details)
+            c.autoReviewWorkflow.runPass()
+            assertEquals(money("220"), glance().month!!.outflow)
+            assertEquals(money("960"), glance().cashTotal)
         }
     }
 

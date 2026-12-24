@@ -387,7 +387,8 @@ class AppContainer(
         // A line with a message of its own never counts twice: one the owner added by hand gives way to the only movement that
         // fits it, and one of an uploaded statement to the late message its covered days prove.
         val covered = proof("statement-line", 0) { statementLinesCovered.run() }
-        val kinds = if (wentBackFromUpdate()) 0 else proof("statement-kinds", 0) { statementUploads.correctKinds() } + proof("own-transfer", 0) { ownerNamedTransfers.run() }
+        val kinds = if (wentBackFromUpdate()) 0 else proof("statement-kinds", 0) { statementUploads.correctKinds() } +
+            proof("lender-money", 0) { transactionReconciliationService.correctMoneyFromLenders() } + proof("own-transfer", 0) { ownerNamedTransfers.run() }
         val late = proof("statement-late-message", 0) { statementUploads.meetLateMessages() }
         val expected = proof("statement-expected", 0) { expectedMovements.run() }
         val settled = payments + billers.size + unseen + covered + kinds + late + expected
@@ -1843,7 +1844,7 @@ private const val HISTORY_STARTS_BEFORE = "history_correction_attempts"
 private const val HISTORY_COPY = "history_correction_copy"
 
 /** Raised when a version changes an existing ledger by itself outside the correction: the ledger is kept once before it. */
-private const val UPDATE_CHANGES_VERSION = 2
+private const val UPDATE_CHANGES_VERSION = 3
 
 /** The last [UPDATE_CHANGES_VERSION] whose copy was made, or was not needed. */
 private const val UPDATE_COPY_VERSION = "update_copy_version"

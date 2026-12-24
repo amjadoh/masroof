@@ -91,6 +91,27 @@ class StatementUploadsTest {
         assertEquals(before, rows(c))
     }
 
+    @Test fun aFinancingAnOlderVersionWroteAsIncomeIsTheFinancingItselfAndTheUploadStillTakesItBack() = fixture { c ->
+        account(c)
+        settle(c)
+        val before = rows(c)
+        c.statementUploads.apply(c.statementUploads.preview(listOf(csv("2026-10-05,CREDIT,7000.00,INWARD TRANSFER EMKAN FINANCE", "2026-10-06,CREDIT,9000.00,TRANSFER EMKAN FINANCE PAYROLL",
+            closing = "16000.00"))))
+        val (financing, salary) = rows(c).filter { it !in before }.sortedBy { it.amount.amount }
+        assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.INCOME), listOf(financing.type, salary.type))
+        // As the older version left it: a transfer from someone.
+        val older = financing.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN, categoryId = null, merchant = null, counterparty = financing.merchant)
+        c.financialTransactionRepository.update(older)
+        c.statementJournal.update { log -> log.copy(uploads = log.uploads.map { upload -> upload.copy(added = upload.added.map {
+            if (it.id == older.id) com.baraa.masroof.data.statement.StoredMovement.of(older) else it }) }) }
+        assertEquals(1, c.statementUploads.correctKinds())
+        assertEquals(FinancialTransactionType.ADJUSTMENT to com.baraa.masroof.domain.rules.FinanceCompanyPolicy.FUNDED, rows(c).single { it.id == older.id }.let { it.type to it.categoryId })
+        assertEquals(salary, rows(c).single { it.id == salary.id })
+        assertEquals(0, c.statementUploads.correctKinds())
+        assertEquals(0, c.statementUploads.undoLast()!!.kept)
+        assertEquals(before, rows(c))
+    }
+
     /** Regression: money back that only sounded like a salary was made income. */
     @Test fun moneyReturnedStaysMoneyReturnedWhenTheSalariesAreCorrected() = fixture { c ->
         account(c)

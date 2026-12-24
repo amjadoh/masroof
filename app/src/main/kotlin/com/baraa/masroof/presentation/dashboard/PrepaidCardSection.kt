@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.PrepaidCardOverview
-import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.presentation.common.MasroofMoneyRow
 import com.baraa.masroof.presentation.common.MasroofText
 import com.baraa.masroof.presentation.locale.formatLocalizedMoney
@@ -21,9 +20,8 @@ import java.time.format.FormatStyle
 internal fun PrepaidCardSection(card: PrepaidCardOverview) {
     val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
         .withLocale(LocalConfiguration.current.locales[0]).withZone(ZoneId.systemDefault())
-    MasroofCard {
+    EntitySummaryCard(card.label(), card.bank) {
         Column(verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
-            MasroofText(card.label(), style = MaterialTheme.typography.titleMedium)
             com.baraa.masroof.presentation.common.MasroofGuidanceLabel(
                 stringResource(R.string.prepaid_card_movement), stringResource(R.string.prepaid_card_currency_hint))
             if (card.unconvertedFundingCount > 0) MasroofText(

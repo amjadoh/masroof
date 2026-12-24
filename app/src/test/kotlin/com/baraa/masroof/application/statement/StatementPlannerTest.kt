@@ -293,6 +293,14 @@ class StatementPlannerTest {
         val again = plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE"))), told)
         assertTrue(again.added.isEmpty() && again.corrected.isEmpty())
         assertAllSettled(again)
+        // A message that named nobody was income until the statement said who sent it; one that named a person stays his income.
+        val unnamed = told.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN, categoryId = null, counterparty = null)
+        val learned = plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE"))), unnamed).corrected.single().after
+        assertEquals(FinancialTransactionType.ADJUSTMENT to StatementPlanner.FUNDED_CATEGORY, learned.type to learned.categoryId)
+        assertTrue(plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE"))), unnamed.copy(counterparty = "OTHER PERSON NAME")).corrected.isEmpty())
+        // Worded as nothing at all, and a salary from the same company.
+        val rest = plan(listOf(statement(main, line(7, "300.00", "EMKAN FINANCE"), line(8, "9000.00", "TRANSFER EMKAN FINANCE PAYROLL")))).added.sortedBy { it.occurredAt }
+        assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.INCOME), rest.map { it.type })
     }
 
     @Test

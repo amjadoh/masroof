@@ -122,6 +122,7 @@ class FinanceCompanyPaymentsTest {
         event("paid-out", SNB, MessageFamily.TRANSFER_IN, "20000.00", null, MAIN, "2026-05-01T10:00:00", counterparty = LENDER)
         event("friend", SNB, MessageFamily.TRANSFER_IN, "100.00", null, MAIN, "2026-05-02T10:00:00", counterparty = "OTHER PERSON NAME")
         event("salary", SNB, MessageFamily.TRANSFER_IN, "9000.00", null, MAIN, "2026-05-03T10:00:00", counterparty = LENDER, salary = true)
+        event("payroll", SNB, MessageFamily.TRANSFER_IN, "9000.00", null, MAIN, "2026-06-03T10:00:00", counterparty = "$LENDER PAYROLL")
         // One posted as income before the rule is put right by the next full pass.
         save(event("old", SNB, MessageFamily.TRANSFER_IN, "5000.00", null, MAIN, "2026-04-01T10:00:00", counterparty = LENDER),
             FinancialTransactionType.EXTERNAL_TRANSFER_IN, null, "account:BANK_SNB:4321")
@@ -132,13 +133,33 @@ class FinanceCompanyPaymentsTest {
             assertEquals(id, FinanceCompanyPolicy.FUNDED, posted(id).categoryId)
         }
         assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, posted("friend").type)
-        assertTrue(posted("salary").type.name, posted("salary").type != FinancialTransactionType.ADJUSTMENT)
+        for (id in listOf("salary", "payroll")) assertTrue(id, posted(id).type != FinancialTransactionType.ADJUSTMENT)
         // The account has the money all the same.
         val funded = listOf(posted("paid-out"), posted("old"))
         assertEquals(java.math.BigDecimal("25000.00"), com.baraa.masroof.application.dashboard.AccountHiddenMoves.of("account:BANK_SNB:4321", funded, emptyMap()).setScale(2))
         // A second pass changes nothing.
         reconciliation.reconcileStoredEvents()
         assertEquals(funded, listOf(posted("paid-out"), posted("old")))
+    }
+
+    /** Regression: a ledger already corrected once never has a full pass again, so its older financings stayed income. */
+    @Test
+    fun aFinancingAnOlderVersionPostedAsIncomeIsPutRightWithoutAFullPass() = runBlocking {
+        suspend fun older(id: String, name: String, salary: Boolean? = null) = save(event(id, SNB, MessageFamily.TRANSFER_IN, "5000.00", null, MAIN,
+            "2026-04-01T10:00:00", counterparty = name, salary = salary), FinancialTransactionType.EXTERNAL_TRANSFER_IN, null, "account:BANK_SNB:4321")
+        older("lender", LENDER)
+        older("friend", "OTHER PERSON NAME")
+        older("salary", LENDER, salary = true)
+        older("his-word", LENDER)
+        // What the owner himself said about a message stands.
+        RoomReviewRepository(db.reviewItemDao()).run {
+            val asked = upsertRequired("his-word", com.baraa.masroof.domain.model.ReviewKind.NEEDS_REVIEW, listOf("needs_review"), Instant.EPOCH)
+            markResolved(asked.id, com.baraa.masroof.domain.model.ReviewResolutionKind.USER_EXTERNAL_TRANSFER, Instant.EPOCH, null)
+        }
+        assertEquals(1, reconciliation.correctMoneyFromLenders())
+        assertEquals(FinancialTransactionType.ADJUSTMENT to FinanceCompanyPolicy.FUNDED, posted("lender").let { it.type to it.categoryId })
+        for (id in listOf("friend", "salary", "his-word")) assertEquals(id, FinancialTransactionType.EXTERNAL_TRANSFER_IN, posted(id).type)
+        assertEquals(0, reconciliation.correctMoneyFromLenders())
     }
 
     @Test

@@ -276,8 +276,9 @@ class AutoReviewWorkflow(
                         namesMerchant = event == null || !event.merchant.isNullOrBlank(),
                         otherSidePosted = AutoReviewPolicy.isCardAdvance(message.body) && depositPosted(event?.bank?.id, message.body, message.receivedAt),
                         askAgain = review.rawSmsId in log.askAgainRawSmsIds || structure != null && structure in log.askAgainStructures,
-                        cardHoldsNoAccountMoney = event != null && event.sourceAccountRef == null &&
+                        cardHoldsNoAccountMoney = event != null &&
                             (record.details.isCreditCardSms() || event.cardRef?.let { "${it.bank.id}:${it.last4}" in offAccount } == true),
+                        accountPaid = event?.sourceAccountRef?.let { AutoReviewPolicy.namesAccount(message.body, it.maskedNumber) } == true,
                     )).let { if (it is AutoReviewDecision.Quiet) it.copy(bankId = event?.bank?.id) else it }
                 }
                 val account = events[review.rawSmsId]?.event?.let { it.sourceAccountRef ?: it.destinationAccountRef }?.maskedNumber

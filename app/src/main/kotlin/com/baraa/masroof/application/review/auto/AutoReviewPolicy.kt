@@ -83,8 +83,10 @@ data class WaitingMessage(
     val namesMerchant: Boolean = true,
     /** A move of the same amount into the owner's account at the same bank was posted within minutes. */
     val otherSidePosted: Boolean = false,
-    /** It names no account, and the card it names is a credit or a prepaid one, by the bank's word or the owner's. */
+    /** The card it names is a credit or a prepaid one, by the bank's word or the owner's. */
     val cardHoldsNoAccountMoney: Boolean = false,
+    /** The message itself names the account the money left: that account paid, whatever card is mentioned beside it. */
+    val accountPaid: Boolean = false,
 )
 
 /**
@@ -180,18 +182,28 @@ object AutoReviewPolicy {
      * money, so only what was bought, returned, charged or withdrawn with it counts here.
      */
     private fun paidOffAccount(message: WaitingMessage, folded: String): Boolean {
-        val onCard = message.cardHoldsNoAccountMoney || CREDIT_CARD.any { folded.contains(it) }
         val title = titleOf(folded)
+        val unread = message.family == null || message.family == MessageFamily.UNKNOWN
+        // The card's side of money moved to an account: the deposit has its own message.
+        if (unread && CARD_ADVANCE.any { title.contains(it) }) return true
+        if (message.accountPaid || FILLED.any { title.contains(it) }) return false
+        val onCard = message.cardHoldsNoAccountMoney || folded.lineSequence().any { namesSuchACard(it, title) }
         return when (message.family) {
             MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.FEE, MessageFamily.WITHDRAWAL -> onCard
             // A bill may be the card's own: only the card that paid says where the money came from.
             MessageFamily.BILL_PAYMENT -> message.cardHoldsNoAccountMoney
-            // The card's side of money moved to an account: the deposit has its own message.
-            null, MessageFamily.UNKNOWN -> CARD_ADVANCE.any { title.contains(it) } ||
-                onCard && BOUGHT.any { title.contains(it) } && REPAID.none { title.contains(it) }
+            null, MessageFamily.UNKNOWN -> onCard && BOUGHT.any { title.contains(it) } && REPAID.none { title.contains(it) }
             else -> false
         }
     }
+
+    /**
+     * A credit or a prepaid card on the message's own lines: the title, one that starts with the card, or one with its number.
+     * An advert at the end of a purchase names a card nobody paid with.
+     */
+    private fun namesSuchACard(line: String, title: String): Boolean =
+        (CREDIT_CARD.any { line.contains(it) } || PREPAID_CARD.containsMatchIn(line)) && OFFER_WORDS.none { line.contains(it) } &&
+            (line == title || CARD_FIRST.any { line.trimStart().startsWith(it) } || CARD_NUMBER.containsMatchIn(line))
 
     /**
      * Money in when the family says so, or the title line does. A title with no direction of its own («تحويل محلي»)
@@ -306,10 +318,16 @@ object AutoReviewPolicy {
     private val CARD_BILL = words("القيمة المستحقة على بطاقتك")
     private val CARD_ADVANCE = words("سحب من بطاقة ائتمانية")
     private val CREDIT_CARD = words("ائتمانية", "credit card")
+    /** Not a telephone line or a package paid in advance. */
+    private val PREPAID_CARD = Regex("بطاق\\S* +(?:ال)?مسبق|prepaid card")
+    private val CARD_FIRST = words("بطاق", "البطاق", "ائتمانية", "credit card", "prepaid card")
+    private val CARD_NUMBER = Regex("(?<![\\d.,])\\d{4}(?![\\d.,])")
     private val BOUGHT = words("شراء", "purchase", "عملية", "استرداد", "استرجاع", "refund")
 
-    /** A title that settles the card, or fills it, is about the account's money. */
-    private val REPAID = words("سداد", "تسديد", "شحن", "تحويل", "ايداع", "payment", "transfer", "deposit")
+    /** A title that settles the card is about the account's money. */
+    private val REPAID = words("سداد", "تسديد", "تحويل", "ايداع", "payment", "transfer", "deposit")
+    /** So is one that fills it, however it was read. */
+    private val FILLED = words("شحن", "top up", "top-up", "topup")
 
     /** «محفظة <اسم المتجر>»: a wallet named after someone else. «محفظتك» or «المحفظة» may be the account itself. */
     private val SHOP_WALLET by lazy {

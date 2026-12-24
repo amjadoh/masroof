@@ -13,8 +13,9 @@ class AutoReviewPolicyTest {
     private val unreadable = listOf("parse_review_required")
 
     private fun decide(body: String, family: MessageFamily? = MessageFamily.UNKNOWN, amount: Money? = null,
-        reasons: List<String> = unreadable, counted: Boolean = false, ignored: Boolean = false, again: Boolean = false, onCard: Boolean = false) =
-        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again, cardHoldsNoAccountMoney = onCard))
+        reasons: List<String> = unreadable, counted: Boolean = false, ignored: Boolean = false, again: Boolean = false, onCard: Boolean = false,
+        accountPaid: Boolean = false) =
+        AutoReviewPolicy.decide(WaitingMessage(reasons, family, amount, body, counted, ignored, again, cardHoldsNoAccountMoney = onCard, accountPaid = accountPaid))
 
     @Test fun noticeWithoutAmountIsSetAside() {
         assertEquals(AutoReviewDecision.Quiet(QuietReason.NO_AMOUNT, null),
@@ -145,6 +146,15 @@ class AutoReviewPolicyTest {
         assertEquals(false, quiet(decide("ايداع من بطاقة ائتمان\nمبلغ 900 SAR\nحساب1234*", onCard = true)).offAccount)
         // The card's side of money he moved to his account: the deposit's own message raises the balance, this one lowers none.
         assertTrue(quiet(decide("سحب من بطاقة ائتمانية\nمبلغ 900 SAR\nالى حساب 1234*")).offAccount)
+        // A prepaid card with no number, by its own words; a phone line paid in advance is no card.
+        assertTrue(quiet(decide("شراء انترنت\nبطاقة مسبقة الدفع\nالمبلغ: 75 SAR", family = MessageFamily.PURCHASE)).offAccount)
+        assertTrue(quiet(decide("Online purchase\nPrepaid card\nAmount: 75 SAR")).offAccount)
+        assertEquals(false, quiet(decide("شراء انترنت\nالمبلغ: 75 SAR\nلدى: باقة مسبقة الدفع", family = MessageFamily.PURCHASE)).offAccount)
+        for (family in listOf(null, MessageFamily.PURCHASE)) assertEquals("$family", false,
+            quiet(decide("شحن بطاقة مسبقة الدفع\nالمبلغ: 75 SAR", family = family, onCard = true)).offAccount)
+        // An advert at the end names a card nobody paid with, and an account the message names is the one that paid.
+        assertEquals(false, quiet(decide("شراء عبر مدى\nالمبلغ: 50 SAR\nلدى: متجر\nتقدر الحين تطلب بطاقة ائتمانية بدون رسوم", family = MessageFamily.PURCHASE)).offAccount)
+        assertEquals(false, quiet(decide("شراء عبر مدى\nمن حساب 1234\nالمبلغ: 50 SAR\nبطاقة ائتمانية بدون رسوم سنوية", family = MessageFamily.PURCHASE, accountPaid = true)).offAccount)
         // Nothing to count is nothing on a card either.
         assertEquals(false, quiet(decide("شراء انترنت\nبطاقة ائتمانية *0000\nالرصيد المتاح: 900 SAR")).offAccount)
     }

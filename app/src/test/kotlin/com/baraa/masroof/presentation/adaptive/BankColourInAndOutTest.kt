@@ -32,6 +32,7 @@ import com.baraa.masroof.application.dashboard.DailySpendingTrend
 import com.baraa.masroof.application.dashboard.DashboardSpendingTrends
 import com.baraa.masroof.application.dashboard.DebitCardOverview
 import com.baraa.masroof.application.dashboard.LoanOverview
+import com.baraa.masroof.application.dashboard.PrepaidCardOverview
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.application.dashboard.SignedMoneyAmount
@@ -51,6 +52,7 @@ import com.baraa.masroof.presentation.dashboard.EntitySummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanDetailSummaryCard
 import com.baraa.masroof.presentation.dashboard.LoanSummaryTile
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
+import com.baraa.masroof.presentation.dashboard.PrepaidCardSection
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
 import com.baraa.masroof.ui.glance.GlanceBank
@@ -104,6 +106,7 @@ class BankColourInAndOutTest {
                 "account" to { AccountPeriodSummaryCard(account, bankId = bank.id) },
                 "debit-row" to { DebitCardSummaryTile(debit, null) },
                 "debit" to { DebitCardDetailSummaryCard(debit, null) },
+                "prepaid" to { PrepaidCardSection(PrepaidCardOverview("p", bank, "0000", "بطاقة", emptyList(), emptySet())) },
                 "loan-row" to { LoanSummaryTile(loan) },
                 "loan" to { LoanDetailSummaryCard(loan) },
             )

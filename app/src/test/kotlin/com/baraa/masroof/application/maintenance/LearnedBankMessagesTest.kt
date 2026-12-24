@@ -66,7 +66,7 @@ class LearnedBankMessagesTest {
             assertEquals(others, all(c) - ofRajhi(c).map(::line).toSet())
             assertEquals("Tamara and Tabby are not read again", orders, c.paymentScheduleStore.all())
             assertEquals("nothing new waits for the owner", waiting, c.autoReviewWorkflow.needsYou().total)
-            assertTrue("the way back is the ledger this version found", c.ledgerBeforeCorrection()!!.name.startsWith("u2-"))
+            assertTrue("the way back is the ledger this version found", c.ledgerBeforeCorrection()!!.name.startsWith("u3-"))
 
             val times = asked
             c.readLearnedBanksBestEffort()

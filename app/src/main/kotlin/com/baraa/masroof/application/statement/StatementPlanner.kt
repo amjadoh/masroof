@@ -568,13 +568,18 @@ class StatementPlanner(private val zone: ZoneId) {
                     own != null -> row(line, FinancialTransactionType.SELF_TRANSFER, if (out) here else own, if (out) own else here)
                     named != null || toHimself(line) -> on(FinancialTransactionType.SELF_TRANSFER)
                     sentByHim(line) != null -> row(line, FinancialTransactionType.SELF_TRANSFER, sentByHim(line)?.from, here)
+                    fromALender(line) -> on(FinancialTransactionType.ADJUSTMENT, FUNDED_CATEGORY)
                     line.kind == StatementLineKind.OTHER -> on(if (out) FinancialTransactionType.EXPENSE else FinancialTransactionType.INCOME)
                     else -> on(if (out) FinancialTransactionType.EXTERNAL_TRANSFER_OUT else FinancialTransactionType.EXTERNAL_TRANSFER_IN)
                 }
                 StatementLineKind.PURCHASE, StatementLineKind.REFUND -> on(if (out) FinancialTransactionType.EXPENSE else FinancialTransactionType.REFUND)
             }
-            return FinanceCompanyPolicy.classify(row)
+            return FinanceCompanyPolicy.asRepayment(row)
         }
+
+        /** Money in that its line words as a plain transfer, or as nothing at all, from a finance company: the financing itself. */
+        private fun fromALender(line: StatementLine): Boolean = line.signed.signum() > 0 && !line.account.card &&
+            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isFinanceCompany(StatementLineReading.name(line.entry))
 
         private fun onAccount(tx: FinancialTransaction, line: StatementLine): FinancialTransaction =
             if (line.signed.signum() < 0) tx.copy(sourceContainerId = line.account.containerId) else tx.copy(destinationContainerId = line.account.containerId)
@@ -596,6 +601,8 @@ class StatementPlanner(private val zone: ZoneId) {
                 // Its message could only say it came in: cash of his own, or a financing paid out to him, is no income.
                 !out && line.kind == StatementLineKind.CASH_DEPOSIT && otherEnd == null && unnamed -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
                 !out && line.kind == StatementLineKind.LOAN && unnamed -> tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
+                tx.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN && otherEnd == null && unnamed && fromALender(line) ->
+                    tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
                 line.kind == StatementLineKind.CARD_PAYMENT && out && named != null ->
                     tx.copy(type = FinancialTransactionType.CREDIT_CARD_PAYMENT, destinationContainerId = named.account.containerId, categoryId = null)
                 line.kind == StatementLineKind.CASH_WITHDRAWAL && out -> tx.copy(type = FinancialTransactionType.CASH_WITHDRAWAL, destinationContainerId = null)
