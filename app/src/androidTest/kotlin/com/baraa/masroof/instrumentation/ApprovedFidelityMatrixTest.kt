@@ -66,12 +66,14 @@ class ApprovedFidelityMatrixTest {
                                 Box(Modifier.weight(1f).fillMaxWidth()) { ProductionPage(screen.value, language.value, dark.value) }
                                 if (screen.value != "onboarding") {
                                     val selected = when (screen.value) {
-                                        "home", "homeSilentBank" -> 0; "transactions", "review" -> 1
-                                        in settingsPages -> 2
+                                        "home", "homeSilentBank", "accounts", "accountDetail" -> 0
+                                        "cards", "cardDetail", "debitDetail" -> 1
+                                        "commitments", "loans", "loanDetail", "loanMenu" -> 2
+                                        "transactions", "review" -> 3
                                         else -> -1
                                     }
-                                    val labels = listOf(R.string.approved_nav_home, R.string.approved_nav_transactions, R.string.approved_nav_settings)
-                                    val icons = listOf(MasroofIcons.dashboard, MasroofIcons.recentTransactions, MasroofIcons.settings)
+                                    val labels = listOf(R.string.approved_nav_home, R.string.nav_visa, R.string.approved_commitments, R.string.approved_nav_transactions, R.string.nav_analysis)
+                                    val icons = listOf(MasroofIcons.dashboard, MasroofIcons.cardPayment, MasroofIcons.calendar, MasroofIcons.recentTransactions, MasroofIcons.analysis)
                                     MasroofBottomNavigation(labels.mapIndexed { i, label -> MasroofNavigationItem(androidx.compose.ui.res.stringResource(label), icons[i], selected == i) }, {})
                                 }
                             }
@@ -96,18 +98,11 @@ class ApprovedFidelityMatrixTest {
             assertTrue("Production page $page must render content", texts.size > 4)
             assertTrue("No Eastern digits on $page/$lang/$night", texts.none { Regex("[\u0660-\u0669\u06F0-\u06F9]").containsMatchIn(it) })
             if (page == "home") {
-                // The shortcuts sit below the fold now; unclipped bounds keep their real place in the page.
-                val cells = (0..3).map { compose.onNodeWithTag("dashboard-shortcut-$it").fetchSemanticsNode().let { node ->
+                // What is owed is one row of equal cards, starting on the side the language starts from.
+                val cells = listOf("visa", "commitments", "loans").map { compose.onNodeWithTag("home-owed-$it").fetchSemanticsNode().let { node ->
                     androidx.compose.ui.geometry.Rect(node.positionInRoot, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())) } }
-                fun sameRow(a: Int, b: Int) = kotlin.math.abs(cells[a].center.y - cells[b].center.y) < 1f
-                // Small phones wrap the strip into two rows of two; wider windows keep one row.
-                assertTrue("Shortcuts form one row or two rows of two",
-                    (1..3).all { sameRow(0, it) } || (sameRow(0, 1) && sameRow(2, 3) && cells[2].center.y > cells[0].center.y))
-                assertTrue("Shortcut order follows language", if (lang == "ar") cells.first().center.x > cells.last().center.x else cells.first().center.x < cells.last().center.x)
-                val label = AppLocaleContext.wrap(instrumentation.targetContext, lang).getString(R.string.approved_commitments)
-                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                assertTrue("Full commitment label fits on one line: $lang/$night ${layouts.single().size} ${layouts.single().layoutInput.constraints} width=${layouts.single().didOverflowWidth} height=${layouts.single().didOverflowHeight}", layouts.single().lineCount == 1 && !layouts.single().hasVisualOverflow)
+                assertTrue("One row of equal cards: $cells", cells.all { kotlin.math.abs(it.center.y - cells[0].center.y) < 1f && it.size == cells[0].size })
+                assertTrue("Their order follows language", if (lang == "ar") cells.first().center.x > cells.last().center.x else cells.first().center.x < cells.last().center.x)
             }
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             FileOutputStream(File(directory, "$page-$lang-${if (night) "dark" else "light"}.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -198,16 +193,13 @@ class ApprovedFidelityMatrixTest {
                 onSaveCustomize = {},
                 onToggleCustomizeSection = {},
                 onMoveCustomizeSection = { _, _ -> },
-                onToggleCustomizeQuickExpense = {},
-                onToggleCustomizeQuickIncome = {}
             )
             // A bank that sends no messages among the others, and money on a prepaid card beside the cash.
             "homeSilentBank" -> CompositionLocalProvider(com.baraa.masroof.presentation.statement.LocalStatementAsk provides FidelityFixtures.prepaidBesideCash()) {
                 DashboardScreen(state = FidelityFixtures.withSilentBank(financial), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
                     onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {}, onOpenLoansSummary = {},
                     onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {}, onRequestSmsPermission = {}, onOpenAppSettings = {},
-                    onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {}, onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> },
-                    onToggleCustomizeQuickExpense = {}, onToggleCustomizeQuickIncome = {})
+                    onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {}, onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> })
             }
             "transactions" -> TransactionListScreen(
                 periodLabel = periodLabel,

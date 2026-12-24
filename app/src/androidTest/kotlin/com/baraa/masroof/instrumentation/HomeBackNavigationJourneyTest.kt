@@ -2,7 +2,6 @@ package com.baraa.masroof.instrumentation
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -72,7 +71,7 @@ class HomeBackNavigationJourneyTest {
 
     private val patternsScreen = hasTestTag("pattern-open-${Bank.BANK_ALJAZIRA.id}-bank.purchase")
     private val notificationsScreen get() = heading(text(R.string.notification_center_title))
-    private val dashboardScreen get() = hasText(text(R.string.reference_shortcut_accounts)) and hasClickAction()
+    private val dashboardScreen = hasTestTag("home-cash-card")
 
     @Test fun patternTeaching_notificationsTabsAndRecreate_backReturnsToTheSameVisit() {
         awaitNode(dashboardScreen)
@@ -107,7 +106,7 @@ class HomeBackNavigationJourneyTest {
         awaitNode(patternsScreen)
 
         // 11: re-tapping the current tab restarts it at the hub; Back then leaves that fresh visit.
-        clickText(text(R.string.approved_nav_settings))
+        openSettings()
         awaitNode(hasText(text(R.string.settings_banks_title)) and hasClickAction())
         compose.onNode(patternsScreen).assertDoesNotExist()
         pressDeviceBack(compose)
@@ -137,7 +136,7 @@ class HomeBackNavigationJourneyTest {
 
     @Test fun transactionDetail_notificationsAndReviewAction_backUnwindsVisitByVisit() {
         awaitNode(dashboardScreen)
-        clickText(text(R.string.reference_shortcut_accounts))
+        click(dashboardScreen)
         clickText("3001", substring = true)
         val accountDetail = heading(text(R.string.reference_account_detail_title))
         awaitNode(accountDetail)
@@ -183,7 +182,7 @@ class HomeBackNavigationJourneyTest {
 
         // 4: a commitment opened from the Commitments screen returns there, not to Home.
         clickText(text(R.string.approved_commitments))
-        val commitments = heading(text(R.string.approved_commitments))
+        val commitments = heading(text(R.string.owed_page_title))
         awaitNode(commitments)
         clickText("Back Nav Shop A")
         awaitNode(heading(text(R.string.settings_commitment_edit_title)))
@@ -192,8 +191,8 @@ class HomeBackNavigationJourneyTest {
         pressDeviceBack(compose)
         awaitNode(dashboardScreen)
 
-        // 9: analytics stays open on the dashboard visit after notifications and Back.
-        compose.onNodeWithTag("lab-forecast-entry").performScrollTo().performClick()
+        // 9: analytics is a page of its own; notifications and Back return to it.
+        clickText(text(R.string.nav_analysis))
         val analytics = hasText(text(R.string.analysis_forecasts_tab))
         awaitNode(analytics)
         openNotifications()
@@ -201,21 +200,19 @@ class HomeBackNavigationJourneyTest {
         awaitNode(analytics)
 
         // 12: the Home tab always lands on the dashboard itself, never on a saved analytics page.
-        clickText(text(R.string.approved_nav_settings))
+        openSettings()
         clickText(text(R.string.approved_nav_home))
         awaitNode(dashboardScreen)
         compose.onNode(analytics).assertDoesNotExist()
-        compose.onNodeWithTag("lab-forecast-entry").performScrollTo().performClick()
+        clickText(text(R.string.nav_analysis))
         awaitNode(analytics)
         clickText(text(R.string.approved_nav_home))
         awaitNode(dashboardScreen)
         compose.onNode(analytics).assertDoesNotExist()
 
-        // An analytics alert (system notification tap) opens even while a dashboard transaction detail is open.
-        // The payment-dates timeline also names this shop now; the step is about the transaction row.
-        click(hasText("Back Nav Shop", substring = true) and hasClickAction() and SemanticsMatcher("not a payment date") {
-            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("due-row-") != true
-        })
+        // An analytics alert (system notification tap) opens even while a transaction detail is open.
+        clickText(text(R.string.approved_nav_transactions))
+        clickText("Back Nav Shop", substring = true)
         awaitNode(heading(text(R.string.transaction_detail_title)))
         compose.runOnUiThread { AnalyticsNavigation.open("settings") }
         awaitNode(hasText(text(R.string.lab_analysis_budget_section)))
@@ -225,7 +222,7 @@ class HomeBackNavigationJourneyTest {
         awaitNode(dashboardScreen)
 
         // 6: a review example opened from message learning returns to that same settings page.
-        clickText(text(R.string.approved_nav_settings))
+        openSettings()
         clickText(text(R.string.analysis_learning_settings))
         clickText(text(R.string.personal_review_open, 1))
         clickText("Message 1 ·", substring = true)
@@ -254,7 +251,7 @@ class HomeBackNavigationJourneyTest {
 
         // A change made while Settings covers the detail shows as soon as Back returns to it.
         // A plain write sends no maintenance signal, so only the reload on leaving Settings can show it.
-        clickText(text(R.string.approved_nav_settings))
+        openSettings()
         awaitNode(settingsHub)
         runBlocking {
             val repository = TestRuntime.container(InstrumentationRegistry.getInstrumentation().targetContext).financialTransactionRepository
@@ -297,7 +294,7 @@ class HomeBackNavigationJourneyTest {
         awaitNode(reviewDetail)
 
         // Recreating the activity with an alert's launch intent must not open the alert again over Settings.
-        clickText(text(R.string.approved_nav_settings))
+        openSettings()
         awaitNode(settingsHub)
         compose.runOnUiThread { compose.activity.intent.putExtra("lab_analysis_alert", "settings") }
         repeat(2) {
@@ -310,8 +307,11 @@ class HomeBackNavigationJourneyTest {
         awaitNode(reviewDetail)
     }
 
+    /** Settings is the gear in the header on every page. */
+    private fun openSettings() = click(hasContentDescription(text(R.string.dashboard_open_settings)) and hasClickAction())
+
     private fun openPatterns() {
-        clickText(text(R.string.approved_nav_settings))
+        openSettings()
         clickText(text(R.string.settings_banks_title))
         // The row shows the catalog display name, which stays Arabic in every locale.
         click((hasText("بنك الجزيرة") or hasText(text(R.string.bank_aljazira))) and hasClickAction())

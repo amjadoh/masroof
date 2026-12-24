@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,7 +28,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import androidx.compose.runtime.*
-import com.baraa.masroof.presentation.analytics.LocalLabAnalyticsCardsEnabled
 
 /** Real source UI + real ViewModels + scanner + Room; only the device inbox is a fixture. */
 @RunWith(AndroidJUnit4::class)
@@ -53,7 +51,6 @@ class ReplicaSetupJourneyTest {
         lateinit var settings: SettingsViewModel
         lateinit var statement: StatementUploadViewModel
         lateinit var notifications: NotificationCenterViewModel
-        var analyticsVisible by mutableStateOf(true)
         try {
             compose.runOnUiThread {
                 onboarding = ViewModelProvider(store,onboardingViewModelFactory(container,container.onboardingPreferencesRepository){true})[OnboardingViewModel::class.java]
@@ -63,10 +60,10 @@ class ReplicaSetupJourneyTest {
                 statement = ViewModelProvider(store,statementUploadViewModelFactory(container.statementUploads))[StatementUploadViewModel::class.java]
                 notifications = ViewModelProvider(store,notificationCenterViewModelFactory(container,{true}))[NotificationCenterViewModel::class.java]
             }
-            compose.setContent { CompositionLocalProvider(LocalLabAnalyticsCardsEnabled provides analyticsVisible) { MasroofTheme {
+            compose.setContent { MasroofTheme {
                 MasroofRoot(onboarding,dashboard,review,settings,statement,notifications,
                     onRequestPermissions = {},onOpenAppSettings = {},onLocaleChanged = {},onRequestExport = {},onRequestImport = {},onRequestExportLogs = {},onRequestRestoreBackup = {})
-            } } }
+            } }
             click(R.string.reference_start_setup)
             compose.waitUntil(20_000) { onboarding.uiState.value.bankCatalog != null }
             compose.onNodeWithTag("import-bank-${com.baraa.masroof.domain.model.Bank.BANK_ALJAZIRA.id}").performScrollTo().performClick()
@@ -102,19 +99,6 @@ class ReplicaSetupJourneyTest {
             assertTrue(dashboard.uiState.value.ownedAccounts.isNotEmpty())
             assertTrue(dashboard.uiState.value.creditFacilities?.hasContent == true)
             screenshot("03-dashboard-with-data")
-            val before = mutableListOf<Long>(); val after = mutableListOf<Long>()
-            repeat(8) { iteration ->
-                for (enabled in listOf(false, true)) {
-                    val start = System.nanoTime()
-                    compose.runOnUiThread { analyticsVisible = enabled }
-                    compose.waitForIdle()
-                    if (iteration >= 2) (if (enabled) after else before).add((System.nanoTime() - start) / 1_000_000)
-                }
-            }
-            File(host.getExternalFilesDir(null),"analytics-home-render-times.txt").writeText(
-                "Same device, same persisted data, same generated Home. Two warmups; six samples per case.\n" +
-                "Baseline without additive forecast card (ms): $before\nWith forecast card (ms): $after\n" +
-                "Measures recomposition through Compose idle, including test synchronization; not startup latency. Training is independent background work.\n")
             runBlocking {
                 val oldDay = container.dashboardPeriodWorkflow.currentPeriod().startDate.minusDays(1)
                 val source = container.financialTransactionRepository.listAll().firstOrNull()?.sourceContainerId
@@ -125,9 +109,7 @@ class ReplicaSetupJourneyTest {
                 container.analytics.request(); container.analytics.refresh()
             }
             compose.waitUntil(30_000) { !container.analytics.state.value.updating && container.analytics.state.value.snapshot?.quality?.excluded?.values?.flatten()?.contains("analytics-prior-payment") == true }
-            compose.onNodeWithTag("lab-forecast-entry").performScrollTo()
-            screenshot("03b-dashboard-forecast-entry")
-            compose.onNodeWithTag("lab-forecast-entry").performClick()
+            click(R.string.nav_analysis)
             compose.onNodeWithText(text(R.string.lab_analysis_title)).assertIsDisplayed()
             click(R.string.analysis_forecasts_tab)
             compose.onNodeWithText(text(R.string.analysis_forecasts_tab)).assertIsSelected()
@@ -164,7 +146,7 @@ class ReplicaSetupJourneyTest {
             back()
             compose.onNodeWithText(text(R.string.analysis_forecasts_tab)).assertIsSelected()
             back()
-            compose.onNodeWithTag("lab-forecast-entry").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("home-cash-card").assertIsDisplayed()
             // Analytics settings opened from the existing center return to that center on Cancel.
             compose.onNode(hasContentDescription("unread notification", substring = true) or
                 hasContentDescription(text(R.string.notification_center_title))).performClick()
@@ -178,7 +160,7 @@ class ReplicaSetupJourneyTest {
             screenshot("04-transactions")
             click(R.string.approved_nav_transactions); click(R.string.approved_nav_review)
             screenshot("05-review")
-            click(R.string.approved_nav_settings)
+            compose.onNodeWithContentDescription(text(R.string.dashboard_open_settings)).performClick()
             screenshot("06-settings")
             click(R.string.settings_banks_title)
             val bankName = settings.uiState.value.bankCatalog!!.banks.single { it.bankId == com.baraa.masroof.domain.model.Bank.BANK_ALJAZIRA.id }.displayName ?: text(R.string.bank_aljazira)

@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.room.withTransaction
@@ -128,13 +127,14 @@ class AnalyticsJourneyTest {
                 CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config, LocalAnalyticsWorkflow provides workflow,
                     LocalActivityResultRegistryOwner provides registryOwner) {
                     MasroofTheme(darkTheme = dark) { MasroofScreenBackground {
-                        if (open) AnalyticsRoute(onBack = { open = false }, onOpenTransaction = {}) else ForecastCard { open = true }
+                        if (open) AnalyticsRoute(onBack = { open = false }, onOpenTransaction = {})
                     } }
                 }
             } }
             for (language in listOf("ar", "en")) for (isDark in listOf(false, true)) {
                 compose.runOnUiThread { locale = language; dark = isDark; open = false }
-                compose.onNodeWithTag("lab-forecast-entry").assertIsDisplayed().performClick()
+                compose.waitForIdle()
+                compose.runOnUiThread { open = true }
                 compose.onNodeWithText(text(R.string.lab_analysis_title, language)).assertIsDisplayed()
                 screen("$language-${if (isDark) "dark" else "light"}-purchases")
                 compose.onNodeWithText(text(R.string.lab_analysis_need_data, language)).assertDoesNotExist()

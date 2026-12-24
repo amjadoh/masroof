@@ -73,11 +73,12 @@ class SummaryTransactionBackNavigationTest {
     @Test fun madaTransactionBack_restoresCardAndScroll() = checkJourney(account = false, mada = true)
 
     private fun checkJourney(account: Boolean, mada: Boolean = false) {
-        val summary = if (account) R.string.dashboard_accounts_summary_screen_title else R.string.dashboard_cards_summary_screen_title
+        // The Visa page is titled like its tab; the title is the one that is not a button.
+        val summary = hasText(text(if (account) R.string.dashboard_accounts_summary_screen_title else R.string.nav_visa)) and !hasClickAction()
         val detail = if (account) R.string.reference_account_detail_title else R.string.reference_card_detail_title
         val detailHeading = hasText(text(detail)) and !hasClickAction()
         val merchant = "Navigation ${if (account || mada) "Debit" else "Credit"} H"
-        awaitText(text(R.string.reference_shortcut_accounts))
+        awaitNode(hasTestTag("home-cash-card"))
         openSummary(account)
         if (mada) clickText(text(R.string.reference_mada_tab))
         val suffix = if (account) "3001" else if (mada) "2210" else "7271"
@@ -108,34 +109,33 @@ class SummaryTransactionBackNavigationTest {
         }
 
         pressDeviceBack(compose)
-        compose.onNodeWithText(text(summary)).assertIsDisplayed()
+        compose.onNode(summary).assertIsDisplayed()
         pressDeviceBack(compose)
         openSummary(account)
-        compose.onNodeWithText(text(summary)).assertIsDisplayed()
+        compose.onNode(summary).assertIsDisplayed()
         compose.onNode(detailHeading).assertDoesNotExist()
     }
 
-    private fun openSummary(account: Boolean) = clickText(text(
-        if (account) R.string.reference_shortcut_accounts else R.string.reference_shortcut_cards,
-    ))
+    private fun openSummary(account: Boolean) =
+        if (account) click(hasTestTag("home-cash-card")) else clickText(text(R.string.nav_visa))
 
     private fun text(id: Int): String = compose.activity.getString(id)
 
-    private fun awaitText(value: String) {
-        compose.waitUntil(30_000) {
-            compose.onAllNodesWithText(value).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
-        }
-    }
-
-    private fun clickText(value: String, substring: Boolean = false) {
-        val target = hasText(value, substring = substring) and hasClickAction()
+    private fun awaitNode(target: SemanticsMatcher) {
         compose.waitUntil(30_000) {
             compose.onAllNodes(target).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
-        // Dashboard data loads asynchronously and can move a shortcut after scrolling.
+    }
+
+    private fun clickText(value: String, substring: Boolean = false) = click(hasText(value, substring = substring) and hasClickAction())
+
+    private fun click(target: SemanticsMatcher) {
+        awaitNode(target)
+        val node = compose.onAllNodes(target).onFirst()
+        // Dashboard data loads asynchronously and can move a card after scrolling, and a tab sits outside any scroll.
         // Navigate through the identified action; transaction rows below still receive real taps.
-        compose.onAllNodes(target).onFirst().performScrollTo().assertIsEnabled()
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+        runCatching { node.performScrollTo() }
+        node.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.waitForIdle()
     }
 

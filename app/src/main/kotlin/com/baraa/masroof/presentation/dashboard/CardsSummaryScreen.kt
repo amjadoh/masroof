@@ -58,6 +58,8 @@ internal fun CardsSummaryPages(
     // The card that was tapped is chosen from the first frame: choosing it in an effect showed the list for a moment first.
     var selectedCardKey by rememberSaveable { mutableStateOf(initialSelectedCardKey) }
     var selectedDebitKey by rememberSaveable { mutableStateOf(initialSelectedDebitKey) }
+    // Only the card this visit was opened for backs out to where it was tapped; one picked on this page returns to the page.
+    var openedForOne by rememberSaveable { mutableStateOf(initialSelectedCardKey != null || initialSelectedDebitKey != null) }
     val followedFacilities = state.followedCreditFacilities()
     val cardNetworks = state.ownedCards.associate { CardOwnershipKey.of(it) to it.cardNetwork }
 
@@ -65,10 +67,12 @@ internal fun CardsSummaryPages(
         when {
             initialSelectedCardKey != null -> {
                 selectedCardKey = initialSelectedCardKey
+                openedForOne = true
                 onInitialSelectionConsumed()
             }
             initialSelectedDebitKey != null -> {
                 selectedDebitKey = initialSelectedDebitKey
+                openedForOne = true
                 onInitialSelectionConsumed()
             }
         }
@@ -84,7 +88,7 @@ internal fun CardsSummaryPages(
     }
 
     fun clearDetailSelection() {
-        if (detailBackExitsSummary) {
+        if (detailBackExitsSummary && openedForOne) {
             onBack()
         } else {
             selectedDebitKey = null
