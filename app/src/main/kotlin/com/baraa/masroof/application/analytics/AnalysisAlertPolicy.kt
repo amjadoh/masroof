@@ -4,8 +4,9 @@ import com.baraa.masroof.data.analytics.AnalysisAlertRow
 import com.baraa.masroof.data.analytics.AnalysisPreferencesRow
 
 internal object AnalysisAlertPolicy {
+    /** A coming payment is not among them: the notification about payments already reminds of it, and each payment has one. */
     fun eligibleForPhone(row: AnalysisAlertRow, snapshot: AnalysisSnapshot, prefs: AnalysisPreferencesRow, now: Long): Boolean =
-        prefs.phone && !snapshot.quality.blocked && !row.resolved && row.confirmed && !row.read && row.lastNotified == 0L &&
+        prefs.phone && row.kind != "DUE" && !snapshot.quality.blocked && !row.resolved && row.confirmed && !row.read && row.lastNotified == 0L &&
             row.snoozedUntil <= now && row.sourceHash == snapshot.sourceHash && now - snapshot.issuedAt in 0..(6 * 3600_000L) &&
             (row.kind != "BUDGET" || (prefs.enabledAt > 0 && now - prefs.enabledAt >= 7 * 24 * 3600_000L))
     fun evaluate(snapshot: AnalysisSnapshot, candidates: List<AnalysisCandidate>, previous: List<AnalysisAlertRow>,

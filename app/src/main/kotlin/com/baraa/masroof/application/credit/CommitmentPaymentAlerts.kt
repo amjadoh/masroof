@@ -18,6 +18,7 @@ import com.baraa.masroof.application.dashboard.CommitmentDashboardRow
 import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
 import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.CommitmentDues
+import com.baraa.masroof.application.dashboard.CreditFacilityOverview
 import com.baraa.masroof.application.dashboard.DashboardOverview
 import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.core.money.Currency
@@ -27,30 +28,44 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
- * Two alerts about a payment, each shown once and taken down by itself:
- * - in the [SHORT_DAYS] days before its date, when the money in the accounts does not cover it; several such payments make
+ * The one notification about payments, each payment in one line of it:
+ * - its reminder, before its date and on the day ([CommitmentDueReminders], [CardDueReminders]);
+ * - in the [SHORT_DAYS] days before its date, that the money in the accounts does not cover it; several such payments make
  *   one alert that says what is missing for all of them;
  * - "was it taken?" in the [ASK_DAYS] days after its date, when no debit message arrived.
  *
- * Both go away as soon as the debit is recorded (the row is paid), and the first also when the balance covers it again.
+ * Each of these is told once, with a sound. Whatever else changes is written in its place without one: a day less to go, or
+ * a date that passed. A line goes as soon as its debit is recorded (the row is paid), and the notification with the last one.
  */
 object CommitmentPaymentAlerts {
     const val SHORT_DAYS = 5L
     const val ASK_DAYS = 10L
     private const val CHANNEL = "masroof_payment_alerts"
     private const val TAG = "masroof-payment-alert"
+    private const val ID = 1
     private const val PREFS = "commitment_payment_alerts"
     private const val ACTIVE = "active"
 
-    enum class Kind { SHORT_BALANCE, ASK_TAKEN }
+    /** In the order they speak for a payment that has more than one. */
+    enum class Kind { DUE, CARD_STATEMENT, CARD_CLOSES, ASK_TAKEN, LATE, SHORT_BALANCE }
 
-    data class Alert(val key: String, val kind: Kind, val name: String, val amount: BigDecimal, val payBy: LocalDate,
+    data class Alert(val key: String, val kind: Kind,
+        /** Of the payment; of a card's own reminder, the card's last digits. */
+        val name: String,
+        val amount: BigDecimal, val payBy: LocalDate,
         /** For [Kind.SHORT_BALANCE]: what the accounts hold against this payment and the ones before it. */
         val available: BigDecimal? = null,
         /** The payments of one alert for several, in order; [amount] is then what is missing for all, and [payBy] the first date. */
-        val payments: List<Alert> = emptyList())
+        val payments: List<Alert> = emptyList(),
+        val currency: String = Currency.SAR.name) {
+        /** Which payment it is about: [key] without what it says about it. */
+        val payment: String get() = paymentOf(key)
+    }
+
+    private fun paymentOf(key: String): String = key.substringAfter(':')
 
     /**
      * The alerts that hold on [today]. Money is counted in riyals only. A payment is short when the payments due up
@@ -104,7 +119,20 @@ object CommitmentPaymentAlerts {
         listOf(Alert("short:" + short.joinToString("+") { it.key.removePrefix("short:") }, Kind.SHORT_BALANCE, "", missing.setScale(2, RoundingMode.HALF_EVEN),
             short.first().payBy, total.setScale(2, RoundingMode.HALF_EVEN), short))
 
-    /** What to post and what to take down, given the alerts already on screen ([active]). */
+    /** The day's reminders. A commitment's is told before its date and again on it, a card's once. */
+    private fun reminders(facilities: List<CreditFacilityOverview>, rows: List<CommitmentDashboardRow>, today: LocalDate): List<Alert> =
+        CommitmentDueReminders.due(rows, today).map {
+            Alert("${if (it.today) "day" else "soon"}:${it.key.substringBeforeLast(':')}", Kind.DUE, it.name, it.amount, it.payBy, currency = it.currency)
+        } + CardDueReminders.due(facilities, today).map {
+            Alert("card:${it.key}", if (it.statement) Kind.CARD_STATEMENT else Kind.CARD_CLOSES, it.last4, it.amount, it.payBy)
+        }
+
+    /** Payments not recorded after their date: a line already on the screen stays, and only says that the day has passed. */
+    private fun late(rows: List<CommitmentDashboardRow>, today: LocalDate): List<Alert> = CommitmentDues.unique(rows, today)
+        .filter { it.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT && (it.daysUntil ?: 0L) in -ASK_DAYS..-1L }
+        .map { Alert("late:${it.key}:${it.dueDate}", Kind.LATE, it.name, it.amount.amount, it.dueDate!!, currency = it.amount.currency.name) }
+
+    /** What to post and what to take down, given the alerts already told ([active]). */
     data class Change(val post: List<Alert>, val cancel: Set<String>, val active: Set<String>)
 
     fun change(current: List<Alert>, active: Set<String>, postNew: Boolean): Change {
@@ -114,76 +142,111 @@ object CommitmentPaymentAlerts {
         return Change(post, cancel, (active - cancel) + post.map { it.key })
     }
 
-    /** True while an alert is on screen: only then is a pass after a new message worth its cost. */
+    /** True while the notification is on the screen: only then is a pass after a new message worth its cost. */
     fun hasActive(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(ACTIVE, emptySet()).orEmpty().isNotEmpty()
+        context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == TAG }
 
     /**
-     * Reads the current period and brings the notifications in step. [postNew] is false after a new message: a
-     * debit that just arrived takes its alert down at once, while new alerts wait for the morning check.
+     * Reads the current period and brings the notification in step. [postNew] is false after a new message: a debit that
+     * just arrived takes its line away at once, while anything new to tell waits for the morning check.
      */
     suspend fun refresh(context: Context, postNew: Boolean, loadOverview: suspend (FinancialPeriod) -> DashboardOverview) {
         val today = LocalDate.now(ZoneId.systemDefault())
+        // The coming days may reach into the next salary period: its commitments come with the current one.
         val overview = loadOverview(FinancialPeriodPolicy.periodContaining(today))
-        publish(context, overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows, overview.accountBalances, today, postNew)
+        publish(context, overview.creditFacilities.facilities, overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
+            overview.accountBalances, today, postNew)
     }
 
-    fun publish(context: Context, rows: List<CommitmentDashboardRow>, balances: List<AccountBalance>, today: LocalDate,
-        postNew: Boolean = true) {
+    fun publish(context: Context, facilities: List<CreditFacilityOverview>, rows: List<CommitmentDashboardRow>, balances: List<AccountBalance>,
+        today: LocalDate, postNew: Boolean = true) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val active = prefs.getStringSet(ACTIVE, emptySet()).orEmpty().toSet()
-        val change = change(alerts(rows, balances, today), active, postNew)
-        val manager = NotificationManagerCompat.from(context)
-        change.cancel.forEach { manager.cancel(TAG, it.hashCode()) }
-        val posted = if (change.post.isEmpty() || !canPost(context)) emptySet() else post(context, manager, change.post)
-        prefs.edit().putStringSet(ACTIVE, (change.active - change.post.map { it.key }.toSet()) + posted).apply()
+        val before = active.mapTo(hashSetOf(), ::paymentOf)
+        val late = late(rows, today).filter { it.payment in before }
+        val alerts = alerts(rows, balances, today)
+        val current = alerts.flatMap { it.payments.ifEmpty { listOf(it) } } + reminders(facilities, rows, today) + late
+        val change = change(current, active + late.map { it.key }, postNew && canPost(context))
+        val told = change.active.mapTo(hashSetOf(), ::paymentOf)
+        val lines = current.filter { it.payment in told }.groupBy { it.payment }.values.map(::Line)
+            .sortedWith(compareBy<Line>({ it.said.payBy < today }, { it.said.payBy }))
+        if (lines.isEmpty()) NotificationManagerCompat.from(context).cancel(TAG, ID)
+        else if (change.post.isNotEmpty() || hasActive(context)) {
+            val together = alerts.firstOrNull { it.payments.isNotEmpty() }?.takeIf { all -> all.payments.all { it.payment in told } }
+            // Not shown, so it was not told: the next morning tries again.
+            if (!show(context, lines, together, today, news = change.post.isNotEmpty())) return
+        }
+        prefs.edit().putStringSet(ACTIVE, change.active).apply()
     }
 
-    /** Whether the phone would show an alert now: the permission, and the app's switch in the phone's settings. */
+    /** One payment on the screen: the alert its line is written from, and the one that says the money does not cover it. */
+    private class Line(alerts: List<Alert>) {
+        val said: Alert = alerts.minBy { it.kind }
+        val short: Alert? = alerts.firstOrNull { it.kind == Kind.SHORT_BALANCE }
+    }
+
+    /** Whether the phone would show an alert now: the permission, and the switches of the app and of its payments in the phone's settings. */
     fun canPost(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    private fun post(context: Context, manager: NotificationManagerCompat, alerts: List<Alert>): Set<String> {
+    /** [together] is the one alert for all that is short, when all of it is in [lines]. [news] makes the sound. */
+    private fun show(context: Context, lines: List<Line>, together: Alert?, today: LocalDate, news: Boolean): Boolean {
+        fun figure(amount: BigDecimal?) = (amount ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()
+        fun money(amount: BigDecimal?, currency: String = Currency.SAR.name) = "${figure(amount)} $currency"
+        fun text(line: Line): String = with(line.said) {
+            val left = ChronoUnit.DAYS.between(today, payBy).toInt()
+            val sum = money(amount, currency)
+            val text = when (kind) {
+                Kind.DUE -> if (left == 0) context.getString(R.string.commitment_reminder_today, name, sum)
+                    else context.resources.getQuantityString(R.plurals.commitment_reminder_soon, left, name, sum, left)
+                Kind.CARD_STATEMENT -> context.getString(if (left == 0) R.string.cc_reminder_statement_today else R.string.cc_reminder_statement_tomorrow, figure(amount), name)
+                Kind.CARD_CLOSES -> context.getString(if (left == 0) R.string.cc_reminder_today else R.string.cc_reminder_tomorrow, figure(amount), name)
+                Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_text, name, sum, payBy.toString())
+                Kind.LATE -> context.getString(R.string.payment_alert_late_line, name, sum, payBy.toString())
+                Kind.SHORT_BALANCE -> context.getString(R.string.payment_alert_short_line, name, sum, payBy.toString())
+            }
+            // Where every line is short the title says it for all of them.
+            if (line.short != null && lines.any { it.short == null }) "$text ${context.getString(R.string.payment_alert_short_note)}" else text
+        }
+        val title = when {
+            together != null -> context.getString(R.string.payment_alert_short_many_title, money(together.amount), together.payBy.toString())
+            lines.all { it.short != null } -> context.getString(R.string.payment_alert_short_title)
+            lines.size > 1 -> if (lines.last().said.payBy < today) context.getString(R.string.home_upcoming_title) else context.getString(R.string.commitment_reminder_many, lines.size)
+            else -> with(lines.single().said) {
+                when (kind) {
+                    Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_title, name)
+                    Kind.CARD_STATEMENT, Kind.CARD_CLOSES -> context.getString(R.string.cc_reminder_title)
+                    Kind.LATE -> context.getString(R.string.home_upcoming_title)
+                    Kind.DUE, Kind.SHORT_BALANCE -> context.getString(R.string.commitment_reminder_title)
+                }
+            }
+        }
+        val held = (together ?: lines.firstNotNullOfOrNull { it.short })?.let { context.getString(R.string.payment_alert_short_held, money(it.available)) }
+        val texts = lines.map(::text) + listOfNotNull(held)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, context.getString(R.string.payment_alert_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val posted = linkedSetOf<String>()
-        for (alert in alerts) {
-            val amount = "${alert.amount.setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR"
-            fun riyals(value: BigDecimal?) = "${(value ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR"
-            val (title, text) = if (alert.payments.isNotEmpty()) context.getString(R.string.payment_alert_short_many_title, riyals(alert.amount), alert.payBy.toString()) to
-                (alert.payments.map { context.getString(R.string.payment_alert_short_many_line, it.name, riyals(it.amount), it.payBy.toString()) } +
-                    context.getString(R.string.payment_alert_short_many_held, riyals(alert.available))).joinToString("\n")
-            else when (alert.kind) {
-                Kind.SHORT_BALANCE -> context.getString(R.string.payment_alert_short_title) to context.getString(
-                    R.string.payment_alert_short_text, alert.name, amount, alert.payBy.toString(),
-                    "${(alert.available ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN).toPlainString()} SAR")
-                Kind.ASK_TAKEN -> context.getString(R.string.payment_alert_ask_title, alert.name) to context.getString(
-                    R.string.payment_alert_ask_text, alert.name, amount, alert.payBy.toString())
-            }
-            val intent = Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pending = PendingIntent.getActivity(context, alert.key.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val notification = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .build()
-            try {
-                manager.notify(TAG, alert.key.hashCode(), notification)
-                posted += alert.key
-            } catch (_: SecurityException) {
-                break
-            }
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(texts.first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texts.joinToString("\n")))
+            .setContentIntent(PendingIntent.getActivity(context, TAG.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setOnlyAlertOnce(!news)
+            .setAutoCancel(true)
+            .build()
+        return try {
+            NotificationManagerCompat.from(context).notify(TAG, ID, notification)
+            true
+        } catch (_: SecurityException) {
+            false
         }
-        return posted
     }
 }

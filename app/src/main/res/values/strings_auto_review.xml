@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Commitment reminders (CommitmentDueReminders) -->
-    <string name="commitment_reminder_channel">تذكير مواعيد الالتزامات</string>
     <string name="commitment_reminder_title">موعد سداد قريب</string>
     <plurals name="commitment_reminder_soon">
         <item quantity="zero">%1$s: موعده اليوم، المبلغ %2$s.</item>

@@ -76,6 +76,9 @@ data class CreditFacilityOverview(
 
     val primaryLast4: String get() = primary.last4
 
+    /** The key of its due among the commitments; with [closing], of what was bought after the statement and is due that day. */
+    fun dueKey(closing: LocalDate? = null): String = "credit:${bank.id}:$primaryLast4" + closing?.let { "#$it" }.orEmpty()
+
     private val cardContainerIds: Set<String> by lazy {
         allCards.map { FinancialContainerIdFactory.cardId(it.bank, it.last4) }.toSet()
     }

@@ -138,6 +138,14 @@ class AnalyticsPersistenceTest {
         assertFalse(AnalysisAlertPolicy.eligibleForPhone(row.copy(sourceHash = "old"), s, prefs, s.issuedAt))
         assertFalse(AnalysisAlertPolicy.eligibleForPhone(row, s, prefs, s.issuedAt + 7 * HOUR))
     }
+    /** Regression: the notification about payments and the analysis both reminded of the same payment. */
+    @Test fun aComingPaymentIsLeftToTheNotificationAboutPayments() {
+        val s = snapshot()
+        val prefs = AnalysisPreferencesRow(phone = true, enabledAt = 1)
+        val row = AnalysisAlertRow("one", "PAYMENT", "", 500, 1, s.issuedAt, confirmed = true, sourceHash = s.sourceHash)
+        assertTrue(AnalysisAlertPolicy.eligibleForPhone(row, s, prefs, s.issuedAt))
+        assertFalse(AnalysisAlertPolicy.eligibleForPhone(row.copy(kind = "DUE"), s, prefs, s.issuedAt))
+    }
     @Test fun refundsMayMakeNetActualsAndForecastsNegativeWithoutCreatingNegativeDomainMoney() {
         val s = snapshot().copy(actual = -5000, remaining = 100, total = -4900, lower = -5000, upper = -4800)
         val row = AnalysisSnapshotRow("refund", s.sourceHash, s.issuedAt, AnalyticsJson.format.encodeToString(s))

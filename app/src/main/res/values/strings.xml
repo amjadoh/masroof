@@ -781,7 +781,6 @@
     <string name="cc_setup_hint">أدخلها مرة وحدة لهالبطاقة: الحد عشان يحسب المستحق، ويوم إقفال الكشف عشان يذكّرك تسدد قبله بيوم.</string>
     <string name="dashboard_account_main">الحساب الرئيسي</string>
     <string name="commitment_overdraft_label">مستحق متأخر • %1$s</string>
-    <string name="cc_reminder_channel">تذكير سداد البطاقات</string>
     <string name="cc_reminder_title">سداد البطاقة الائتمانية</string>
     <string name="cc_reminder_tomorrow">كشف البطاقة %2$s ينقفل بكرة. سدّد %1$s ر.س اليوم.</string>
     <string name="cc_reminder_today">كشف البطاقة %2$s ينقفل اليوم. سدّد %1$s ر.س قبل نهاية اليوم.</string>
@@ -861,9 +860,10 @@
     <string name="payment_alert_channel">تنبيهات السداد</string>
     <string name="payment_alert_short_title">الرصيد ما يكفي لدفعة قريبة</string>
     <string name="payment_alert_short_many_title">ينقصك %1$s لدفعات أولها %2$s</string>
-    <string name="payment_alert_short_many_line">%1$s: %2$s موعدها %3$s</string>
-    <string name="payment_alert_short_many_held">المتوفر في حساباتك %1$s</string>
-    <string name="payment_alert_short_text">%1$s: %2$s موعدها %3$s، والمتوفر في حساباتك %4$s.</string>
+    <string name="payment_alert_short_line">%1$s: %2$s موعدها %3$s.</string>
+    <string name="payment_alert_short_note">الرصيد ما يكفي.</string>
+    <string name="payment_alert_short_held">المتوفر في حساباتك %1$s.</string>
+    <string name="payment_alert_late_line">%1$s: %2$s كان موعدها %3$s.</string>
     <string name="payment_alert_ask_title">انخصمت دفعة %1$s؟</string>
     <string name="payment_alert_ask_text">%1$s: %2$s كان موعدها %3$s وما وصلت رسالة خصمها. لو انخصمت، افتح الالتزامات واختر «دفعت القسط» من النقاط الثلاث.</string>
 </resources>

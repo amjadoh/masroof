@@ -765,7 +765,6 @@
     <string name="cc_setup_hint">Enter them once for this card: the limit to work out what you owe, and the statement closing day so you are reminded to pay the day before.</string>
     <string name="dashboard_account_main">Main account</string>
     <string name="commitment_overdraft_label">Overdue • %1$s</string>
-    <string name="cc_reminder_channel">Card payment reminders</string>
     <string name="cc_reminder_title">Credit card payment</string>
     <string name="cc_reminder_tomorrow">Card %2$s statement closes tomorrow. Pay SAR %1$s today.</string>
     <string name="cc_reminder_today">Card %2$s statement closes today. Pay SAR %1$s before the day ends.</string>
@@ -833,9 +832,10 @@
     <string name="payment_alert_channel">Payment alerts</string>
     <string name="payment_alert_short_title">Balance does not cover an upcoming payment</string>
     <string name="payment_alert_short_many_title">You are %1$s short for payments from %2$s</string>
-    <string name="payment_alert_short_many_line">%1$s: %2$s is due on %3$s</string>
-    <string name="payment_alert_short_many_held">Your accounts hold %1$s</string>
-    <string name="payment_alert_short_text">%1$s: %2$s is due on %3$s, and your accounts hold %4$s.</string>
+    <string name="payment_alert_short_line">%1$s: %2$s is due on %3$s.</string>
+    <string name="payment_alert_short_note">The balance does not cover it.</string>
+    <string name="payment_alert_short_held">Your accounts hold %1$s.</string>
+    <string name="payment_alert_late_line">%1$s: %2$s was due on %3$s.</string>
     <string name="payment_alert_ask_title">Was the %1$s payment taken?</string>
     <string name="payment_alert_ask_text">%1$s: %2$s was due on %3$s and no debit message arrived. If it was taken, open commitments and choose “I paid the installment” from its three dots.</string>
 </resources>

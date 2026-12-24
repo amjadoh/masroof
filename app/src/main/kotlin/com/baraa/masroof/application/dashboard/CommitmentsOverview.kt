@@ -371,7 +371,7 @@ object CommitmentsOverviewBuilder {
         creditFacilities.facilities.mapNotNull { facility ->
             val due = facility.beforeClose?.takeIf { isStatementDueInPeriod(it, salaryPeriod, zoneId) } ?: return@mapNotNull null
             CommitmentDashboardRow(
-                key = "credit:${facility.bank.id}:${facility.primaryLast4}#${due.dueDate}",
+                key = facility.dueKey(closing = due.dueDate),
                 source = CommitmentDashboardSource.CREDIT_CARD,
                 displayName = names.afterStatement(names.card(facility.bank, facility.primaryLast4)),
                 amount = due.amount,
@@ -391,7 +391,7 @@ object CommitmentsOverviewBuilder {
                 sarEquivalents = sarEquivalents,
             )
             CommitmentDashboardRow(
-                key = "credit:${facility.bank.id}:${facility.primaryLast4}",
+                key = facility.dueKey(),
                 source = CommitmentDashboardSource.CREDIT_CARD,
                 displayName = names.card(facility.bank, facility.primaryLast4),
                 // Part of it paid: only the rest is still to pay, and what came after the statement stands in its own row.

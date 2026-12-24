@@ -1,6 +1,7 @@
 package com.baraa.masroof.application.maintenance
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.app.NotificationManager
 import androidx.work.WorkManager
 import androidx.work.await
@@ -9,10 +10,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Retires persisted jobs from the removed parallel runtime without touching its data. */
+/** Retires what older versions left on the phone, without touching their data: jobs, notifications and their channels. */
 object RetiredWorkCleanup {
     fun schedule(context: Context, scope: CoroutineScope, log: AppLogService) {
         val prefs = context.getSharedPreferences(MaintenancePreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        retireSeparatePaymentReminders(context, prefs)
         if (prefs.getBoolean("retired_lab_work_v1", false)) return
         scope.launch {
             try {
@@ -34,5 +36,20 @@ object RetiredWorkCleanup {
                 log.warn("MAINTENANCE", "Retired work cleanup stage=cancel failed=1 retry=pending (${e.javaClass.simpleName})")
             }
         }
+    }
+
+    /**
+     * Card reminders, commitment reminders and payment alerts had notifications, channels and memories of their own before
+     * they became one. Done at once: the next check may already post that one, and what is still on the screen would stand
+     * beside it.
+     */
+    private fun retireSeparatePaymentReminders(context: Context, prefs: SharedPreferences) {
+        if (prefs.getBoolean("retired_payment_reminders_v1", false)) return
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.activeNotifications.filter { it.tag in setOf("masroof-card-due", "masroof-commitment-due", "masroof-payment-alert") }
+            .forEach { notifications.cancel(it.tag, it.id) }
+        listOf("masroof_card_due", "masroof_commitment_due").forEach(notifications::deleteNotificationChannel)
+        listOf("card_due_reminders", "commitment_due_reminders", "commitment_payment_alerts").forEach(context::deleteSharedPreferences)
+        prefs.edit().putBoolean("retired_payment_reminders_v1", true).apply()
     }
 }

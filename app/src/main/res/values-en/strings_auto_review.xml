@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="commitment_reminder_channel">Commitment due reminders</string>
     <string name="commitment_reminder_title">Payment due soon</string>
     <plurals name="commitment_reminder_soon">
         <item quantity="one">%1$s is due in %3$d day: %2$s.</item>

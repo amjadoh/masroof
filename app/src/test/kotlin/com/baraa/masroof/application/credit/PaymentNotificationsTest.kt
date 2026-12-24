@@ -1,0 +1,207 @@
+package com.baraa.masroof.application.credit
+
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.baraa.masroof.application.dashboard.AccountBalance
+import com.baraa.masroof.application.dashboard.CommitmentDashboardRow
+import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
+import com.baraa.masroof.application.dashboard.CommitmentPaymentStatus
+import com.baraa.masroof.application.dashboard.CommitmentsOverviewBuilder
+import com.baraa.masroof.application.dashboard.CreditFacilitiesOverview
+import com.baraa.masroof.application.dashboard.LoansOverview
+import com.baraa.masroof.application.dashboard.LocalizedDueNames
+import com.baraa.masroof.application.dashboard.SignedMoneyAmount
+import com.baraa.masroof.application.locale.AppLocaleContextFactory
+import com.baraa.masroof.application.logging.AppLogService
+import com.baraa.masroof.application.maintenance.MaintenancePreferences
+import com.baraa.masroof.application.maintenance.RetiredWorkCleanup
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.period.FinancialPeriod
+import com.baraa.masroof.testsupport.CardDueCases
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Regression: one payment had up to four notifications, each beside the others. Everything here is read from what is on
+ * the screen, morning after morning. Invented payments.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], qualifiers = "ar")
+class PaymentNotificationsTest {
+    /** In the language of the app, as the application itself is. */
+    private val app: Context = AppLocaleContextFactory.wrap(ApplicationProvider.getApplicationContext<Application>(), "ar")
+    private val manager = app.getSystemService(NotificationManager::class.java)
+    private val due = LocalDate.parse("2026-12-27")
+    private val cases = CardDueCases(due.minusDays(8))
+
+    /* ---------- What runs ---------- */
+
+    private fun check(today: LocalDate, rows: List<CommitmentDashboardRow>, cards: CreditFacilitiesOverview?, held: String, postNew: Boolean) =
+        CommitmentPaymentAlerts.publish(app, cards?.facilities.orEmpty(), rows + cards?.let(::rows).orEmpty(), listOf(balance(held, today)), today, postNew)
+
+    /** The check of every morning. */
+    private fun morning(today: LocalDate, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, held: String = "99999") =
+        check(today, rows, cards, held, postNew = true)
+
+    /** What runs after a new message of a bank. */
+    private fun message(today: LocalDate, rows: List<CommitmentDashboardRow> = emptyList(), cards: CreditFacilitiesOverview? = null, held: String = "99999") =
+        check(today, rows, cards, held, postNew = false)
+
+    private fun row(name: String, day: LocalDate = due, amount: String = "1500", source: CommitmentDashboardSource = CommitmentDashboardSource.USER) =
+        CommitmentDashboardRow("key-$name", source, name, Money.of(amount, Currency.SAR), day, CommitmentPaymentStatus.UNPAID,
+            loanKey = "BANK_A:AUTO".takeIf { source == CommitmentDashboardSource.LOAN })
+
+    private fun paid(row: CommitmentDashboardRow) = row.copy(status = CommitmentPaymentStatus.PAID)
+
+    private fun rows(cards: CreditFacilitiesOverview) = CommitmentsOverviewBuilder.build(
+        salaryPeriod = FinancialPeriod(due.minusDays(40), due.plusDays(40)), commitments = emptyList(), creditFacilities = cards,
+        loansOverview = LoansOverview(emptyList(), null, Currency.SAR), transactions = emptyList(), primaryCurrency = Currency.SAR,
+        sarEquivalents = emptyMap(), zoneId = ZoneId.of("Asia/Riyadh"), names = LocalizedDueNames { app }).rows
+
+    private fun balance(amount: String, today: LocalDate) = AccountBalance(Bank("BANK_A"), "1111", SignedMoneyAmount(BigDecimal(amount).setScale(2), Currency.SAR),
+        today.minusDays(1), SignedMoneyAmount(BigDecimal("0.00"), Currency.SAR))
+
+    /* ---------- What is on the screen ---------- */
+
+    private data class Shown(val tag: String?, val id: Int, val title: String, val lines: List<String>, val silent: Boolean) {
+        fun line(about: String): String = lines.single { about in it }
+    }
+
+    private fun screen(): List<Shown> = manager.activeNotifications.map {
+        val extras = it.notification.extras
+        Shown(it.tag, it.id, extras.getCharSequence(Notification.EXTRA_TITLE).toString(), extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().lines(),
+            silent = it.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    private fun only(): Shown = screen().also { assertEquals(it.joinToString("\n"), 1, it.size) }.single()
+
+    private fun assertNothing() = assertEquals(emptyList<Shown>(), screen())
+
+    /* ---------- One payment ---------- */
+
+    @Test fun anInstallmentKeepsOneNotificationFromItsFirstAlertToItsDebit() {
+        val loan = row("قسط السيارة", source = CommitmentDashboardSource.LOAN)
+        val seen = listOf(5L, 3L, 0L, -1L, -3L).associateWith { before -> morning(due.minusDays(before), listOf(loan), held = "1000"); only() }
+
+        assertEquals("one tag and one number all along", 1, seen.values.distinctBy { it.tag to it.id }.size)
+        for (before in listOf(5L, 3L, 0L)) assertEquals("الرصيد ما يكفي لدفعة قريبة", seen.getValue(before).title)
+        assertTrue(seen.toString(), "موعدها" in seen.getValue(5).line("قسط السيارة"))
+        assertTrue(seen.toString(), "باقي على موعده 3 أيام" in seen.getValue(3).line("قسط السيارة"))
+        assertTrue(seen.toString(), "موعده اليوم" in seen.getValue(0).line("قسط السيارة"))
+        // The bank's message can take a day or two: it is not asked about yet, and it did not go as if it were paid.
+        assertTrue(seen.toString(), "كان موعدها" in seen.getValue(-1).line("قسط السيارة") && seen.getValue(-1).silent)
+        assertEquals("انخصمت دفعة قسط السيارة؟", seen.getValue(-3).title)
+
+        message(due.plusDays(3), listOf(paid(loan)))
+        assertNothing()
+    }
+
+    @Test fun aCardStatementKeepsOneNotificationUntilItIsPaid() {
+        val statement = cases.cards("700", owed = "700")
+        val seen = listOf(5L, 1L, 0L, -1L).associateWith { before -> morning(due.minusDays(before), cards = statement, held = "100"); only() }
+
+        assertEquals("one tag and one number all along", 1, seen.values.distinctBy { it.tag to it.id }.size)
+        assertTrue(seen.toString(), "بطاقة ساب •• 4321" in seen.getValue(5).lines.first())
+        assertTrue(seen.toString(), "آخر يوم لسداد كشف البطاقة 4321 بكرة" in seen.getValue(1).lines.first())
+        assertTrue(seen.toString(), "اليوم آخر يوم لسداد كشف البطاقة 4321" in seen.getValue(0).lines.first())
+        assertTrue(seen.toString(), "كان موعدها" in seen.getValue(-1).line("بطاقة ساب •• 4321"))
+
+        message(due.plusDays(1), cards = cases.cards("700", paidSince = "700", owed = "0"))
+        assertNothing()
+    }
+
+    @Test fun oneDayLessIsWrittenInItsPlaceWithoutASoundAndWhatHeSwipedAwayWaitsForNews() {
+        val gym = listOf(row("النادي"))
+        morning(due.minusDays(3), gym)
+        assertFalse("the first one is heard", only().silent)
+        morning(due.minusDays(2), gym)
+        assertTrue(only().toString(), "باقي على موعده يومين" in only().line("النادي") && only().silent)
+
+        manager.cancel(only().tag, only().id)
+        morning(due.minusDays(1), gym)
+        assertNothing()
+        morning(due, gym)
+        assertTrue(only().toString(), "موعده اليوم" in only().line("النادي") && !only().silent)
+    }
+
+    /* ---------- Several ---------- */
+
+    @Test fun severalInOneMorningAreOneNotificationAndTheOneTheBalanceDoesNotCoverSaysSoInItsLine() {
+        val rows = listOf(row("الإيجار", due, "3000"), row("النادي", due.plusDays(2), "250"))
+        // 3,800 covers the rent and the statement of the day, not the club two days later.
+        morning(due.minusDays(1), rows, cases.cards("700", owed = "700"), held = "3800")
+        val shown = only()
+        assertEquals("3 مواعيد سداد قريبة", shown.title)
+        assertEquals(shown.toString(), listOf("الإيجار", "البطاقة 4321", "النادي", "المتوفر في حساباتك"),
+            shown.lines.map { line -> listOf("الإيجار", "البطاقة 4321", "النادي", "المتوفر في حساباتك").single { it in line } })
+        assertEquals(shown.toString(), listOf(shown.line("النادي")), shown.lines.filter { "الرصيد ما يكفي" in it })
+    }
+
+    @Test fun whatIsMissingForAllOfThemIsStillOneSumInTheTitle() {
+        morning(due.minusDays(1), listOf(row("الإيجار", due, "3000"), row("النادي", due.plusDays(2), "250")), held = "2000")
+        assertTrue(only().toString(), only().title.startsWith("ينقصك 1") && "250" in only().title)
+        assertTrue("the title says it for every line", only().lines.none { "الرصيد ما يكفي" in it })
+    }
+
+    @Test fun aDebitTakesItsOwnLineAndWhatIsNewWaitsForTheMorning() {
+        val rent = row("الإيجار")
+        val gym = row("النادي")
+        val water = row("المويه", due.plusDays(1))
+        morning(due, listOf(rent, gym))
+        assertEquals(2, only().lines.size)
+
+        message(due, listOf(paid(rent), gym, water))
+        assertTrue(only().toString(), only().lines.size == 1 && "النادي" in only().lines.single() && only().silent)
+        message(due, listOf(paid(rent), paid(gym), water))
+        assertNothing()
+
+        morning(due.plusDays(1), listOf(paid(rent), paid(gym), water))
+        assertTrue(only().toString(), "المويه" in only().lines.single() && !only().silent)
+    }
+
+    /* ---------- The phone ---------- */
+
+    @Test fun whatThePhoneDidNotShowIsToldOnceItCan() {
+        val gym = listOf(row("النادي"))
+        shadowOf(manager).setNotificationsEnabled(false)
+        morning(due.minusDays(3), gym)
+        shadowOf(manager).setNotificationsEnabled(true)
+        morning(due.minusDays(2), gym)
+        assertTrue(only().toString(), "النادي" in only().lines.single() && !only().silent)
+    }
+
+    @Test fun whatTheOlderVersionLeftOnThePhoneGoesOnce() {
+        val old = listOf("masroof-card-due" to "masroof_card_due", "masroof-commitment-due" to "masroof_commitment_due", "masroof-payment-alert" to "masroof_payment_alerts")
+        fun leave() = old.forEach { (tag, channel) ->
+            manager.createNotificationChannel(NotificationChannel(channel, channel, NotificationManager.IMPORTANCE_DEFAULT))
+            manager.notify(tag, 77, Notification.Builder(app, channel).setSmallIcon(android.R.drawable.ic_dialog_info).build())
+        }
+        app.getSharedPreferences(MaintenancePreferences.PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean("retired_lab_work_v1", true).commit()
+        fun start() = RetiredWorkCleanup.schedule(app, CoroutineScope(Dispatchers.Unconfined), AppLogService(app))
+        leave()
+        start()
+        assertEquals("nothing old beside the new one", 0, manager.activeNotifications.size)
+        assertEquals(listOf("masroof_payment_alerts"), manager.notificationChannels.map { it.id })
+
+        morning(due, listOf(row("النادي")))
+        start()
+        assertTrue("the new one is not touched by the next start", "النادي" in only().lines.single())
+    }
+}

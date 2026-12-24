@@ -55,7 +55,6 @@ object AnalyticsNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val pending = PendingIntent.getActivity(context, row.id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val title = context.getString(when (row.kind) {
-                "DUE" -> R.string.lab_analysis_due_alert
                 "PAYMENT" -> R.string.lab_analysis_payment_alert
                 "ACTUAL" -> R.string.lab_analysis_actual_alert
                 else -> R.string.lab_analysis_budget_alert
