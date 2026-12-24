@@ -132,7 +132,7 @@ fun settingsBankLabel(bank: Bank): String =
     } else BANKS_WITHOUT_MESSAGES[bank.id]?.let { stringResource(it) } ?: bank.id
 
 /** Banks an account may be in although the app reads no message of theirs, so the catalog has no name for them. */
-internal val BANKS_WITHOUT_MESSAGES = mapOf("BANK_ALRAJHI" to R.string.bank_alrajhi, "BANK_D360" to R.string.bank_d360,
+internal val BANKS_WITHOUT_MESSAGES = mapOf("BANK_D360" to R.string.bank_d360,
     "BANK_ANB" to R.string.bank_anb, "BANK_RIYAD" to R.string.bank_riyad, "BANK_BSF" to R.string.bank_bsf, "BANK_ALBILAD" to R.string.bank_albilad)
 
 internal val LocalSettingsBankNames = androidx.compose.runtime.staticCompositionLocalOf<Map<String, String>> { emptyMap() }

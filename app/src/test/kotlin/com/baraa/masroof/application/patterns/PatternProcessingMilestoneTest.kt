@@ -662,7 +662,7 @@ class PatternProcessingMilestoneTest {
 
     @Test fun activatingANewBankImportsOnlyItsMessages() = runBlocking {
         val source = object : com.baraa.masroof.sms.datasource.SmsDataSource {
-            override fun queryInbox(receivedAfter: Instant?) = listOf("AlRajhiBank", "STC Bank", "barq app").mapIndexed { index, sender ->
+            override fun queryInbox(receivedAfter: Instant?) = listOf("AlBiladBank", "STC Bank", "barq app").mapIndexed { index, sender ->
                 com.baraa.masroof.sms.datasource.InboxRow.Valid(com.baraa.masroof.sms.model.ProviderSmsRecord(
                     "new-bank-$index", sender, incoming, Instant.parse("2026-10-15T10:00:00Z")))
             }.asSequence()
@@ -670,7 +670,7 @@ class PatternProcessingMilestoneTest {
         fixture(source) { c ->
             val w = c.messagePatternsWorkflow
             assertTrue("A sender owned by another bank is refused", runCatching { w.addBank(w.load().generation, "Copy", "STC Bank") }.isFailure)
-            val bankId = w.addBank(w.load().generation, "Al Rajhi", "AlRajhiBank").banks.single { it.displayName == "Al Rajhi" }.bankId
+            val bankId = w.addBank(w.load().generation, "Albilad", "AlBiladBank").banks.single { it.displayName == "Albilad" }.bankId
             val result = c.historicalSmsScanner.scan(bankScopes = setOf(Bank(bankId)))
             assertEquals(result.toString(), 1, result.inserted)
             assertEquals(result.toString(), 2, result.notRelevant)

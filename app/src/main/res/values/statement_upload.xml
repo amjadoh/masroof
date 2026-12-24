@@ -84,7 +84,6 @@
     <string name="statement_reject_unreadable">ما قدرنا نفتح الملف.</string>
     <string name="statement_reject_unknown">ما عرفنا شكل هالكشف. تأكد إنه كشف حساب من البنك.</string>
     <string name="statement_reject_table">جدول CSV هذا فيه شي مو مضبوط، فما أخذنا منه شي.</string>
-    <string name="bank_alrajhi">مصرف الراجحي</string>
     <string name="bank_d360">بنك D360</string>
     <string name="bank_anb">البنك العربي الوطني</string>
     <string name="bank_riyad">بنك الرياض</string>

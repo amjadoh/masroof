@@ -41,7 +41,15 @@ internal class SourceText(private val original: String) {
         val terms = if (arabic) listOf("لدى", "بمبلغ", "في") else
             listOf("available balance is", "available balance", "credit card", "debit card", "due amount", "of", "at", "on")
         val pattern = KnownExpressions.of(terms.joinToString("|") { phrase(it).pattern })
-        val boundaries = pattern.findAll(text).map { it.range.first }.filter { it > 0 && text[it - 1] != '\n' }.toSet()
+        return breakBefore(pattern.findAll(text).map { it.range.first }.filter { it > 0 && text[it - 1] != '\n' }.toSet())
+    }
+
+    /** Both sides of an incoming transfer on one line (`لـ1111 من2222;NAME`): the sender starts a line of its own. */
+    fun segmentTransferParties(): SourceText =
+        breakBefore(TRANSFER_PARTIES.findAll(text).map { it.groups[1]!!.range.first }.toSet())
+
+    private fun breakBefore(boundaries: Set<Int>): SourceText {
+        if (boundaries.isEmpty()) return this
         val oldText = text; val oldStarts = starts.toList(); val oldEnds = ends.toList()
         starts.clear(); ends.clear()
         text = buildString { oldText.forEachIndexed { index, char ->
@@ -52,6 +60,10 @@ internal class SourceText(private val original: String) {
     }
 
     fun phrase(value: String): Regex = KnownExpressions.phrase(value)
+
+    private companion object {
+        private val TRANSFER_PARTIES = Regex("(?m)^ *ل *[*x]*[0-9]{4}[*x]* +(من *[*x]*[0-9]{4}[*x]* *;)")
+    }
 
     /** A role label may touch the digits of its value (`بمبلغ120`), but never a longer word. */
     fun role(value: String): Regex = KnownExpressions.of(phrase(value).pattern.removeSuffix("(?![\\p{L}\\p{N}_])") + "(?![\\p{L}_])")

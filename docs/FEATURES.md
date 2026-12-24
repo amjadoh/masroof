@@ -6,7 +6,7 @@
 |---|---|---|
 | قراءة رسائل البنوك الحية والتاريخية، وتوجيه البنك بدون تخمين | شغّال | `BankSmsAdapterContractTest`، وبقية اختبارات `bank/` و`bank-engine` |
 | بنوك مدعومة بقوالب مضمّنة (الجزيرة وSTC وأربعة غيرها) وأي بنك يتعلمه المالك ويعتمده | شغّال | اختبارات القوالب المضمّنة، `PatternProcessingMilestoneTest` |
-| الراجحي | مؤجّل (T-003) | يحتاج قوالب وقياس على كشفه |
+| الراجحي (المرسل AlRajhiBank): شراء، حوالات، سداد، قسط شركة تمويل | جزئي (T-003): القوالب جاهزة، ينقص القبول على قاعدة الجوال | `AlRajhiMessagesTest`، `FiveBankSmsTest`، `BankSmsAdapterContractTest` |
 | القرار التلقائي وسجله والتراجع (D-001) | شغّال | `AutoReviewPolicyTest` و`AutoReviewWorkflowTest` و`AutoDecisionStoreTest` |
 | الكاش وأرصدة البنوك والمستحق والجاي | شغّال | `MoneyAtAGlanceTest`، `CommitmentDuesTest`، ثم الأرقام على قاعدة الجوال |
 | البطاقات (الائتمانية والمدى والمسبقة) ومستحق الكشف | شغّال | `CardStatementDueTest`، `CreditCardOverviewBuilderTest` |

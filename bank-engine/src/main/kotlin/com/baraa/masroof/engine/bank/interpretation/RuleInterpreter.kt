@@ -66,7 +66,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             evidence += security
             return result(Facts(MessageFamily.OTP), ParseStatus.NON_FINANCIAL)
         }
-        source.segmentInlinePurchase()
+        source.segmentInlinePurchase().segmentTransferParties()
         if (!supportedSchema) {
             problem("UNSUPPORTED_RULE_CAPABILITY", Blocker.UNSUPPORTED_RULE_SCHEMA); return result()
         }
@@ -235,8 +235,11 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
             .flatMap { label -> KnownExpressions.of("(?m)^ *" + source.role(label).pattern + "[ \\t]*:?[ \\t]*" + MoneyGrammar.VALUE).findAll(source.text).toList() }
             .mapNotNull { match -> evidence += source.evidence("extract.money.withdrawal-fee", "FEE", match.range); MoneyGrammar.read(match) }.distinct().singleOrNull()
         // The fee line of a transfer is read already as the message's one fee: a rule that says so gives it to the transfer.
-        val statedTransferFee = details.fee?.takeIf { family == MessageFamily.TRANSFER_OUT && matching.any { rule -> rule.observations["fee.transfer"].orEmpty()
-            .any { label -> source.phrase(label).containsMatchIn(source.text) } } }
+        // A label the shared fee grammar does not know («الرسوم:SAR 0.58») is read here, by that rule's own word.
+        val transferFeeLabels = if (family != MessageFamily.TRANSFER_OUT) emptyList() else matching.flatMap { it.observations["fee.transfer"].orEmpty() }.distinct()
+        val statedTransferFee = details.fee?.takeIf { transferFeeLabels.any { label -> source.phrase(label).containsMatchIn(source.text) } }
+            ?: transferFeeLabels.flatMap { label -> KnownExpressions.of("(?m)^ *" + source.phrase(label).pattern + "[ \\t]*:[ \\t]*" + MoneyGrammar.VALUE + " *$").findAll(source.text).toList() }
+                .mapNotNull { match -> evidence += source.evidence("extract.money.transfer-fee", "FEE", match.range); MoneyGrammar.read(match) }.distinct().singleOrNull()
         val card = primary.card()
         val sourceObservedValue = defaults?.sourceObservedValue
         val account = primary.account(ExtractionField.SOURCE_ACCOUNT, defaults?.source?.maskedNumber?.takeIf {
@@ -311,7 +314,7 @@ class RuleInterpreter(schema: BankRuleSchema, private val familyAssist: FamilyAs
     }
 
     companion object {
-        const val VERSION = "bank-rules-independent-v23"
+        const val VERSION = "bank-rules-independent-v24"
 
         /**
          * Two rules of one family may read the same title: one the owner's app was given earlier, one it ships now. When

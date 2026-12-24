@@ -1,0 +1,1458 @@
+{
+  "schema": 3,
+  "normalization": 1,
+  "generation": 0,
+  "banks": [
+    {
+      "bankId": "BANK_ALRAJHI",
+      "displayName": "مصرف الراجحي",
+      "senders": [
+        "AlRajhiBank"
+      ],
+      "patterns": [
+        {
+          "id": "alrajhi.purchase",
+          "sender": "AlRajhiBank",
+          "label": "PURCHASE",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "PURCHASE",
+            "direction": "OUTGOING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.purchase",
+                "family": "PURCHASE",
+                "direction": "OUTGOING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "شراء"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "CARD": [
+                    "بطاقة"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من حساب"
+                  ],
+                  "MERCHANT": [
+                    "لدى"
+                  ]
+                },
+                "detailLabels": {},
+                "observations": {
+                  "card.debit": [
+                    "مدى"
+                  ],
+                  "purchase.online": [
+                    "إنترنت",
+                    "الإنترنت"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.transfer-in",
+          "sender": "AlRajhiBank",
+          "label": "TRANSFER_IN",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "TRANSFER_IN",
+            "direction": "INCOMING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.transfer-in",
+                "family": "TRANSFER_IN",
+                "direction": "INCOMING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "حوالة محلية واردة",
+                  "حوالة داخلية واردة"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من"
+                  ],
+                  "DESTINATION_ACCOUNT": [
+                    "الى",
+                    "لـ"
+                  ]
+                },
+                "detailLabels": {
+                  "counterparty": [
+                    "من"
+                  ]
+                },
+                "observations": {
+                  "network.intra": [
+                    "داخلية"
+                  ],
+                  "network.inter": [
+                    "محلية"
+                  ],
+                  "network.sourceBankRole": [
+                    "عبر"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.transfer-in-plain",
+          "sender": "AlRajhiBank",
+          "label": "TRANSFER_IN",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "TRANSFER_IN",
+            "direction": "INCOMING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.transfer-in-plain",
+                "family": "TRANSFER_IN",
+                "direction": "INCOMING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "حوالة محلية",
+                  "حوالة داخلية"
+                ],
+                "excludes": [
+                  "صادرة",
+                  "واردة",
+                  "الرسوم",
+                  "مصرف"
+                ],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من"
+                  ],
+                  "DESTINATION_ACCOUNT": [
+                    "الى"
+                  ]
+                },
+                "detailLabels": {
+                  "counterparty": [
+                    "من"
+                  ]
+                },
+                "observations": {
+                  "network.intra": [
+                    "داخلية"
+                  ],
+                  "network.inter": [
+                    "محلية"
+                  ],
+                  "network.sourceBankRole": [
+                    "عبر"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.deposit",
+          "sender": "AlRajhiBank",
+          "label": "TRANSFER_IN",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "TRANSFER_IN",
+            "direction": "INCOMING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.deposit",
+                "family": "TRANSFER_IN",
+                "direction": "INCOMING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "تحويل"
+                ],
+                "excludes": [
+                  "من",
+                  "Urpay"
+                ],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "DESTINATION_ACCOUNT": [
+                    "الى"
+                  ]
+                },
+                "detailLabels": {},
+                "observations": {}
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.transfer-out",
+          "sender": "AlRajhiBank",
+          "label": "TRANSFER_OUT",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "TRANSFER_OUT",
+            "direction": "OUTGOING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.transfer-out",
+                "family": "TRANSFER_OUT",
+                "direction": "OUTGOING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "حوالة محلية صادرة",
+                  "حوالة داخلية صادرة"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من"
+                  ],
+                  "DESTINATION_ACCOUNT": [
+                    "الى"
+                  ]
+                },
+                "detailLabels": {
+                  "counterparty": [
+                    "الى"
+                  ]
+                },
+                "observations": {
+                  "network.intra": [
+                    "داخلية"
+                  ],
+                  "network.inter": [
+                    "محلية"
+                  ],
+                  "network.destinationBankRole": [
+                    "مصرف"
+                  ],
+                  "fee.transfer": [
+                    "الرسوم"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.transfer-wallet",
+          "sender": "AlRajhiBank",
+          "label": "TRANSFER_OUT",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "TRANSFER_OUT",
+            "direction": "OUTGOING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.transfer-wallet",
+                "family": "TRANSFER_OUT",
+                "direction": "OUTGOING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "تحويل Urpay"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من"
+                  ]
+                },
+                "detailLabels": {
+                  "counterparty": [
+                    "المستفيد"
+                  ]
+                },
+                "observations": {
+                  "network.inter": [
+                    "Urpay"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.bill",
+          "sender": "AlRajhiBank",
+          "label": "BILL_PAYMENT",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "BILL_PAYMENT",
+            "direction": "OUTGOING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.bill",
+                "family": "BILL_PAYMENT",
+                "direction": "OUTGOING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "سداد فاتورة"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من"
+                  ]
+                },
+                "detailLabels": {
+                  "biller": [
+                    "الخدمة"
+                  ],
+                  "billerCode": [
+                    "مفوتر"
+                  ],
+                  "transactionReference": [
+                    "الفاتورة"
+                  ]
+                },
+                "observations": {}
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.finance-company",
+          "sender": "AlRajhiBank",
+          "label": "BILL_PAYMENT",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "BILL_PAYMENT",
+            "direction": "OUTGOING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.finance-company",
+                "family": "BILL_PAYMENT",
+                "direction": "OUTGOING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "قسط شركة تمويلية"
+                ],
+                "excludes": [],
+                "labels": {
+                  "AMOUNT": [
+                    "مبلغ",
+                    "المبلغ"
+                  ],
+                  "SOURCE_ACCOUNT": [
+                    "من"
+                  ]
+                },
+                "detailLabels": {
+                  "biller": [
+                    "قسط"
+                  ]
+                },
+                "observations": {}
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        },
+        {
+          "id": "alrajhi.notice",
+          "sender": "AlRajhiBank",
+          "label": "NON_FINANCIAL",
+          "revision": 1,
+          "enabled": true,
+          "parts": [],
+          "factContract": {
+            "version": 1,
+            "family": "NON_FINANCIAL",
+            "direction": "OUTGOING",
+            "currency": null,
+            "sourceAccountBank": null,
+            "destinationAccountBank": null,
+            "cardBank": null
+          },
+          "roleProfile": {
+            "schema": 1,
+            "revision": 1,
+            "rules": [
+              {
+                "id": "alrajhi.notice",
+                "family": "NON_FINANCIAL",
+                "direction": "OUTGOING",
+                "operator": "CONTAINS_TOKEN_PHRASE",
+                "phrases": [
+                  "المفتوحة",
+                  "تسجيل الدخول",
+                  "تسجيل جهاز",
+                  "خدمة الدخول",
+                  "إضافة بطاقة",
+                  "إضافة البطاقة",
+                  "Your card",
+                  "طلب تمويل",
+                  "رسوم التعرفة",
+                  "عرض",
+                  "عروض",
+                  "استمتع",
+                  "احصل على"
+                ],
+                "excludes": [],
+                "labels": {},
+                "detailLabels": {},
+                "observations": {
+                  "title.sentence": [
+                    "لديكم طلب إضافة بطاقة"
+                  ]
+                }
+              }
+            ],
+            "network": {
+              "bankAliases": {
+                "BANK_ALJAZIRA": [
+                  "AlJazira",
+                  "Bank AlJazira",
+                  "AlJazira Bank",
+                  "بنك الجزيرة",
+                  "بنك الجزيره"
+                ],
+                "BANK_D360": [
+                  "بنك دال ثلاثمائة وستون",
+                  "D360 Bank",
+                  "D360 بنك",
+                  "D360"
+                ],
+                "BANK_RIYAD": [
+                  "بنك الرياض",
+                  "Riyad Bank",
+                  "RIYAD",
+                  "RIBL"
+                ],
+                "BANK_ANB": [
+                  "ARAB NATIONAL BANK",
+                  "البنك العربي الوطني",
+                  "ANB"
+                ],
+                "BANK_SNB": [
+                  "SNB",
+                  "SNB-AlAhli",
+                  "NCBKSARI",
+                  "ALAHLI BANK",
+                  "البنك الأهلي السعودي",
+                  "البنك الاهلي"
+                ],
+                "BANK_BARQ": [
+                  "barq",
+                  "برق"
+                ],
+                "BANK_SAB": [
+                  "SAB",
+                  "ساب",
+                  "البنك الأول",
+                  "البنك السعودي البريطاني ساب",
+                  "SABB"
+                ],
+                "BANK_ALINMA": [
+                  "alinma",
+                  "الإنماء",
+                  "مصرف الإنماء",
+                  "AL INMA BANK",
+                  "INMA BANK",
+                  "INMA"
+                ],
+                "BANK_EMIRATES_NBD": [
+                  "EmiratesNBD",
+                  "بنك الإمارات دبي الوطني",
+                  "ENBD"
+                ],
+                "BANK_ALRAJHI": [
+                  "RAJHI BANK",
+                  "AL RAJHI BANK",
+                  "الراجحي",
+                  "مصرف الراجحي",
+                  "AlRajhiBank",
+                  "RAJHI"
+                ],
+                "BANK_STC": [
+                  "STC",
+                  "STC Bank",
+                  "STCBANK"
+                ],
+                "BANK_BSF": [
+                  "BSF",
+                  "البنك السعودي الفرنسي"
+                ],
+                "BANK_ALBILAD": [
+                  "ALBILAD",
+                  "Bank Albilad",
+                  "بنك البلاد"
+                ]
+              },
+              "sourceBankLabels": [
+                "من بنك",
+                "البنك المرسل",
+                "source bank"
+              ],
+              "destinationBankLabels": [
+                "الى بنك",
+                "إلى بنك",
+                "البنك المستفيد",
+                "destination bank"
+              ],
+              "standaloneDestinationBrackets": false,
+              "networkLabels": [
+                "bank network",
+                "network",
+                "شبكة الحوالة"
+              ],
+              "standaloneSourceBrackets": false,
+              "unidentifiedExternalBankMarkers": [
+                "بنك",
+                "bank"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -328,5 +328,255 @@
     "amount": null,
     "cardChannel": null,
     "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-installment",
+    "body": "قسط شركة تمويلية\nمبلغ: SAR 500.25\nمن: 1111\n26/2/27 10:15",
+    "family": "BILL_PAYMENT",
+    "amount": "500.25",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-bill-financing",
+    "body": "سداد فاتورة\nمن:1111\nمبلغ:SAR 1,500.25\nمفوتر:999\nالخدمة: امكان\nالفاتورة:12345\n26/2/27 10:15",
+    "family": "BILL_PAYMENT",
+    "amount": "1500.25",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-bill",
+    "body": "سداد فاتورة\nمن:1111\nمبلغ:SAR 60\nمفوتر:998\nالخدمة: خدمة تجريبية\nالفاتورة:12346\n26/2/27 10:15",
+    "family": "BILL_PAYMENT",
+    "amount": "60",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-local",
+    "body": "حوالة محلية واردة\nعبر:SNB\nمبلغ:SAR 900\nالى:1111\nمن:اسم مخترع\nمن:2222\n26/3/1 9:05",
+    "family": "TRANSFER_IN",
+    "amount": "900",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-local-title-amount",
+    "body": "حوالة محلية واردة بـSR 900.50\nلـ1111\nمن2222;اسم مخترع\n26/3/1 9:05",
+    "family": "TRANSFER_IN",
+    "amount": "900.50",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-local-one-line",
+    "body": "حوالة محلية واردة بـSR 901.50\nلـ1111 من2222;اسم مخترع\n26/3/1 9:05",
+    "family": "TRANSFER_IN",
+    "amount": "901.50",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-internal-short",
+    "body": "حوالة داخلية واردة\nبـSAR 300\nلـ1111\nمن2222;اسم مخترع\n26/3/1 9:05",
+    "family": "TRANSFER_IN",
+    "amount": "300",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-internal",
+    "body": "حوالة داخلية واردة\nمبلغ:SAR 300\nالى:1111\nمن:اسم مخترع\nمن:2222\nفي:25-10-9 20:11",
+    "family": "TRANSFER_IN",
+    "amount": "300",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-internal-plain",
+    "body": "حوالة داخلية\nمبلغ:SAR 310\nالى:1111\nمن:TEST PERSON\nفي:25-9-9 20:11",
+    "family": "TRANSFER_IN",
+    "amount": "310",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-in-local-plain",
+    "body": "حوالة محلية\nعبر:SNB\nمبلغ:SAR 320\nالى:1111\nمن:اسم مخترع\nفي:25-9-9 20:11",
+    "family": "TRANSFER_IN",
+    "amount": "320",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-out-local",
+    "body": "حوالة محلية صادرة\nمصرف:SNB\nمن:1111\nمبلغ:SAR 700\nالى:اسم مخترع\nالى:2222\nالرسوم:SAR 0.58\nفي:25-10-9 20:11",
+    "family": "TRANSFER_OUT",
+    "amount": "700",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-out-internal",
+    "body": "حوالة داخلية صادرة\nمن:1111\nمبلغ:SAR 100\nالى:اسم مخترع\nالى:2222\nفي:25-9-9 20:11",
+    "family": "TRANSFER_OUT",
+    "amount": "100",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-out-wallet",
+    "body": "تحويل Urpay\nمن:1111\nمبلغ:SAR 110\nالمستفيد:اسم مخترع\nالى جوال:5555\nفي:25-9-9 20:11",
+    "family": "TRANSFER_OUT",
+    "amount": "110",
+    "cardChannel": null,
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-purchase",
+    "body": "شراء\nبطاقة:3333;مدى(Google Pay)\nمبلغ:SAR 45.50\nلدى:TEST SHOP 7777\nفي:25-10-9 20:11",
+    "family": "PURCHASE",
+    "amount": "45.50",
+    "cardChannel": "DEBIT",
+    "status": "SUCCESS"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-deposit",
+    "body": "تحويل\nالى:1111\nمبلغ:SAR 105\nفي:25-10-9 20:11",
+    "family": "TRANSFER_IN",
+    "amount": "105",
+    "cardChannel": null,
+    "status": "REVIEW_REQUIRED"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-code-transfer",
+    "body": "رمز مؤقت:0000\nلـ :تحويل محلي - التطبيق\nالمبلغ:SAR 1,700.00",
+    "family": "OTP",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-code-login",
+    "body": "رمز مؤقت:0000\nلـ:الدخول - التطبيق",
+    "family": "OTP",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-code-purchase",
+    "body": "رمز التحقق: 0000\nرصيد البطاقة (ريال): 50.25\nمبلغ: SAR 45.50\nشراء",
+    "family": "OTP",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-login",
+    "body": "اشعار:تم تسجيل جهاز جديد لتطبيق الراجحي باستخدام الدخول السريع",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-login-enabled",
+    "body": "اشعار:تم تفعيل خدمة الدخول السريع لتطبيق الراجحي",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-open-banking",
+    "body": "عزيزي العميل، تم الموافقة على طلب صلاحية المصرفية المفتوحة",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-wallet-card",
+    "body": "عزيزي العميل,\nلديكم طلب إضافة بطاقة تنتهي بـ 3333 الى Google Pay , الرجاء الموافقة على الطلب",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-wallet-card-added",
+    "body": "Your card 3333 is added successfully to Google Pay on your phone.",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-finance-request",
+    "body": "طلب تمويل\nرقم: 12345\nالنوع: تمويل 5\nفي: 25-9-9",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
+  },
+  {
+    "bankId": "BANK_ALRAJHI",
+    "sender": "AlRajhiBank",
+    "id": "alrajhi-advertisement",
+    "body": "احصل على تمويل يصل الى 50,000 ريال بدون رسوم",
+    "family": "NON_FINANCIAL",
+    "amount": null,
+    "cardChannel": null,
+    "status": "NON_FINANCIAL"
   }
 ]

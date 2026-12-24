@@ -64,7 +64,6 @@
     <string name="statement_reject_unreadable">We could not open the file.</string>
     <string name="statement_reject_unknown">We do not know this layout. Make sure it is an account statement from the bank.</string>
     <string name="statement_reject_table">Something in this CSV table is not right, so nothing was taken from it.</string>
-    <string name="bank_alrajhi">Al Rajhi Bank</string>
     <string name="bank_d360">D360 Bank</string>
     <string name="bank_anb">Arab National Bank</string>
     <string name="bank_riyad">Riyad Bank</string>

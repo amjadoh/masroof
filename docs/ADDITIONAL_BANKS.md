@@ -1,6 +1,6 @@
 # Additional banking senders
 
-The production pattern store installs five additional declarative role profiles:
+The production pattern store installs six additional declarative role profiles:
 
 | Bank identity | Exact sender |
 |---|---|
@@ -9,11 +9,18 @@ The production pattern store installs five additional declarative role profiles:
 | `BANK_EMIRATES_NBD` | `EmiratesNBD` |
 | `BANK_SAB` | `SAB` |
 | `BANK_ALINMA` | `alinma` |
+| `BANK_ALRAJHI` | `AlRajhiBank` |
 
 They use the existing `MessagePatternSmsAdapter`, `PatternFactInterpreter`,
 validation, ownership, reconciliation and durable-retry paths. There is no
 parallel parser or database change. Installation adds absent bank definitions
 without replacing user definitions, corrections or posted history.
+
+Al Rajhi notes: «قسط شركة تمويلية» and a bill whose service is a finance company are bills that
+`FinanceCompanyPolicy` turns into commitment payments; they open no financing and no coming due. The
+company's own sender (`EmkanFinCo`) stays unrouted: its notices repeat the bank's debit. The bank's
+two-digit dates come in mixed orders, so the movement takes the SMS receipt time. A bare «تحويل» with
+only «الى» is money into that account, and waits for the one-account setup below.
 
 ## One-time account setup
 

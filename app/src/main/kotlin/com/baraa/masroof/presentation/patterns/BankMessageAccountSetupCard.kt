@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BankMessageAccountSetupCard(workflow: MessagePatternsWorkflow, bankId: String, bankName: String,
     generation: Long, onChanged: () -> Unit) {
-    if (bankId !in setOf("BANK_SNB", "BANK_BARQ", "BANK_EMIRATES_NBD", "BANK_SAB", "BANK_ALINMA")) return
+    if (bankId !in setOf("BANK_SNB", "BANK_BARQ", "BANK_EMIRATES_NBD", "BANK_SAB", "BANK_ALINMA", "BANK_ALRAJHI")) return
     var setup by remember(bankId) { mutableStateOf<BankMessageAccountSetup?>(null) }
     var open by remember(bankId) { mutableStateOf(false) }
     var selected by remember(bankId) { mutableStateOf<String?>(null) }
