@@ -288,7 +288,8 @@ class StatementPlannerTest {
         assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.EXTERNAL_TRANSFER_IN), added.map { it.type })
         assertEquals(StatementPlanner.FUNDED_CATEGORY, added.first().categoryId)
         // Its own message told of it first: one movement, not two.
-        val told = tx("told", "20000.00", 5, FinancialTransactionType.ADJUSTMENT).copy(categoryId = StatementPlanner.FUNDED_CATEGORY, counterparty = "EMKAN FINANCE")
+        val told = tx("told", "20000.00", 5, FinancialTransactionType.ADJUSTMENT).copy(sourceContainerId = null, destinationContainerId = main.containerId,
+            merchant = null, counterparty = "EMKAN FINANCE", categoryId = StatementPlanner.FUNDED_CATEGORY)
         val again = plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE"))), told)
         assertTrue(again.added.isEmpty() && again.corrected.isEmpty())
         assertAllSettled(again)
