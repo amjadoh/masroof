@@ -406,8 +406,10 @@ class AppContainer(
         // A line with a message of its own never counts twice: one the owner added by hand gives way to the only movement that
         // fits it, and one of an uploaded statement to the late message its covered days prove.
         val covered = proof("statement-line", 0) { statementLinesCovered.run() }
-        val kinds = if (wentBackFromUpdate()) 0 else proof("statement-kinds", 0) { statementUploads.correctKinds() } +
-            proof("lender-money", 0) { transactionReconciliationService.correctMoneyFromLenders() } + proof("own-transfer", 0) { ownerNamedTransfers.run() }
+        val takenBack = updateTakenBack()
+        val kinds = proof("statement-kinds", 0) { statementUploads.correctKinds(takenBack) } +
+            proof("lender-money", 0) { transactionReconciliationService.correctMoneyFromLenders() } +
+            if (takenBack >= OWN_TRANSFERS_SINCE) 0 else proof("own-transfer", 0) { ownerNamedTransfers.run() }
         val late = proof("statement-late-message", 0) { statementUploads.meetLateMessages() }
         val expected = proof("statement-expected", 0) { expectedMovements.run() }
         val settled = payments + billers.size + unseen + covered + kinds + late + expected
@@ -652,6 +654,7 @@ class AppContainer(
             reviewRepository = reviewRepository,
             automaticWrite = { expected, posted, write -> automaticInterpretationWriteGuard.write(expected, posted, write) },
             confirmedLoanPayments = confirmedLoanPaymentsWorkflow,
+            correctsFunding = { updateTakenBack() < com.baraa.masroof.application.statement.StatementUploads.LENDERS_SINCE },
             cardRegistry = cardRegistryRepository,
             ownAccountFromHolder = ownAccountFromHolder,
             ownCardFromDebits = com.baraa.masroof.application.transaction.OwnCardFromDebits(accountRegistryRepository, cardRegistryRepository, rawSmsRepository,
@@ -1441,6 +1444,8 @@ class AppContainer(
     private fun startAutoReview() {
         if (!autoReviewEnabled || !autoReviewStarted.compareAndSet(false, true)) return
         autoReviewJob = applicationScope.launch {
+            // Finishing one writes the ledger too, so what is kept before this version's changes is kept first.
+            if (startupFinancialReady()) keepLedgerBeforeUpdateChanges()
             // An upload the app stopped in the middle of is finished or dropped before anything reads the ledger again.
             proof("statement-recovery", Unit) { statementUploads.recover() }
             historyPass()
@@ -1659,7 +1664,10 @@ class AppContainer(
     }
     private val updateCopyLock = kotlinx.coroutines.sync.Mutex()
 
-    private fun wentBackFromUpdate(): Boolean = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).getInt(UPDATE_WENT_BACK, 0) >= UPDATE_CHANGES_VERSION
+    /** The [UPDATE_CHANGES_VERSION] he went back from; a correction that was already there then is not made again by a later version. */
+    private fun updateTakenBack(): Int = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).getInt(UPDATE_WENT_BACK, 0)
+
+    private fun wentBackFromUpdate(): Boolean = updateTakenBack() >= UPDATE_CHANGES_VERSION
 
     private fun ledgerBeforeUpdateChanges(): java.io.File? = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE).getString(UPDATE_COPY, null)
         ?.let { java.io.File(ledgerCopies, it) }?.takeIf { java.io.File(it, MasroofDatabase.NAME).isFile }
@@ -1723,7 +1731,7 @@ class AppContainer(
      * The mark is saved last: without permission, or stopped in the middle, it is read again at the next start.
      */
     internal suspend fun readLearnedBanksBestEffort() {
-        if (!startupFinancialReady() || !onboardingPreferencesRepository.isOnboardingCompleted() || wentBackFromUpdate()) return
+        if (!startupFinancialReady() || !onboardingPreferencesRepository.isOnboardingCompleted() || updateTakenBack() >= LEARNED_BANKS_SINCE) return
         val preferences = appContext.getSharedPreferences(AUTO_REVIEW_PREFS, Context.MODE_PRIVATE)
         val read = preferences.getStringSet(LEARNED_BANKS_READ, null).orEmpty()
         val banks = BANKS_LEARNED_LATER - read
@@ -1860,6 +1868,10 @@ private const val HISTORY_COPY = "history_correction_copy"
 
 /** Raised when a version changes an existing ledger by itself outside the correction: the ledger is kept once before it. */
 private const val UPDATE_CHANGES_VERSION = 3
+
+/** The [UPDATE_CHANGES_VERSION] that brought each correction. */
+private const val OWN_TRANSFERS_SINCE = 1
+private const val LEARNED_BANKS_SINCE = 2
 
 /** The last [UPDATE_CHANGES_VERSION] whose copy was made, or was not needed. */
 private const val UPDATE_COPY_VERSION = "update_copy_version"

@@ -112,6 +112,44 @@ class StatementUploadsTest {
         assertEquals(before, rows(c))
     }
 
+    /** Regression: he went back from an update's corrections, and the next version made the same ones again. Only what is new since then is corrected. */
+    @Test fun aCorrectionHeWentBackFromIsNotMadeAgainByALaterVersion() = fixture { c ->
+        account(c)
+        settle(c)
+        c.statementUploads.apply(c.statementUploads.preview(listOf(csv("2026-10-05,CREDIT,7000.00,INWARD TRANSFER EMKAN FINANCE", "2026-10-06,CREDIT,9100.00,وزارة الاختبار PAYROLL ايداع رواتب",
+            closing = "16100.00"))))
+        val (financing, salary) = rows(c).filter { it.linkedParsedEventIds.isEmpty() }.sortedBy { it.amount.amount }
+        val older = listOf(financing.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN, categoryId = null, merchant = null, counterparty = financing.merchant), salary.copy(type = FinancialTransactionType.REFUND))
+        older.forEach { c.financialTransactionRepository.update(it) }
+        c.statementJournal.update { log -> log.copy(uploads = log.uploads.map { upload -> upload.copy(added = upload.added.map { added ->
+            older.firstOrNull { it.id == added.id }?.let(com.baraa.masroof.data.statement.StoredMovement::of) ?: added }) }) }
+        suspend fun types(wentBack: Int): List<FinancialTransactionType> {
+            c.applicationContext.getSharedPreferences("auto_review", Context.MODE_PRIVATE).edit().putInt("update_went_back", wentBack).commit()
+            c.autoReviewWorkflow.runPass()
+            return older.map { row -> c.financialTransactionRepository.getById(row.id)!!.type }
+        }
+        assertEquals("from this version", listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN, FinancialTransactionType.REFUND), types(3))
+        assertEquals("from the one before the financings", listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.REFUND), types(2))
+        assertEquals("never", listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.INCOME), types(0))
+    }
+
+    /** Regression: an upload that a stop had cut was finished first, so the ledger kept for going back was not the one before the update. */
+    @Test fun theLedgerIsKeptBeforeAnUploadThatWasCutIsFinished() {
+        val storage = "statements-${UUID.randomUUID()}"
+        val prepared = com.baraa.masroof.data.statement.StoredUpload.STATE_PREPARED
+        fixture(storage, keep = true) { c ->
+            account(c)
+            c.onboardingPreferencesRepository.setOnboardingCompleted(true)
+            c.statementUploads.apply(c.statementUploads.preview(listOf(csv("2026-10-05,CREDIT,250.00,INWARD TRANSFER OTHER PERSON", closing = "250.00"))))
+            c.statementJournal.update { log -> log.copy(uploads = log.uploads.map { it.copy(state = prepared) }) }
+        }
+        fixture(storage, automatic = true) { c ->
+            withTimeout(60_000) { while (c.statementJournal.load().uploads.any { it.state == prepared } || c.statementJournal.load().uploads.isEmpty()) kotlinx.coroutines.delay(50) }
+            val kept = c.ledgerCopies.listFiles().orEmpty().single { it.name.startsWith("u") }
+            assertTrue(File(kept, "journal.json").readText().contains("\"$prepared\""))
+        }
+    }
+
     /** Regression: money back that only sounded like a salary was made income. */
     @Test fun moneyReturnedStaysMoneyReturnedWhenTheSalariesAreCorrected() = fixture { c ->
         account(c)
@@ -560,9 +598,8 @@ class StatementUploadsTest {
         return PickedStatement("statement.csv") { "# masroof-statement-v1\n# periodStart=$from\n# periodEnd=$to\n$header\n$body\n".toByteArray().inputStream() }
     }
 
-    private fun fixture(block: suspend (AppContainer) -> Unit) = runBlocking<Unit> {
+    private fun fixture(storage: String = "statements-${UUID.randomUUID()}", automatic: Boolean = false, keep: Boolean = false, block: suspend (AppContainer) -> Unit) = runBlocking<Unit> {
         val host = ApplicationProvider.getApplicationContext<Context>()
-        val storage = "statements-${UUID.randomUUID()}"
         val zoneBefore = TimeZone.getDefault()
         TimeZone.setDefault(TimeZone.getTimeZone(zone))
         val container = AppContainer(TestStorageContext(host, storage), smsDataSourceOverride = object : SmsDataSource {
@@ -571,14 +608,14 @@ class StatementUploadsTest {
         try {
             WorkManagerTestInitHelper.initializeTestWorkManager(host,
                 Configuration.Builder().setExecutor(SynchronousExecutor()).setWorkerFactory(container.workerFactory).build())
-            container.autoReviewEnabled = false
+            container.autoReviewEnabled = automatic
             container.runStartupMaintenance()
             assertEquals(StartupMaintenanceOutcome.READY, withTimeout(Duration.ofSeconds(60).toMillis()) { container.awaitStartupMaintenance() })
             block(container)
         } finally {
             runCatching { container.close() }
             runCatching { WorkManagerTestInitHelper.closeWorkDatabase() }
-            File(host.filesDir, storage).deleteRecursively()
+            if (!keep) File(host.filesDir, storage).deleteRecursively()
             TimeZone.setDefault(zoneBefore)
         }
     }

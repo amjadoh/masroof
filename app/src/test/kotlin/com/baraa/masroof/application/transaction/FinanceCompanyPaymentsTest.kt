@@ -59,6 +59,7 @@ class FinanceCompanyPaymentsTest {
     private lateinit var ftRepo: RoomFinancialTransactionRepository
     private lateinit var reconciliation: TransactionReconciliationService
     private val zone = ZoneId.of("Asia/Riyadh")
+    private var correctsFunding = true
 
     @Before
     fun setUp() = runBlocking {
@@ -79,6 +80,7 @@ class FinanceCompanyPaymentsTest {
             ownershipResolver = OwnershipResolver(accounts, cards, NoOpLoanRegistryRepository),
             reviewRepository = RoomReviewRepository(db.reviewItemDao()),
             zoneId = zone,
+            correctsFunding = { correctsFunding },
         )
     }
 
@@ -114,6 +116,22 @@ class FinanceCompanyPaymentsTest {
         assertEquals(FinancialTransactionType.EXPENSE, posted("old").type)
         reconciliation.reconcileStoredEvents()
         assertEquals(FinancialTransactionType.LOAN_REPAYMENT, posted("old").type)
+    }
+
+    /** Regression: he went back from the correction, and the next full pass made it again. What he paid a company is still a payment. */
+    @Test
+    fun afterHeWentBackNoPassTurnsHisIncomeIntoAFinancing() = runBlocking {
+        save(event("old", SNB, MessageFamily.TRANSFER_IN, "5000.00", null, MAIN, "2026-04-01T10:00:00", counterparty = LENDER),
+            FinancialTransactionType.EXTERNAL_TRANSFER_IN, null, "account:BANK_SNB:4321")
+        save(event("paid", SNB, MessageFamily.PURCHASE, "700.00", MAIN, null, "2026-04-02T10:00:00", merchant = LENDER), FinancialTransactionType.EXPENSE, "account:BANK_SNB:4321", null)
+        correctsFunding = false
+        reconciliation.reconcileStoredEvents()
+        assertEquals(0, reconciliation.correctMoneyFromLenders())
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, posted("old").type)
+        assertEquals(FinancialTransactionType.LOAN_REPAYMENT, posted("paid").type)
+        correctsFunding = true
+        assertEquals(1, reconciliation.correctMoneyFromLenders())
+        assertEquals(FinancialTransactionType.ADJUSTMENT, posted("old").type)
     }
 
     /** Regression: with no statement uploaded, the financing itself was counted as income. */

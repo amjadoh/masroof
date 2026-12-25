@@ -506,10 +506,10 @@ class StatementUploads(
      * when the employer's name read like a biller's, and cash from his own card, or a financing paid out to him, as income.
      * The upload remembers them as they are now, so taking it back still removes them. Returns how many.
      */
-    suspend fun correctKinds(): Int = mutex.withLock {
+    suspend fun correctKinds(takenBack: Int = 0): Int = mutex.withLock {
         var count = 0
         for (upload in journal.applied()) for (added in upload.added) {
-            val (right, kind) = righted(added, upload.ends.any { it.movement == added.id && it.kind == StatementLineKind.SALARY.name }) ?: continue
+            val (right, kind) = righted(added, upload.ends.any { it.movement == added.id && it.kind == StatementLineKind.SALARY.name }, takenBack) ?: continue
             val row = transactions.getById(added.id) ?: continue
             // A row the owner gave another type or name is his.
             if (!LateMessages.same(row, right) && !(LateMessages.same(row, added) &&
@@ -522,15 +522,18 @@ class StatementUploads(
         count
     }
 
-    /** What this version writes for a line an older one read otherwise, and the line's kind where that changed too. */
-    private fun righted(added: StoredMovement, salary: Boolean): Pair<StoredMovement, StatementLineKind?>? = when {
+    /**
+     * What this version writes for a line an older one read otherwise, and the line's kind where that changed too. A correction
+     * that was in the update he went back from ([takenBack]) is not made again.
+     */
+    private fun righted(added: StoredMovement, salary: Boolean, takenBack: Int): Pair<StoredMovement, StatementLineKind?>? = when {
         added.destination?.startsWith("account:") != true || added.source != null -> null
-        added.type == FinancialTransactionType.REFUND.name && StatementLineReading.namesSalary(added.merchant) ->
+        takenBack < KINDS_SINCE && added.type == FinancialTransactionType.REFUND.name && StatementLineReading.namesSalary(added.merchant) ->
             added.copy(type = FinancialTransactionType.INCOME.name) to StatementLineKind.SALARY
-        added.type == FinancialTransactionType.INCOME.name && StatementLineReading.fromHisCard(added.merchant) ->
+        takenBack < KINDS_SINCE && added.type == FinancialTransactionType.INCOME.name && StatementLineReading.fromHisCard(added.merchant) ->
             added.copy(type = FinancialTransactionType.SELF_TRANSFER.name) to StatementLineKind.CASH_DEPOSIT
         // What a finance company sent is the financing itself; its line stays the transfer it was worded as.
-        (added.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN.name || added.type == FinancialTransactionType.INCOME.name) && !salary &&
+        takenBack < LENDERS_SINCE && (added.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN.name || added.type == FinancialTransactionType.INCOME.name) && !salary &&
             (added.counterparty ?: added.merchant).let { FinanceCompanyPolicy.isLender(it) && !StatementLineReading.namesSalary(it) } ->
             added.copy(type = FinancialTransactionType.ADJUSTMENT.name, category = FinanceCompanyPolicy.FUNDED) to null
         else -> null
@@ -591,11 +594,14 @@ class StatementUploads(
     private fun cardReference(key: String) = CardReference(Bank.fromId(key.substringBefore(':')), key.substringAfter(':'))
     private fun reference(key: String) = AccountReference(Bank.fromId(key.substringBefore(':')), key.substringAfter(':'))
 
-    private companion object {
-        const val MARGIN_DAYS = 10L
-        const val SCHEDULE_PREFIX = "statement:"
-        const val PDF = "%PDF-"
+    internal companion object {
+        /** The update whose automatic changes first held each correction of [correctKinds]. */
+        private const val KINDS_SINCE = 1
+        const val LENDERS_SINCE = 3
+        private const val MARGIN_DAYS = 10L
+        private const val SCHEDULE_PREFIX = "statement:"
+        private const val PDF = "%PDF-"
         /** A phone's clock may be this far behind the one that wrote the file. */
-        val CLOCKS_APART: java.time.Duration = java.time.Duration.ofMinutes(5)
+        private val CLOCKS_APART: java.time.Duration = java.time.Duration.ofMinutes(5)
     }
 }

@@ -88,6 +88,8 @@ class TransactionReconciliationService(
     private val refreshStaleEvidence: (suspend (Set<String>) -> Set<String>)? = null,
     /** Messages whose movement the bank's own statement corrected: no later pass changes it back. */
     private val heldByStatement: (String) -> Boolean = { false },
+    /** False once the owner went back from [correctMoneyFromLenders]: what he has as income from a finance company stays so in every pass. */
+    private val correctsFunding: () -> Boolean = { true },
 ) {
     suspend fun reconcileStoredEvents(): ReconciliationSummary =
         reconcileStoredEventsDetailed().summary
@@ -1262,6 +1264,7 @@ class TransactionReconciliationService(
      * pass, so it reads only the incoming transfers that name one. Returns how many changed.
      */
     suspend fun correctMoneyFromLenders(): Int {
+        if (!correctsFunding()) return 0
         val named = financialTransactionRepository.listByTypes(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN)).filter { FinanceCompanyPolicy.asFunding(it) != it }
         if (named.isEmpty()) return 0
         upgradeFinanceCompanyPayments(loadByRawSmsIds(named.flatMap { financialTransactionRepository.listRawSmsIds(it.id) }))
@@ -1281,7 +1284,7 @@ class TransactionReconciliationService(
             val posted = financialTransactionRepository.findByRawSmsId(event.rawSmsId) ?: continue
             if (posted.linkedParsedEventIds.size != 1) continue
             val healed = FinanceCompanyPolicy.classify(posted, listOfNotNull(record.details.biller),
-                SalaryIncomeHeuristics.isSalaryIncome(posted, mapOf(event.id to record)))
+                salary = SalaryIncomeHeuristics.isSalaryIncome(posted, mapOf(event.id to record)) || !correctsFunding())
             if (healed == posted || preservesExplicitUserDecision(event.rawSmsId)) continue
             if (!financialTransactionRepository.update(healed)) {
                 failed++
