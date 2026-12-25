@@ -62,6 +62,7 @@ class HardeningJourneySmokeTest {
 
     @Test
     fun dashboard_showsPersistedTransactionAfterReload() {
+        openTransactions()
         awaitText(JourneyFixtures.DASHBOARD_MERCHANT, scroll = true)
         assertBlockedScreenAbsent()
         composeRule.activityRule.scenario.recreate()
@@ -88,7 +89,7 @@ class HardeningJourneySmokeTest {
         assertActionFailureAbsent()
         awaitText(text(R.string.review_empty), scroll = false)
 
-        returnToDashboard()
+        openTransactions()
         awaitText(JourneyFixtures.CORRECTION_MERCHANT, scroll = true)
         composeRule.activityRule.scenario.recreate()
         awaitText(JourneyFixtures.CORRECTION_MERCHANT, scroll = true)
@@ -114,7 +115,7 @@ class HardeningJourneySmokeTest {
         assertActionFailureAbsent()
         awaitText(text(R.string.review_ignored_empty), scroll = false)
 
-        returnToDashboard()
+        openTransactions()
         awaitText(JourneyFixtures.RESTORE_MERCHANT, scroll = true)
         composeRule.activityRule.scenario.recreate()
         awaitText(JourneyFixtures.RESTORE_MERCHANT, scroll = true)
@@ -158,9 +159,10 @@ class HardeningJourneySmokeTest {
         awaitText(text(R.string.review_title), scroll = false)
     }
 
-    private fun returnToDashboard() {
-        clickText(text(R.string.approved_nav_home))
-        composeRule.waitForIdle()
+    /** The home is a summary; every movement is on its own page. */
+    private fun openTransactions() {
+        clickText(text(R.string.approved_nav_transactions))
+        awaitText(text(R.string.transaction_list_title), scroll = false)
     }
 
     private fun awaitText(value: String, scroll: Boolean) {

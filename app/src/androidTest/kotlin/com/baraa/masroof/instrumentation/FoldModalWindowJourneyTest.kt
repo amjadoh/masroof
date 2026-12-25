@@ -202,6 +202,8 @@ class FoldModalWindowJourneyTest {
                 compose.onAllNodesWithText(text(R.string.transaction_list_title)).fetchSemanticsNodes().isNotEmpty()
             }
         }
+        // The daily chart left the home for the analysis page.
+        if (kind == "chart") clickText(text(R.string.nav_analysis))
         if (kind == "reclassify") {
             // The dashboard also contains this merchant. Wait for the destination,
             // then select the clickable transaction row inside its lazy list.
