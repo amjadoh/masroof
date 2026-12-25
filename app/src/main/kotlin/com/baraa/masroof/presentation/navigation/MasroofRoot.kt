@@ -339,7 +339,7 @@ private fun MasroofContent(
                 com.baraa.masroof.application.dashboard.CommitmentDashboardSource.LOAN ->
                     openLoans(loan = row.loanKey, exitsSummary = true)
                 com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
-                    openAccounts()
+                    openAccounts(bank = row.accountKey?.substringBefore(':'))
                 com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
                     openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
                 com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->

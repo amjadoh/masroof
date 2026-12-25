@@ -169,7 +169,7 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
             onWhyDoubtful = { askedAbout = it.bankId },
         )
         banks.firstOrNull { it.bank.id == askedAbout && it.doubts.isNotEmpty() }?.let { bank ->
-            BalanceDoubtDialog(bank, onDismiss = { askedAbout = null }, onOpenAccounts = { askedAbout = null; onOpenAccounts() },
+            BalanceDoubtDialog(bank, onDismiss = { askedAbout = null }, onOpenAccounts = { askedAbout = null; onOpenBank(bank.bank.id) },
                 onOpenMovements = { askedAbout = null; onOpenDoubtful() })
         }
     }
