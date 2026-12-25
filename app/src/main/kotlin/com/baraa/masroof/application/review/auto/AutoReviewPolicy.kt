@@ -156,7 +156,8 @@ object AutoReviewPolicy {
         val title = titleOf(folded)
         if (NOT_EXECUTED.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
         // A wallet filled from an account names none of these words, and the money left the account all the same.
-        if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) } && TITLE_MOVEMENT_WORDS.none { title.contains(it) } && !filledFromAccount(message, folded)) {
+        if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) } && TITLE_MOVEMENT_WORDS.none { title.contains(it) } &&
+            !REFUND_WORDS.containsMatchIn(title) && !filledFromAccount(message, folded)) {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
         if (!knownMovement && OFFER_WORDS.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
@@ -208,7 +209,7 @@ object AutoReviewPolicy {
     /** A salary or a transfer that came in is income (D-010): a refund's word after it is in the name of who sent it. */
     private fun isReturned(family: MessageFamily?, folded: String): Boolean {
         val title = titleOf(folded)
-        val back = title.findAnyOf(REFUND_WORDS)?.first
+        val back = REFUND_WORDS.find(title)?.range?.first
         if (PAID_TO_HIM.find(title)?.let { back == null || it.range.first < back } == true) return false
         return family == MessageFamily.REFUND || (family == null || family !in MOVEMENT_FAMILIES) && back != null
     }
@@ -237,7 +238,7 @@ object AutoReviewPolicy {
             MessageFamily.WITHDRAWAL -> cashOnCredit
             // A bill may be the card's own: only the card that paid says where the money came from.
             MessageFamily.BILL_PAYMENT -> message.cardHoldsNoAccountMoney
-            null, MessageFamily.UNKNOWN -> REPAID.none { title.contains(it) } && (onCard && (BOUGHT.any { title.contains(it) } || CHARGED.containsMatchIn(title)) ||
+            null, MessageFamily.UNKNOWN -> REPAID.none { title.contains(it) } && (onCard && (BOUGHT.any { title.contains(it) } || REFUND_WORDS.containsMatchIn(title) || CHARGED.containsMatchIn(title)) ||
                 cashOnCredit && DRAWN.any { title.contains(it) })
             else -> false
         }
@@ -261,7 +262,7 @@ object AutoReviewPolicy {
         else -> {
             val title = titleOf(folded)
             // "Refund of a purchase" names both; the refund wins.
-            REFUND_WORDS.any { title.contains(it) } || RECEIVED_WORDS.any { title.contains(it) } ||
+            REFUND_WORDS.containsMatchIn(title) || RECEIVED_WORDS.any { title.contains(it) } ||
                 INCOMING_WORDS.any { title.contains(it) } && OUTGOING_WORDS.none { title.contains(it) } ||
                 OUTGOING_WORDS.none { title.contains(it) } && REACHED_THE_OWNER.any { folded.contains(it) }
         }
@@ -339,7 +340,9 @@ object AutoReviewPolicy {
 
     private val PAID_TO_HIM = Regex("(?<!\\p{L})(?:ال)?(?:راتب|رواتب)(?:ك|كم)?(?!\\p{L})|(?:حوال|تحويل)\\S* +(?:\\S+ +){0,2}وارد|\\b(?:salary|payroll)\\b|\\b(?:incoming|inward) +(?:\\S+ +)?transfer")
 
-    private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
+    /** «غير مسترد» says the opposite, a returned cheque («شيك مرتجع») was never paid, and «نقد مسترد» is an offer's. */
+    private val REFUND_WORDS = Regex(words("استرداد", "استرجاع", "عكس", "refund", "reversal").joinToString("|") { Regex.escape(it) } +
+        "|(?<!(?:غير|شيك|شيكات|نقد|نقدي|كاش) (?:ال)?)(?:مسترجع|مسترد|مرتجع)")
 
     /** "Receiving a payment" names a payment word too; receiving wins. */
     private val RECEIVED_WORDS = words("استلام", "received")
@@ -370,7 +373,7 @@ object AutoReviewPolicy {
     private val PREPAID_CARD = Regex("بطاق\\S* +(?:ال)?مسبق|prepaid card")
     private val CARD_FIRST = words("بطاق", "البطاق", "ائتمانية", "credit card", "prepaid card")
     private val CARD_NUMBER = Regex("(?<![\\d.,])\\d{4}(?![\\d.,])")
-    private val BOUGHT = words("شراء", "purchase", "عملية", "استرداد", "استرجاع", "refund")
+    private val BOUGHT = words("شراء", "purchase", "عملية")
 
     /** A title that settles the card is about the account's money. */
     private val REPAID = words("سداد", "تسديد", "تحويل", "ايداع", "payment", "transfer", "deposit")

@@ -227,6 +227,21 @@ class AutoReviewPolicyTest {
         assertEquals(false, (decide("شراء عبر الانترنت\nالمبلغ: 60 SAR\nالاسترداد خلال 7 ايام") as AutoReviewDecision.Quiet).returned)
     }
 
+    /** Regression: «مبلغ مسترد» counted nowhere, and «شراء مسترجع» was spent once more. */
+    @Test fun everyWordForMoneyGivenBackIsUnderstood() {
+        for (title in listOf("مبلغ مسترد", "مبلغ مسترجع", "عملية مسترجعة", "شراء مسترجع", "المبلغ المسترد من متجر تجريبي", "حوالة مرتجعة", "مشتريات مرتجعة")) {
+            val back = decide("$title\nالمبلغ: 45 SAR") as AutoReviewDecision.Quiet
+            assertEquals(title, true, back.incoming)
+            assertTrue(title, back.returned)
+        }
+        // Given back to the credit card: no account of his moved.
+        assertTrue((decide("مبلغ مسترد\nالمبلغ: 45 SAR\nبطاقة ائتمانية 0000") as AutoReviewDecision.Quiet).offAccount)
+        assertEquals(false, (decide("رسوم غير مستردة\nالمبلغ: 45 SAR\nخصم من حساب 1234") as AutoReviewDecision.Quiet).incoming)
+        for (title in listOf("شيك مرتجع", "كاش مسترد حتى 45 ريال"))
+            assertEquals(title, null, (decide("$title\nالمبلغ: 45 SAR") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(false, (decide("إيداع راتب من شركة المسترجع\nالمبلغ: 9000 SAR") as AutoReviewDecision.Quiet).returned)
+    }
+
     /** Regression: a salary or a transfer from someone called «الاسترجاع» was marked given back, so it lowered the spending and was no income. */
     @Test fun whatCameInIsIncomeWhateverItsSenderIsCalled() {
         for (family in listOf(null, MessageFamily.UNKNOWN, MessageFamily.REFUND)) for (title in listOf("تم إيداع راتب 9000 ريال من شركة الاسترجاع للخدمات",
