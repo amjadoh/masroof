@@ -237,7 +237,7 @@ class AdaptiveLayoutTest {
             assertEquals("$window", coming - moved, compose.onNodeWithTag("home-upcoming-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
             page.performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, 100_000f) }
             compose.waitForIdle()
-            val end = compose.onNodeWithText("إعادة استيراد الرسائل").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+            val end = compose.onNodeWithText("ما فيه حركات للحين").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
             val tiles = all("home-bank-tile").maxOf { it.bottom }
             assertTrue("$window $end", maxOf(end, tiles) <= bounds("page").bottom)
         }

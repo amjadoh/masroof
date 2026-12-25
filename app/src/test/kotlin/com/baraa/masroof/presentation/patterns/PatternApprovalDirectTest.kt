@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.baraa.masroof.application.AppContainer
+import com.baraa.masroof.application.patterns.PatternBinding
+import com.baraa.masroof.application.patterns.PatternOperation
 import com.baraa.masroof.domain.model.RawSms
 import com.baraa.masroof.ui.theme.MasroofTheme
 import com.baraa.masroof.sms.hash.SmsBodyHasher
@@ -31,20 +33,28 @@ import java.time.Instant
 @Config(qualifiers = "ar")
 class PatternApprovalDirectTest {
     @get:Rule val compose = createComposeRule()
-    private val incoming = "حوالة واردة داخلية\n100.00 SAR\nحساب المرسل: **5555\n2026-10-02 22:01"
+    private val purchase = "Purchase\nAmount:10SAR\nMerchant:SHOP\nAt:2026-10-15 12:30"
 
     @Test fun theApprovalOpensDirectlyKeepsTheChoiceAndRecordsWhatWasWaiting() {
         val context = TestStorageContext(ApplicationProvider.getApplicationContext<Context>(), "direct-${java.util.UUID.randomUUID()}")
         val c = AppContainer(context)
         try {
-            runBlocking {
-                c.messagePatternsWorkflow.confirmPatternAccount("BANK_BARQ", "1234")
-                c.processRawSmsUseCase.ingest(RawSms("waiting", "barq app", incoming, Instant.parse("2026-10-15T10:00:00Z"),
-                    "waiting", SmsBodyHasher.sha256Hex(incoming)))
+            val w = c.messagePatternsWorkflow
+            // Two accounts, so which one is his choice and nothing fills it in for him.
+            val patternId = runBlocking {
+                w.addBank(w.catalog().generation, "Shop bank", "ShopBank", "SHOP_BANK")
+                listOf("1234", "5678").forEach { w.confirmPatternAccount("SHOP_BANK", it) }
+                val bindings = listOf("amount" to "10SAR", "merchant" to "SHOP", "occurred_at" to "2026-10-15 12:30")
+                    .map { (field, value) -> PatternBinding(field, purchase.indexOf(value), purchase.indexOf(value) + value.length) }
+                val taught = w.teach(w.catalog().generation, "SHOP_BANK", "ShopBank", PatternOperation.PURCHASE, purchase, bindings)
+                w.saveTeaching(taught)
+                c.processRawSmsUseCase.ingest(RawSms("waiting", "ShopBank", purchase, Instant.parse("2026-10-15T10:00:00Z"),
+                    "waiting", SmsBodyHasher.sha256Hex(purchase)))
+                taught.pattern.id
             }
             val restoration = StateRestorationTester(compose)
             restoration.setContent {
-                MasroofTheme { MessagePatternsScreen(c.messagePatternsWorkflow, "BANK_BARQ", onBack = {}, approvePatternId = "barq.transfer-in") }
+                MasroofTheme { MessagePatternsScreen(w, "SHOP_BANK", onBack = {}, approvePatternId = patternId) }
             }
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("pattern-financial-save").fetchSemanticsNodes().isNotEmpty() }
             val account = hasText("1234", substring = true) and hasClickAction()
