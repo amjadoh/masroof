@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,12 +26,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import com.baraa.masroof.ui.components.MasroofFitText
+import com.baraa.masroof.ui.components.MasroofOutlineIcons
 import com.baraa.masroof.ui.theme.MasroofBadgeShape
 import com.baraa.masroof.ui.theme.MasroofCardShape
 import com.baraa.masroof.ui.theme.MasroofGlance
@@ -36,9 +41,9 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
 
 /*
- * The board (decision 2026-12-24): whatever the owner has or owes is a card of one size, read in one order: whose it is,
- * how much, when. A wide card is a whole row of the same height with three more lines on the same baselines, and a
- * card's face ([GlanceFace]) is the big one. Only the colour and the words change.
+ * The board (decision 2026-12-24): whatever the owner has or owes is a card of one size, read in one order: whose it is, then
+ * how much. A wide card is a whole row that also says when, with three more lines on the same baselines, and a card's face
+ * ([GlanceFace]) is the big one. Only the colour and the words change.
  */
 
 /** How a card of the board is painted. [figure] is the amount's own colour; [pill] holds whose it is. */
@@ -96,15 +101,23 @@ fun GlanceBoard(modifier: Modifier = Modifier, columnMin: Dp = MasroofGlance.til
     }
 }
 
-/** The small card: whose it is on a pill, how much, and when. [corner] is drawn over its last line's end. */
+/** The small card: whose it is on a pill, and how much. [corner] is a small mark drawn over the end of the amount's line. */
 @Composable
-fun GlanceTile(mark: String, amount: AnnotatedString, note: String, colours: GlanceTileColours, modifier: Modifier = Modifier,
-    noteColor: Color = colours.inkMuted, onClick: (() -> Unit)? = null, corner: (@Composable BoxScope.() -> Unit)? = null) {
+fun GlanceTile(mark: String, amount: AnnotatedString, colours: GlanceTileColours, modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null, corner: (@Composable BoxScope.() -> Unit)? = null) {
     BoardCard(colours, modifier, onClick) {
         Box {
-            TileLines(mark, amount, note, colours, noteColor, Modifier.fillMaxWidth(), room = if (corner != null) MasroofGlance.doubtMarkRoom else MasroofSpacing.none)
+            TileLines(mark, amount, null, colours, colours.inkMuted, Modifier.fillMaxWidth(), room = if (corner != null) MasroofGlance.doubtMarkRoom else MasroofSpacing.none)
             corner?.invoke(this)
         }
+    }
+}
+
+/** A mark for the corner of a small card that only tells: [description] is what a screen reader says for it. */
+@Composable
+fun BoxScope.GlanceTileMark(description: String, tint: Color) {
+    Box(Modifier.align(Alignment.BottomEnd).size(MasroofGlance.touchTarget), contentAlignment = Alignment.Center) {
+        Icon(MasroofOutlineIcons.CircleAlert, description, Modifier.size(MasroofGlance.searchIcon), tint = tint)
     }
 }
 
@@ -123,12 +136,13 @@ fun GlanceWideTile(mark: String, amount: AnnotatedString, note: String, title: S
             val more: @Composable (Modifier) -> Unit = { place ->
                 Column(place.padding(MasroofGlance.tilePadding), verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
                     Row(Modifier.fillMaxWidth().padding(end = if (action != null) MasroofGlance.tileActionRoom else MasroofSpacing.none)
-                        .heightIn(min = lineOf(MasroofGlance.tilePill)), verticalAlignment = Alignment.CenterVertically,
+                        .then(if (stacked) Modifier.heightIn(min = lineOf(MasroofGlance.tilePill)) else Modifier.oneLine(MasroofGlance.tilePill)), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
                         Text(title, Modifier.weight(1f), style = MasroofGlance.tileTitle, color = colours.ink, maxLines = if (stacked) 3 else 1, overflow = TextOverflow.Ellipsis)
                         side?.let { Text(it, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1) }
                     }
-                    Box(Modifier.fillMaxWidth().heightIn(min = lineOf(MasroofGlance.figure)), contentAlignment = Alignment.CenterStart) { middle?.invoke() }
+                    Box(Modifier.fillMaxWidth().then(if (stacked) Modifier.heightIn(min = lineOf(MasroofGlance.figure)) else Modifier.oneLine(MasroofGlance.figure)),
+                        contentAlignment = Alignment.CenterStart) { middle?.invoke() }
                     if (start != null || end != null) BesideOrUnder(secondWidest = 0, firstMin = MasroofGlance.tileTextMin, Modifier.fillMaxWidth(), first = {
                         start?.let { Text(it, style = MasroofGlance.caption, color = colours.inkMuted) }
                     }, second = {
@@ -174,7 +188,11 @@ private const val STACKED_FROM = 1.5f
 
 /** The height of one line of [style] at the owner's font size. */
 @Composable
-private fun lineOf(style: androidx.compose.ui.text.TextStyle): Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+private fun lineOf(style: TextStyle): Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+
+/** Exactly one line of [style] high, whatever the text in it does to fit: a shrunk figure or an empty note never changes a card's size. */
+@Composable
+private fun Modifier.oneLine(style: TextStyle): Modifier = height(lineOf(style)).wrapContentHeight(unbounded = true)
 
 @Composable
 private fun BoardCard(colours: GlanceTileColours, modifier: Modifier, onClick: (() -> Unit)?, content: @Composable () -> Unit) {
@@ -184,12 +202,12 @@ private fun BoardCard(colours: GlanceTileColours, modifier: Modifier, onClick: (
 }
 
 @Composable
-private fun TileLines(mark: String, amount: AnnotatedString, note: String, colours: GlanceTileColours, noteColor: Color, modifier: Modifier, room: Dp = MasroofSpacing.none) {
+private fun TileLines(mark: String, amount: AnnotatedString, note: String?, colours: GlanceTileColours, noteColor: Color, modifier: Modifier, room: Dp = MasroofSpacing.none) {
     Column(modifier.padding(MasroofGlance.tilePadding), verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
-        Box(Modifier.background(colours.pill, MasroofBadgeShape).padding(horizontal = MasroofGlance.tilePillSide)) {
+        Box(Modifier.oneLine(MasroofGlance.tilePill).background(colours.pill, MasroofBadgeShape).padding(horizontal = MasroofGlance.tilePillSide)) {
             Text(mark, style = MasroofGlance.tilePill, color = colours.pillInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        MasroofFitText(amount, MasroofGlance.figure, Modifier.fillMaxWidth(), colours.figure)
-        MasroofFitText(note, MasroofGlance.caption, Modifier.fillMaxWidth().padding(end = room), noteColor)
+        Box(Modifier.fillMaxWidth().padding(end = room).oneLine(MasroofGlance.figure)) { MasroofFitText(amount, MasroofGlance.figure, Modifier.fillMaxWidth(), colours.figure) }
+        if (note != null) Box(Modifier.fillMaxWidth().oneLine(MasroofGlance.caption)) { MasroofFitText(note, MasroofGlance.caption, Modifier.fillMaxWidth(), noteColor) }
     }
 }

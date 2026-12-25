@@ -23,7 +23,6 @@ object MasroofGlance {
     val onVaultMuted = Color(0xFFC3DACD)
     val vaultAccent = Color(0xFFF6D48F)
     const val vaultRippleAlpha = 0.07f
-    const val vaultDividerAlpha = 0.18f
     const val vaultRippleCount = 7
     val vaultRippleStep = 30.dp
     val vaultRippleStroke = 1.dp
@@ -87,10 +86,10 @@ object MasroofGlance {
     val swipeVelocity = 300f
     val splitBarHeight = 10.dp
     val splitBarRadius = 5.dp
-    val flowBarHeight = 14.dp
+    val flowBarHeight = 10.dp
     val flowBarRadius = 4.dp
     val flowTickWidth = 2.dp
-    val flowTickOverhang = 4.dp
+    val flowTickOverhang = 3.dp
     val legendTickHeight = 12.dp
     val rulerHeight = 34.dp
     val lineRulerHeight = 24.dp
@@ -110,7 +109,10 @@ object MasroofGlance {
     val statePillVertical = 2.dp
     val cardFacePadding = 16.dp
     val faceGap = 9.dp
+    /** The word on the card's plastic is as wide as the head leaves it, up to this. */
     val noonWidth = 136.dp
+    /** A bank's name on a face shrinks down to this and no further; with less room it is left out, since the mark says the bank. */
+    const val faceNameMinScale = 0.7f
     val cardFaceRadius = 22.dp
     val meterHeight = 6.dp
     val periodChevron = 40.dp

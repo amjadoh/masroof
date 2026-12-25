@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,8 +33,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import com.baraa.masroof.ui.components.MasroofCard
-import com.baraa.masroof.ui.components.MasroofOutlineIcons
-import com.baraa.masroof.ui.theme.MasroofBadgeShape
 import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
@@ -57,7 +52,8 @@ data class GlanceFlowSide(
 
 /**
  * Money in against money out as two bars on one scale, each named and valued beside it. A thin tick marks where the
- * same figure stood last month. Under them: the net, and one plain sentence comparing spending with last month.
+ * same figure stood last month. Under them the net, with the tick's meaning at its end, and one plain sentence comparing
+ * spending with last month. It stands behind the cash and sets the height of both, so it has no title of its own.
  */
 @Composable
 fun GlanceFlowCard(
@@ -68,57 +64,26 @@ fun GlanceFlowCard(
     modifier: Modifier = Modifier,
     previousLegend: String? = null,
     comparison: String? = null,
-    comparisonDown: Boolean? = null,
-    compact: Boolean = false,
-    title: String? = null,
 ) {
     MasroofCard(modifier.testTag("home-inout-card")) {
-        Column(verticalArrangement = Arrangement.spacedBy(if (compact) MasroofGlance.hairGap else MasroofGlance.tightGap)) {
-            val legend: (@Composable () -> Unit)? =
-                if (previousLegend != null && (income.previousFraction != null || outflow.previousFraction != null)) ({
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        Box(Modifier.size(MasroofGlance.flowTickWidth, MasroofGlance.legendTickHeight)
-                            .background(MaterialTheme.colorScheme.onSurface))
-                        Text(previousLegend, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }) else null
-            // With a title, the "last month" key sits on the title's line, so the card is one line shorter.
-            if (title != null) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    legend?.invoke()
-                }
-            }
-            FlowRow(income, MasroofGlance.flowIn(), compact)
-            FlowRow(outflow, MasroofGlance.flowOut(), compact)
-            if (title == null) legend?.invoke()
-        }
-        HorizontalDivider(Modifier.padding(vertical = if (compact) MasroofGlance.tightGap else MasroofGlance.innerGap), color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        FlowRow(income, MasroofGlance.flowIn())
+        FlowRow(outflow, MasroofGlance.flowOut())
+        Row(Modifier.fillMaxWidth().padding(top = MasroofGlance.hairGap), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
             Text(netLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(glanceMoney(netAmount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant), Modifier.weight(1f),
                 style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-        }
-        if (comparison != null && compact) {
-            Text(comparison, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (comparison != null) {
-            Surface(Modifier.padding(top = MasroofSpacing.sectionHeaderGap), shape = MasroofBadgeShape,
-                color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
-                Row(Modifier.padding(horizontal = MasroofSpacing.sectionGap, vertical = MasroofGlance.tightGap),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                    if (comparisonDown != null) Icon(
-                        if (comparisonDown) MasroofOutlineIcons.TrendingDown else MasroofOutlineIcons.TrendingUp, null,
-                        Modifier.size(MasroofGlance.searchIcon))
-                    Text(comparison, style = MasroofGlance.caption)
-                }
+            if (previousLegend != null && (income.previousFraction != null || outflow.previousFraction != null)) {
+                Box(Modifier.size(MasroofGlance.flowTickWidth, MasroofGlance.legendTickHeight).background(MaterialTheme.colorScheme.onSurface))
+                Text(previousLegend, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (comparison != null) Text(comparison, style = MasroofGlance.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun FlowRow(side: GlanceFlowSide, color: Color, compact: Boolean) {
+private fun FlowRow(side: GlanceFlowSide, color: Color) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -128,7 +93,7 @@ private fun FlowRow(side: GlanceFlowSide, color: Color, compact: Boolean) {
     val tick = MaterialTheme.colorScheme.onSurface
     val ring = MasroofThemeExtras.extendedColors.cardSurface
     Column(Modifier.fillMaxWidth().heightIn(min = MasroofGlance.touchTarget)
-        .clickable(onClickLabel = side.openLabel, onClick = side.onOpen).padding(vertical = MasroofGlance.tightGap),
+        .clickable(onClickLabel = side.openLabel, onClick = side.onOpen).padding(vertical = MasroofGlance.hairGap),
         verticalArrangement = Arrangement.spacedBy(MasroofGlance.hairGap)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionHeaderGap)) {
@@ -136,8 +101,7 @@ private fun FlowRow(side: GlanceFlowSide, color: Color, compact: Boolean) {
             Text(side.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(glanceMoney(side.amount, MasroofGlance.caption, MaterialTheme.colorScheme.onSurfaceVariant),
-                style = if (compact) MasroofGlance.figure else MasroofGlance.figureLarge, color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1)
+                style = MasroofGlance.figure, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
         Canvas(Modifier.fillMaxWidth().height(MasroofGlance.flowBarHeight + MasroofGlance.flowTickOverhang * 2)) {
             val top = MasroofGlance.flowTickOverhang.toPx()

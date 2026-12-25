@@ -2,7 +2,8 @@ package com.baraa.masroof.ui.glance
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,7 +20,7 @@ import com.baraa.masroof.ui.theme.MasroofGlance
 @Composable
 internal fun GlanceNoonWord(ink: Color, modifier: Modifier = Modifier) {
     val word = remember { noonPath() }
-    Canvas(modifier.width(MasroofGlance.noonWidth).aspectRatio(WORD_WIDTH / LETTER_HEIGHT).semantics { contentDescription = "Noon" }) {
+    Canvas(modifier.widthIn(max = MasroofGlance.noonWidth).fillMaxWidth().aspectRatio(WORD_WIDTH / LETTER_HEIGHT).semantics { contentDescription = "Noon" }) {
         scale(size.width / WORD_WIDTH, pivot = Offset.Zero) { drawPath(word, ink) }
     }
 }

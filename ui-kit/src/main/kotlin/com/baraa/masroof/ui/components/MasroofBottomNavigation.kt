@@ -2,6 +2,7 @@ package com.baraa.masroof.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,17 +22,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import com.baraa.masroof.ui.theme.MasroofAdaptiveTokens
 import com.baraa.masroof.ui.theme.MasroofFontWeights
@@ -52,11 +57,14 @@ fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) 
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding().windowInsetsPadding(insets)) {
             HorizontalDivider(color = MasroofThemeExtras.extendedColors.cardBorder)
-            Row(Modifier.fillMaxWidth().padding(start = MasroofReference.navigationHorizontal,
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = MasroofReference.navigationHorizontal,
                 end = MasroofReference.navigationHorizontal, top = MasroofReference.navigationTop,
-                bottom = MasroofReference.navigationBottom),
-                horizontalArrangement = Arrangement.spacedBy(MasroofReference.navigationGap)) {
-                items.forEachIndexed { index, item -> NavigationTab(item, enabled, displayText, Modifier.weight(1f)) { onSelect(index) } }
+                bottom = MasroofReference.navigationBottom)) {
+                val gaps = with(LocalDensity.current) { MasroofReference.navigationGap.roundToPx() } * (items.size - 1)
+                val scale = labelScale(items, (constraints.maxWidth - gaps) / items.size.coerceAtLeast(1), displayText)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofReference.navigationGap)) {
+                    items.forEachIndexed { index, item -> NavigationTab(item, enabled, displayText, scale, Modifier.weight(1f)) { onSelect(index) } }
+                }
             }
         }
     }
@@ -67,16 +75,30 @@ fun MasroofBottomNavigation(items: List<MasroofNavigationItem>, onSelect: (Int) 
 fun MasroofNavigationRail(items: List<MasroofNavigationItem>, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     insets: WindowInsets = WindowInsets(0, 0, 0, 0), displayText: (String) -> String = { it }) {
     Surface(modifier.fillMaxHeight().testTag("navigation-rail"), color = MaterialTheme.colorScheme.surface) {
+        val scale = labelScale(items, with(LocalDensity.current) { (MasroofAdaptiveTokens.railWidth - MasroofReference.navigationHorizontal * 2).roundToPx() }, displayText)
         Column(Modifier.windowInsetsPadding(insets).width(MasroofAdaptiveTokens.railWidth).verticalScroll(rememberScrollState())
             .padding(horizontal = MasroofReference.navigationHorizontal, vertical = MasroofSpacing.screenVertical),
             verticalArrangement = Arrangement.spacedBy(MasroofAdaptiveTokens.railItemGap)) {
-            items.forEachIndexed { index, item -> NavigationTab(item, enabled, displayText, Modifier.fillMaxWidth()) { onSelect(index) } }
+            items.forEachIndexed { index, item -> NavigationTab(item, enabled, displayText, scale, Modifier.fillMaxWidth()) { onSelect(index) } }
         }
     }
 }
 
 @Composable
-private fun NavigationTab(item: MasroofNavigationItem, enabled: Boolean, displayText: (String) -> String, modifier: Modifier, onSelect: () -> Unit) {
+private fun labelStyle(selected: Boolean): TextStyle =
+    MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) MasroofFontWeights.semiBold else MasroofFontWeights.normal)
+
+/** One size for every name: the largest at which the longest of them, drawn as the chosen one, fits [width] px. No name is cut and none is smaller than its neighbour. */
+@Composable
+private fun labelScale(items: List<MasroofNavigationItem>, width: Int, displayText: (String) -> String): Float {
+    val measurer = rememberTextMeasurer()
+    val style = labelStyle(selected = true)
+    val labels = items.map { displayText(it.label) }
+    return remember(labels, width, style, measurer) { labels.minOfOrNull { measurer.fitScale(AnnotatedString(it), style, width) ?: MASROOF_FIT_MIN_SCALE } ?: 1f }
+}
+
+@Composable
+private fun NavigationTab(item: MasroofNavigationItem, enabled: Boolean, displayText: (String) -> String, scale: Float, modifier: Modifier, onSelect: () -> Unit) {
     val color = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(modifier = modifier.then(item.tourId?.let { Modifier.coachMarkTarget(it) } ?: Modifier).semantics {
         contentDescription = item.description; if (item.badge > 0) stateDescription = displayText(item.badge.toString()); selected = item.selected
@@ -86,8 +108,7 @@ private fun NavigationTab(item: MasroofNavigationItem, enabled: Boolean, display
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MasroofReference.navigationGap)) {
             IconWithCount(item, color, displayText)
-            Text(displayText(item.label), style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (item.selected) MasroofFontWeights.semiBold else MasroofFontWeights.normal),
-                color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayText(item.label), style = labelStyle(item.selected).scaledBy(scale), color = color, maxLines = 1, softWrap = false)
         }
     }
 }

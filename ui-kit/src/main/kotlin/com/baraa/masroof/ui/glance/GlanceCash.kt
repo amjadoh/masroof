@@ -74,18 +74,13 @@ fun glanceMoney(value: String, unit: TextStyle, unitColor: Color = Color.Unspeci
     }
 }
 
-/**
- * The cash figure in its emerald vault: one label, one big number, and (only when something is owed) one saffron line
- * under it. The owed amount is shown beside the cash, never subtracted from it.
- */
+/** The cash figure in its emerald vault: one label, one big number, and what it adds up. What is owed stands over its own parts. */
 @Composable
 fun GlanceVault(
     label: String,
     amount: String?,
     emptyText: String,
     modifier: Modifier = Modifier,
-    owedLabel: String? = null,
-    owedAmount: String? = null,
     /** One small line under the figure: how many accounts it adds up and how fresh it is. */
     detail: String? = null,
     onClick: (() -> Unit)? = null,
@@ -102,14 +97,14 @@ fun GlanceVault(
             }
         }, propagateMinConstraints = true) {
             Column(Modifier.fillMaxWidth().padding(MasroofGlance.vaultPadding), verticalArrangement = Arrangement.SpaceBetween) {
-              // Three bands share whatever height the page behind gives: the label, the figure, what is owed.
+              // The label and the figure share whatever height the page behind gives.
               Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
                   Text(label, Modifier.weight(1f), style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
                   if (onClick != null) Icon(if (rtl) MasroofOutlineIcons.ChevronLeft else MasroofOutlineIcons.ChevronRight, null,
                       Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.onVaultMuted)
               }
-              Column(Modifier.fillMaxWidth().padding(vertical = MasroofGlance.tightGap)) {
+              Column(Modifier.fillMaxWidth().padding(top = MasroofGlance.tightGap)) {
                 if (amount == null) {
                     Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MasroofGlance.onVault)
                 } else {
@@ -117,22 +112,6 @@ fun GlanceVault(
                         MasroofGlance.vaultNumber, Modifier.fillMaxWidth().testTag("home-cash-total"), MasroofGlance.onVault)
                     if (detail != null) Text(detail, Modifier.testTag("home-cash-detail"), style = MasroofGlance.caption,
                         color = MasroofGlance.onVaultMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-              }
-              Column(Modifier.fillMaxWidth()) {
-                if (owedLabel != null && owedAmount != null) {
-                    Box(Modifier.fillMaxWidth().height(MasroofSpacing.borderWidth)
-                        .background(MasroofGlance.onVault.copy(alpha = MasroofGlance.vaultDividerAlpha)))
-                    Spacer(Modifier.height(MasroofGlance.innerGap))
-                    BesideOrUnder(secondWidest = 0, firstMin = MasroofGlance.dueTextMin, Modifier.fillMaxWidth(), first = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                            Box(Modifier.size(MasroofGlance.tightGap).background(MasroofGlance.vaultAccent, CircleShape))
-                            Text(owedLabel, style = MasroofGlance.eyebrow, color = MasroofGlance.onVaultMuted)
-                        }
-                    }, second = {
-                        Text(glanceMoney(owedAmount, MasroofGlance.caption), style = MasroofGlance.figure,
-                            color = MasroofGlance.vaultAccent, maxLines = 1)
-                    })
                 }
               }
             }
@@ -153,7 +132,6 @@ data class GlanceBank(
     val bankId: String,
     val name: String,
     val amount: AnnotatedString?,
-    val note: String,
     val doubtful: Boolean,
 )
 
@@ -174,12 +152,12 @@ fun GlanceBankBoard(
             GlanceTile(
                 mark = MasroofGlance.bankShortMark(bank.bankId) ?: bank.name,
                 amount = bank.amount ?: AnnotatedString(unknownAmount),
-                note = bank.note,
                 colours = colours,
-                modifier = Modifier.testTag("home-bank-tile").semantics { contentDescription = bank.name },
+                // The mark may be Latin letters, so the name is said; a description takes the place of the text, so the amount is in it too.
+                modifier = Modifier.testTag("home-bank-tile").semantics { contentDescription = "${bank.name}، ${bank.amount?.text ?: unknownAmount}" },
                 onClick = { onOpen(bank) },
                 corner = if (!bank.doubtful) null else ({
-                    // Drawn over the last line's end, so its touch area never makes a tile taller than its neighbours.
+                    // Drawn over the end of the amount's line, so its touch area never makes a tile taller than its neighbours.
                     IconButton(onClick = { onWhyDoubtful(bank) }, modifier = Modifier.align(Alignment.BottomEnd).size(MasroofGlance.touchTarget)
                         .testTag("home-doubt-mark").semantics { contentDescription = doubtfulDescription }) {
                         Icon(MasroofOutlineIcons.CircleAlert, null, Modifier.size(MasroofGlance.searchIcon), tint = MasroofGlance.colours(bank.bankId).accent)
