@@ -160,15 +160,27 @@ internal object TransactionListProjectionCalculator {
     }
 
     private fun matchesSearch(tx: TransactionListRow, rawQuery: String): Boolean {
-        val query = rawQuery.trim()
+        val query = latinDigits(rawQuery.trim())
         if (query.isEmpty()) return true
 
-        if (matchesAmount(tx, query)) return true
+        if (matchesAmount(tx, query) || matchesCardOrAccount(tx, query)) return true
 
         val lowered = query.lowercase(Locale.ROOT)
         if (tx.searchText.contains(lowered)) return true
         return tx.title?.contains(query, ignoreCase = true) == true
     }
+
+    /** The last four digits he reads on his card or account, whole: a part of them would match half the list. */
+    private fun matchesCardOrAccount(tx: TransactionListRow, query: String): Boolean {
+        if (query.length != 4 || !query.all { it.isDigit() }) return false
+        val numbers = listOf(tx.sourceContainerId, tx.destinationContainerId).flatMap {
+            listOf(FinancialContainerIdParser.cardLast4(it), FinancialContainerIdParser.accountMaskedNumber(it))
+        } + tx.cardLast4
+        return numbers.any { it != null && it.endsWith(query) }
+    }
+
+    private fun latinDigits(text: String): String =
+        text.map { if (it.isDigit()) '0' + it.digitToInt() else it }.joinToString("")
 
     private fun matchesAmount(tx: TransactionListRow, query: String): Boolean {
         val normalized = query.replace(",", "").trim()

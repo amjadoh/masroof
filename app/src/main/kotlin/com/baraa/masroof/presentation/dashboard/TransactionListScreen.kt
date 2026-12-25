@@ -159,9 +159,21 @@ fun TransactionListScreen(
         Column(
             modifier = contentModifier.fillMaxSize().then(if (compactHeight) Modifier.nestedScroll(header) else Modifier),
         ) {
+            // What narrows the list stays written on its button, whatever is being searched.
+            val accountKeys = ((if (allMonths) emptyList() else availableAccounts) + selectedAccountContainerIds).distinct()
+            val cardKeys = (availableCards + selectedCardKeys).distinct()
+            val named = accountKeys.map { "account:$it" to (accountDisplayLabel(ownedAccounts, it) ?: it) } +
+                cardKeys.map { "card:$it" to cardKeyDisplayLabel(ownedCards, it) }
+            val selectedSources = selectedAccountContainerIds.map { "account:$it" } + selectedCardKeys.map { "card:$it" }
+            val several = selectedSources.takeIf { it.size > 1 }
+                ?.let { keys -> SEVERAL_SOURCES to named.filter { it.first in keys }.joinToString(" + ") { it.second } }
+            val sourceChoices = listOfNotNull(several) + named
+            val selectedSource = several?.first ?: selectedSources.singleOrNull()
             Column(header.layoutModifier) {
                 TransactionListHeader(
                     allMonths = allMonths,
+                    searching = searchQuery.isNotBlank(),
+                    periodLabel = periodLabel,
                     onToggleAllMonths = { allMonthsChip = !allMonthsChip },
                     poolLoading = poolLoading,
                     poolMonths = poolMonths,
@@ -176,14 +188,12 @@ fun TransactionListScreen(
                     typeChoices = availableTypes.map { it.name to transactionTypeLabel(it) },
                     selectedType = selectedTypeNames.singleOrNull(),
                     onSelectType = { name -> selectedTypeNames = if (name.isEmpty()) emptyList() else listOf(name) },
-                    sourceChoices = (if (allMonths) emptyList() else availableAccounts.map { "account:$it" to (accountDisplayLabel(ownedAccounts, it) ?: it) }) +
-                        availableCards.map { "card:$it" to cardKeyDisplayLabel(ownedCards, it) },
-                    selectedSource = selectedAccountContainerIds.singleOrNull()?.let { "account:$it" }
-                        ?: selectedCardKeys.singleOrNull()?.let { "card:$it" },
-                    onSelectSource = { key ->
+                    sourceChoices = sourceChoices,
+                    selectedSource = selectedSource,
+                    onSelectSource = { key -> if (key != SEVERAL_SOURCES) {
                         selectedAccountContainerIds = if (key.startsWith("account:")) listOf(key.removePrefix("account:")) else emptyList()
                         selectedCardKeys = if (key.startsWith("card:")) listOf(key.removePrefix("card:")) else emptyList()
-                    },
+                    } },
                 )
                 Spacer(Modifier.height(MasroofSpacing.cardInnerGap))
             }
@@ -249,6 +259,9 @@ fun TransactionListScreen(
     }
 }
 
+/** The choice that names several accounts or cards picked in the filter sheet. */
+private const val SEVERAL_SOURCES = "several"
+
 /**
  * Short screens slide the filter header away while the list scrolls and bring it back at the top.
  * The header stays composed, so a focused search field keeps its focus and keyboard.
@@ -285,7 +298,7 @@ private class CollapsingHeader : androidx.compose.ui.input.nestedscroll.NestedSc
 
 @Composable
 private fun TransactionListHeader(
-    allMonths: Boolean, onToggleAllMonths: () -> Unit, poolLoading: Boolean, poolMonths: Int,
+    allMonths: Boolean, searching: Boolean, periodLabel: String, onToggleAllMonths: () -> Unit, poolLoading: Boolean, poolMonths: Int,
     reviewCount: Int, onOpenReview: () -> Unit,
     searchQuery: String, onSearchQueryChange: (String) -> Unit, onOpenFilters: () -> Unit, onClearFilters: () -> Unit,
     filteredCount: Int, filterActive: Boolean,
@@ -308,7 +321,8 @@ private fun TransactionListHeader(
         com.baraa.masroof.presentation.common.MasroofFormField(searchQuery, onSearchQueryChange, Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.tx_search_all_note), color = MaterialTheme.colorScheme.onSurfaceVariant) }, singleLine = true)
         com.baraa.masroof.presentation.common.MasroofChipRow {
-            com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.tx_scope_all_months), allMonths, onToggleAllMonths)
+            com.baraa.masroof.presentation.common.MasroofChoice(stringResource(R.string.tx_scope_all_months), allMonths, onToggleAllMonths,
+                enabled = !searching)
             com.baraa.masroof.presentation.common.MasroofMenuChoice(
                 stringResource(R.string.tx_filter_type), types.map { it.second },
                 types.indexOfFirst { it.first == (selectedType ?: "") }.coerceAtLeast(0),
@@ -324,7 +338,7 @@ private fun TransactionListHeader(
             Text(
                 if (allMonths) androidx.compose.ui.res.pluralStringResource(R.plurals.tx_scope_hint_all_months, poolMonths, poolMonths).let { hint ->
                     if (poolLoading) hint + " · " + stringResource(R.string.tx_scope_loading) else hint + " · " + stringResource(R.string.dashboard_summary_transactions_title, filteredCount)
-                } else stringResource(R.string.dashboard_summary_transactions_title, filteredCount),
+                } else periodLabel + " · " + stringResource(R.string.dashboard_summary_transactions_title, filteredCount),
                 Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (filterActive) com.baraa.masroof.presentation.common.MasroofTextButton(onClearFilters) { Text(stringResource(R.string.tx_filter_clear)) }
         }

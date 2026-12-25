@@ -46,6 +46,17 @@ class TransactionListWorkflowTest {
         assertEquals(true, query.isActive)
     }
 
+    @Test fun theDigitsOnHisCardOrAccountFindItsMovements() {
+        val rows = listOf(row("card", "shop", "10").copy(cardLast4 = "7271"),
+            row("container", "shop", "20").copy(sourceContainerId = "card:d360:7271"),
+            row("account", "transfer", "30").copy(destinationContainerId = "account:snb:****7271"),
+            row("other", "shop", "40").copy(cardLast4 = "1111"))
+        fun found(text: String) = workflow.project(rows, TransactionListQuery(searchQuery = text)).selection.indices
+        assertEquals(listOf(0, 1, 2), found("7271"))
+        assertEquals("typed with Arabic digits", listOf(0, 1, 2), found("٧٢٧١"))
+        assertEquals("three digits are an amount or a name", emptyList<Int>(), found("727"))
+    }
+
     private fun row(
         id: String,
         title: String,
