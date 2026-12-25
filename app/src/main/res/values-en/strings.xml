@@ -170,6 +170,7 @@
     <string name="settings_updates_title">App update</string>
     <string name="settings_updates_hint">New versions come from your own server</string>
     <string name="settings_updates_source">A new version reaches you as a file in the deliveries. Tap it there: it installs over this one and your data stays as it is.</string>
+    <string name="settings_updates_source_unknown">A new version is a file on the deliveries page of the app that brings you your server\'s files. Open that app on your phone and tap the file there: it installs over this one and your data stays as it is.</string>
     <string name="settings_updates_open">Open %1$s</string>
     <string name="settings_update_channel_title">Update channel</string>
     <string name="settings_update_channel_stable">Stable</string>

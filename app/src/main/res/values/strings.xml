@@ -175,6 +175,7 @@
     <string name="settings_updates_title">تحديث التطبيق</string>
     <string name="settings_updates_hint">النسخ الجديدة توصلك من السيرفر</string>
     <string name="settings_updates_source">النسخة الجديدة توصلك ملف في «التسليمات». اضغط عليها هناك وتتركّب فوق هذي، وبياناتك تبقى مثل ما هي.</string>
+    <string name="settings_updates_source_unknown">النسخة الجديدة ملف في صفحة «التسليمات»، داخل التطبيق اللي توصلك فيه ملفات السيرفر. افتحه من جوالك واضغط على الملف هناك، ويتركّب فوق هذي وبياناتك تبقى مثل ما هي.</string>
     <string name="settings_updates_open">افتح %1$s</string>
     <string name="settings_update_channel_title">قناة التحديث</string>
     <string name="settings_update_channel_stable">المستقرة</string>

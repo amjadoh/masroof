@@ -22,7 +22,7 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 
 /**
  * The version on the phone, and where a new one comes from: the app the owner chose to receive his data hands it over as a file.
- * It is found by what it offers ([FinanceSync]) and never by a name in this code; without one there is no button.
+ * It is found by what it offers ([FinanceSync]) and never by a name in this code; without one there is no button, and the words say where to look.
  */
 @Composable
 fun SettingsUpdatesScreen(onBack: () -> Unit, appVersion: String = com.baraa.masroof.BuildConfig.VERSION_NAME) {
@@ -35,7 +35,7 @@ fun SettingsUpdatesScreen(onBack: () -> Unit, appVersion: String = com.baraa.mas
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             MasroofCard {
                 MasroofText(stringResource(R.string.settings_current_version, appVersion), style = MaterialTheme.typography.titleMedium)
-                MasroofText(stringResource(R.string.settings_updates_source), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MasroofText(stringResource(if (source != null) R.string.settings_updates_source else R.string.settings_updates_source_unknown), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 source?.let { (label, open) ->
                     MasroofOutlinedButton({ runCatching { context.startActivity(open) } }, Modifier.fillMaxWidth()) { MasroofText(stringResource(R.string.settings_updates_open, label)) }
                 }
