@@ -251,6 +251,15 @@ class AutoReviewPolicyTest {
             assertTrue(title, (decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).ownMove)
     }
 
+    /** Regression: the card's word that its repayment arrived raised the balance of the account it came from. */
+    @Test fun aRepaymentTheCardReceivedRaisesNoAccountEvenWhenItNamesOne() {
+        for (named in listOf(false, true)) {
+            val received = decide("تم استلام سداد بطاقتك الائتمانية\nالمبلغ: 900 SAR\nمن حساب 1234", accountPaid = named) as AutoReviewDecision.Quiet
+            assertTrue("$named", received.offAccount)
+            assertTrue("$named", received.ownMove)
+        }
+    }
+
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
     @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
         assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)

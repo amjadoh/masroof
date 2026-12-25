@@ -224,14 +224,14 @@ object AutoReviewPolicy {
         val unread = message.family.isUnread()
         // The card's side of money moved to an account: the deposit has its own message.
         if (unread && CARD_ADVANCE.any { title.contains(it) }) return true
+        // The card's own word that it was repaid: the money left an account that says so in a message of its own.
+        if (repaysACard(message, title) && RECEIVED_WORDS.any { title.contains(it) }) return true
         if (message.accountPaid || FILLED.any { title.contains(it) }) return false
         val ownLines = if (message.debitCard) emptySequence() else folded.lineSequence()
         val onCard = message.cardHoldsNoAccountMoney || ownLines.any { namesSuchACard(it, title) }
         // Cash drawn with a prepaid card still leaves the account behind it.
         val cashOnCredit = message.cardHoldsNoAccountMoney && !message.prepaidCard ||
             ownLines.any { line -> CREDIT_CARD.any { line.contains(it) } && namesSuchACard(line, title) }
-        // The card's own word that it was repaid: the money left an account that says so in a message of its own.
-        if (repaysACard(message, title) && RECEIVED_WORDS.any { title.contains(it) }) return true
         return when (message.family) {
             MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.FEE -> onCard
             MessageFamily.WITHDRAWAL -> cashOnCredit
@@ -337,9 +337,9 @@ object AutoReviewPolicy {
 
     private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "سحب من بطاقة ائتمانية", "بين حساباتك", "بين حساباتي", "between your accounts")
 
-    private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
     private val PAID_TO_HIM = Regex("(?<!\\p{L})(?:ال)?(?:راتب|رواتب)(?:ك|كم)?(?!\\p{L})|(?:حوال|تحويل)\\S* +(?:\\S+ +){0,2}وارد|\\b(?:salary|payroll)\\b|\\b(?:incoming|inward) +(?:\\S+ +)?transfer")
 
+    private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
 
     /** "Receiving a payment" names a payment word too; receiving wins. */
     private val RECEIVED_WORDS = words("استلام", "received")
