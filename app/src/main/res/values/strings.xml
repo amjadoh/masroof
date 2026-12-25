@@ -848,7 +848,7 @@
     <plurals name="notification_center_unregistered_cards_body">
         <item quantity="zero">ما فيه بطاقات تنتظر التأكيد</item>
         <item quantity="one">بطاقة واحدة غير مسجّلة. أكّدها من الإعدادات.</item>
-        <item quantity="two">بطاقتين غير مسجّلة. أكّدها من الإعدادات.</item>
+        <item quantity="two">بطاقتين غير مسجّلتين. أكّدهم من الإعدادات.</item>
         <item quantity="few">%1$d بطاقات غير مسجّلة. أكّدها من الإعدادات.</item>
         <item quantity="many">%1$d بطاقة غير مسجّلة. أكّدها من الإعدادات.</item>
         <item quantity="other">%1$d بطاقة غير مسجّلة. أكّدها من الإعدادات.</item>

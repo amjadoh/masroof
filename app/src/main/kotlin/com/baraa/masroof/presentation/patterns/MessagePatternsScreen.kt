@@ -245,7 +245,7 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
                     } else MasroofOutlinedButton(onClick = { addingBank = true }, enabled = !busy) { Text(stringResource(R.string.pattern_add_bank)) }
                 }
                 pattern != null -> {
-                    if (savedApproval && !busy && applied == null) MasroofGuidanceLabel(stringResource(R.string.pattern_approval_saved), stringResource(R.string.pattern_approval_saved_help),
+                    if (savedApproval && !busy && applied == null && !pattern.enabled) MasroofGuidanceLabel(stringResource(R.string.pattern_approval_saved), stringResource(R.string.pattern_approval_saved_help),
                         contentColor = MaterialTheme.colorScheme.primary)
                     if (savedTeaching) {
                         MasroofGuidanceLabel(stringResource(R.string.teaching_saved_title), stringResource(R.string.teaching_saved_scope),

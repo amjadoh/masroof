@@ -213,7 +213,6 @@ class SettingsViewModel(
         _uiState.update { it.copy(externalSpendingTarget = null, externalSpending = null,
             externalSpendingLoading = false, externalSpendingFailed = false) }
     }
-    /** Bank display names for home screens; only the pattern catalog, not the full settings refresh. */
     /** Counts the payment schedules still running, for the settings list and the commitments page. */
     fun loadActiveSchedules() {
         viewModelScope.launch {
@@ -224,6 +223,7 @@ class SettingsViewModel(
         }
     }
 
+    /** Bank display names for home screens; only the pattern catalog, not the full settings refresh. */
     fun loadBankCatalog() {
         if (_uiState.value.bankCatalog != null) return
         viewModelScope.launch {

@@ -264,8 +264,9 @@ class AutoReviewPolicyTest {
             assertEquals(title, false, shop.offAccount)
         }
         for (title in listOf("شحن محفظة", "شحن محفظة من حساب 1234", "شحن محفظة بمبلغ 200 ريال", "شحن محفظة مبلغ 200 ريال", "شحن محفظة عبر التطبيق", "شحن محفظة إلى 0000", "شحن محفظة برق",
-            "شحن محفظة رقم 0000", "شحن محفظة لحساب 0000", "شحن محفظة اس تي سي", "شحن محفظة إس تي سي باي", "شحن محفظة barq",
-            "Wallet top-up", "Top up wallet", "Digital wallet top-up", "Your e-wallet top-up", "STC Pay wallet top-up", "Barq wallet topup"))
+            "شحن محفظة رقم 0000", "شحن محفظة لحساب 0000", "شحن محفظة اس تي سي", "شحن محفظة إس تي سي باي", "شحن محفظة barq", "شحن محفظة stcpay",
+            "Wallet top-up", "Top up wallet", "Digital wallet top-up", "Your e-wallet top-up", "STC Pay wallet top-up", "Barq wallet topup",
+            "STCPay wallet top-up", "urpay wallet top-up", "Card top-up from Apple Pay wallet", "Top up via wallet", "Top-up completed wallet"))
             assertTrue(title, (decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).ownMove)
     }
 

@@ -397,14 +397,14 @@ object AutoReviewPolicy {
 
     /** The same in the title of a filling, where a word after «محفظة» may only say how much or from where. */
     private val FILLED_SHOP_WALLET by lazy {
-        val notAShop = words("الخاصة", "الخاص", "برق", "barq", "stc", "اس تي سي", "رقم", "لحساب", "من", "بمبلغ", "مبلغ", "بقيمة", "عبر", "الى", "في", "بنجاح", "الكترونية", "الالكترونية", "رقمية", "الرقمية", "ريال", "sar")
+        val notAShop = words("الخاصة", "الخاص", "برق", "barq", "stc", "stcpay", "urpay", "اس تي سي", "رقم", "لحساب", "من", "بمبلغ", "مبلغ", "بقيمة", "عبر", "الى", "في", "بنجاح", "الكترونية", "الالكترونية", "رقمية", "الرقمية", "ريال", "sar")
             .joinToString("|") { Regex.escape(it) }
         Regex("(?<!\\p{L})" + Regex.escape(words("محفظة").single()) + " +(?!(?:$notAShop)(?!\\p{L}))\\p{L}+")
     }
 
     /** «Noon wallet top-up»: in English the shop comes before the wallet, and so may a word that names no shop. */
-    private val ENGLISH_SHOP_WALLET = Regex("\\b(?!(?:barq|stc|pay|your|my|the|a|an|to|of|for|from|into|in|up|topup|e|digital|electronic|mobile|online|" +
-        "successful|account|bank|card|prepaid|sar)\\b)[a-z]+(?: pay)? (?:e-)?wallet\\b")
+    private val ENGLISH_SHOP_WALLET = Regex("\\b(?!(?:barq|stc(?:pay)?|ur(?:pay)?|pay|your|my|the|a|an|to|of|for|from|into|in|up|topup|e|digital|electronic|mobile|online|" +
+        "successful|completed|account|bank|card|prepaid|sar|apple|google|samsung|via|using|with|main|new)\\b)[a-z]+(?: pay)? (?:e-)?wallet\\b")
 
     private val MOVEMENT_WORDS = words("تحويل", "حوالة", "حواله", "شراء", "خصم", "سحب", "ايداع", "سداد", "دفع", "مدفوعات",
         "استرداد", "استرجاع", "قسط", "راتب", "واردة", "صادرة", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",
