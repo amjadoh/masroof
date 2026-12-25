@@ -29,6 +29,8 @@ data class DoubtfulMovement(
     val ownMove: Boolean = false,
     /** Bought with a credit or a prepaid card, or returned to it: it is spending, but no account's money moved. */
     val offAccount: Boolean = false,
+    /** Given back to him: it lowers the month's spending, as a refund that was read does, and is no income. */
+    val returned: Boolean = false,
 )
 
 /** Read-only source of the doubtful movements still standing; the dashboard never writes it. */
@@ -52,8 +54,9 @@ object DoubtfulMovements {
             !it.ownMove && it.amount.currency == Currency.SAR && !day.isBefore(start) && day.isBefore(endExclusive)
         }
         if (mine.isEmpty()) return month
-        fun sum(incoming: Boolean) = mine.filter { it.incoming == incoming }.fold(BigDecimal.ZERO) { total, it -> total + it.amount.amount }
-        return month.plusIncome(MonthItem.DOUBTFUL to sum(true)).plusSpending(MonthItem.DOUBTFUL to sum(false))
+        fun sum(which: (DoubtfulMovement) -> Boolean) = mine.filter(which).fold(BigDecimal.ZERO) { total, it -> total + it.amount.amount }
+        return month.plusIncome(MonthItem.DOUBTFUL to sum { it.incoming && !it.returned })
+            .plusSpending(MonthItem.DOUBTFUL to sum { !it.incoming }, MonthItem.RETURNED to sum { it.incoming && it.returned }.negate())
     }
 
     /**

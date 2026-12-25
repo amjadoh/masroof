@@ -169,7 +169,7 @@ class AutoReviewWorkflow(
         if (transactions.listOccurredBetween(at.minus(SAME_OPERATION), at.plus(SAME_OPERATION).plusMillis(1))
                 .any { posted -> posted.amount == amount && (record.bankId == null ||
                     (if (incoming) posted.destinationContainerId else posted.sourceContainerId)?.contains(":${record.bankId}:") == true) }) return@mapNotNull null
-        DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove, record.offAccount)
+        DoubtfulMovement(record.id, amount, incoming, at, record.bankId, record.accountLast4, record.ownMove, record.offAccount, record.returned)
     } }
 
     private fun settledSince(): (String?, String?, Instant) -> Boolean {
@@ -294,7 +294,7 @@ class AutoReviewWorkflow(
                     // An older log line for the same message that does not say what the rules say now is replaced.
                     decision is AutoReviewDecision.Quiet && current != null &&
                         (current.reason != decision.reason.name || current.incoming != decision.incoming || current.ownMove != decision.ownMove ||
-                            current.offAccount != decision.offAccount) -> {
+                            current.offAccount != decision.offAccount || current.returned != decision.returned) -> {
                         replaced += current.id
                         added += quietRecord(review, decision, message?.receivedAt, account)
                     }
@@ -316,7 +316,7 @@ class AutoReviewWorkflow(
         reviewId = review.id, rawSmsId = review.rawSmsId, messageCount = 1,
         amount = decision.amount?.amount?.toPlainString(), currency = decision.amount?.currency?.name,
         incoming = decision.incoming.takeIf { decision.amount != null }, messageAtEpochMillis = receivedAt?.toEpochMilli(),
-        accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove, offAccount = decision.offAccount,
+        accountLast4 = account?.takeIf { decision.incoming != null }, ownMove = decision.ownMove, offAccount = decision.offAccount, returned = decision.returned,
     )
 
     /** The account's own message of a cash advance: the same sum put into this bank's account within minutes. */

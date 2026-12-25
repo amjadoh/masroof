@@ -54,6 +54,23 @@ class AutoReviewWorkflowTest {
         }
     }
 
+    /** Regression: money given back that could not be read was income, and a card repayment was spending, and an older line in the log stayed so. */
+    @Test fun aDoubtfulReturnAndACardRepaymentAreCountedAsWhatTheyAre() = runBlocking {
+        fixture { c ->
+            c.processRawSmsUseCase.ingest(sms("back", SNB, "استرجاع عملية انترنت\nالمبلغ: 45 SAR\nلدى: متجر تجريبي"))
+            c.processRawSmsUseCase.ingest(sms("repaid", SNB, "سداد مستحقات البطاقة الائتمانية\nالمبلغ: 900 SAR"))
+            c.autoReviewWorkflow.runPass()
+            suspend fun read() = c.autoReviewWorkflow.standing().associate { it.amount.amount.toInt() to listOf(it.incoming, it.returned, it.ownMove) }
+            val right = mapOf(45 to listOf(true, true, false), 900 to listOf(false, false, true))
+            assertEquals(right, read())
+            // What an older version wrote is put right by the next pass.
+            c.autoDecisionStore.update { log -> log.copy(records = log.records.map { it.copy(returned = false, ownMove = false) }) }
+            assertEquals(listOf(true, false, false), read()[45])
+            c.autoReviewWorkflow.runPass()
+            assertEquals(right, read())
+        }
+    }
+
     /** Regression: with one account at the bank, what a credit card there bought was taken out of that account as well. */
     @Test fun aDoubtfulPurchaseOnACreditCardIsSpendingAndLeavesTheAccountAsItIs() = runBlocking {
         fixture { c ->

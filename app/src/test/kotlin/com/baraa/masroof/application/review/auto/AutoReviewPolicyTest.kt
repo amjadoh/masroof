@@ -169,6 +169,64 @@ class AutoReviewPolicyTest {
         assertEquals(false, quiet(decide("شراء انترنت\nبطاقة ائتمانية *0000\nالرصيد المتاح: 900 SAR")).offAccount)
     }
 
+    /** Regression: a fee or cash on a credit card that could not be read lowered the account as well. */
+    @Test fun aFeeOrCashOnACreditCardLeavesTheAccountAlone() {
+        fun quiet(body: String, onCard: Boolean = false, prepaid: Boolean = false, accountPaid: Boolean = false) =
+            decide(body, onCard = onCard, prepaid = prepaid, accountPaid = accountPaid) as AutoReviewDecision.Quiet
+        for (body in listOf("خصم رسوم بطاقة ائتمانية\nالمبلغ: 45 SAR", "سحب نقدي\nبطاقة ائتمانية: 0000\nمبلغ: SAR 500", "Cash withdrawal\nCredit card 0000\nAmount: 500 SAR")) {
+            val counted = quiet(body)
+            assertEquals(body, false, counted.incoming)
+            assertTrue(body, counted.offAccount)
+        }
+        val cash = "سحب صراف آلي\nالبطاقة: ***0000؛ VISA\nالمبلغ: 300 SAR"
+        assertTrue(quiet(cash, onCard = true).offAccount)
+        assertEquals("prepaid", false, quiet(cash, onCard = true, prepaid = true).offAccount)
+        assertEquals("no credit card", false, quiet(cash).offAccount)
+        assertEquals("the account paid", false, quiet("خصم رسوم بطاقة ائتمانية\nالمبلغ: 45 SAR\nمن حساب 1234", accountPaid = true).offAccount)
+    }
+
+    /** Regression: a card repayment whose message was not read counted as spending beside the card's own purchases. */
+    @Test fun aCardRepaymentThatWasNotReadIsNotSpending() {
+        fun quiet(body: String, family: MessageFamily? = MessageFamily.UNKNOWN, debit: Boolean = false, counted: Boolean = false) =
+            decide(body, family = family, debit = debit, counted = counted) as AutoReviewDecision.Quiet
+        for (title in listOf("سداد بطاقة ائتمانية", "عملية سداد بطاقة ائتمانية", "سداد مستحقات البطاقة الائتمانية", "Credit card payment"))
+            for (family in listOf(null, MessageFamily.UNKNOWN, MessageFamily.BILL_PAYMENT)) for (counted in listOf(false, true)) {
+                val repaid = quiet("$title\nالمبلغ: 900 SAR", family, counted = counted)
+                assertEquals(title, false, repaid.incoming)
+                assertTrue("$title $family", repaid.ownMove)
+                assertEquals(title, false, repaid.offAccount)
+            }
+        // The card's own word for it raises no account and is no income.
+        val received = quiet("تم استلام سداد بطاقتك الائتمانية\nالمبلغ: 900 SAR")
+        assertTrue(received.ownMove)
+        assertTrue(received.offAccount)
+        // What was paid with a card is still spending.
+        for (title in listOf("سداد فاتورة بالبطاقة الائتمانية", "سداد من بطاقة ائتمانية", "سداد مشتريات ببطاقة ائتمانية", "بطاقة ائتمانية: سداد فاتورة", "سداد بطاقة مدى"))
+            assertEquals(title, false, quiet("$title\nالمبلغ: 90 SAR").ownMove)
+        assertEquals(false, quiet("سداد بطاقة 0000\nالمبلغ: 90 SAR", debit = true).ownMove)
+    }
+
+    /** Regression: a wallet filled from the account counted nowhere, so the balance stayed too high. */
+    @Test fun aWalletFilledFromTheAccountMovesTheBalanceAndIsNotSpending() {
+        val filled = decide("شحن محفظة\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet
+        assertEquals(false, filled.incoming)
+        assertTrue(filled.ownMove)
+        assertEquals(false, filled.offAccount)
+        assertTrue((decide("شحن بطاقة\nالمبلغ: 200 SAR", family = MessageFamily.CARD_TOP_UP) as AutoReviewDecision.Quiet).ownMove)
+        // Nothing says an account paid, or it is the wallet that says what arrived in it.
+        assertEquals(null, (decide("شحن محفظة\nالمبلغ: 200 SAR") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(null, (decide("تم شحن محفظتك\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).incoming)
+        assertEquals(null, (decide("شحن جوال\nالمبلغ: 20 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).incoming)
+    }
+
+    /** Regression: money given back whose message was not read counted as income. */
+    @Test fun whatWasGivenBackIsMarkedReturned() {
+        assertTrue((decide("استرجاع شراء اون لاين\nمبلغ العملية 45.00 SAR") as AutoReviewDecision.Quiet).returned)
+        assertTrue((decide("نص", family = MessageFamily.REFUND, amount = Money.of("20", Currency.SAR)) as AutoReviewDecision.Quiet).returned)
+        assertEquals(false, (decide("حوالة داخلية واردة\nالمبلغ: 300 SAR\nمن: شخص تجريبي") as AutoReviewDecision.Quiet).returned)
+        assertEquals(false, (decide("شراء عبر الانترنت\nالمبلغ: 60 SAR\nالاسترداد خلال 7 ايام") as AutoReviewDecision.Quiet).returned)
+    }
+
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
     @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
         assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)

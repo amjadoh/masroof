@@ -69,6 +69,12 @@ class MoneyAtAGlanceTest {
         assertEquals(Money.of("1050", Currency.SAR), month.inflow)
         assertEquals(Money.of("675.25", Currency.SAR), month.outflow)
 
+        // Given back: it lowers what was spent, and is no income.
+        val given = DoubtfulMovements.addTo(MonthFlow(Money.of("1000", Currency.SAR), Money.of("400", Currency.SAR)),
+            movements + doubt("g", "35", true, "2026-11-08", "BANK_A").copy(returned = true), LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-27"), zone)
+        assertEquals(month.inflow, given.inflow)
+        assertEquals(Money.of("640.25", Currency.SAR), given.outflow)
+
         val balances = listOf(balance("BANK_A", "1111", "3000", "0"), balance("BANK_A", "2222", "500", "0"), balance("BANK_B", "3333", "200", "0"))
         val starts = balances.associate { "${it.bank.id}:${it.maskedNumber}" to today.minusDays(30).atStartOfDay(zone).toInstant() }
         val moved = DoubtfulMovements.applyTo(balances, starts, movements)

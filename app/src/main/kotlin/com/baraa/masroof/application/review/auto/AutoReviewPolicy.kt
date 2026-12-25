@@ -59,7 +59,9 @@ sealed interface AutoReviewDecision {
         /** A counted move between the owner's own account and card: it moves the balance, not income or spending. */
         val ownMove: Boolean = false,
         /** A counted purchase on a credit or a prepaid card: it is spending, and moves no account's balance. */
-        val offAccount: Boolean = false) : AutoReviewDecision
+        val offAccount: Boolean = false,
+        /** Counted money that was given back: it lowers the month's spending and is no income. */
+        val returned: Boolean = false) : AutoReviewDecision
     data class Ask(val reason: AskReason) : AutoReviewDecision
     /** Not a reading question (ownership, pairing, bank choice, retries): left exactly as it is. */
     data object NotMine : AutoReviewDecision
@@ -142,7 +144,8 @@ object AutoReviewPolicy {
         val counted = message.amount?.takeIf { it.amount.signum() > 0 } ?: movementAmountIn(folded)
         val offAccount = counted != null && paidOffAccount(message, folded)
         if (message.countedSimilar) return AutoReviewDecision.Quiet(QuietReason.LIKE_ONE_YOU_COUNTED, counted ?: amount,
-            incoming = counted?.let { isIncoming(message.family, folded) }, offAccount = offAccount)
+            incoming = counted?.let { isIncoming(message.family, folded) }, ownMove = counted != null && isOwnMove(message, folded),
+            offAccount = offAccount, returned = counted != null && isReturned(message.family, folded))
         if (message.ignoredSimilar && !knownMovement) return AutoReviewDecision.Quiet(QuietReason.YOU_IGNORED_SIMILAR, amount)
         if (amount == null) {
             return if (knownMovement) AutoReviewDecision.Quiet(QuietReason.MOVEMENT_WITHOUT_AMOUNT, null)
@@ -152,7 +155,8 @@ object AutoReviewPolicy {
         // title line itself says the operation was declined.
         val title = titleOf(folded)
         if (NOT_EXECUTED.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NOT_EXECUTED, amount)
-        if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) } && TITLE_MOVEMENT_WORDS.none { title.contains(it) }) {
+        // A wallet filled from an account names none of these words, and the money left the account all the same.
+        if (!knownMovement && MOVEMENT_WORDS.none { folded.contains(it) } && TITLE_MOVEMENT_WORDS.none { title.contains(it) } && !filledFromAccount(message, folded)) {
             return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         }
         if (!knownMovement && OFFER_WORDS.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.OFFER, amount)
@@ -172,14 +176,38 @@ object AutoReviewPolicy {
         if (message.otherSidePosted && CARD_ADVANCE.any { title.contains(it) }) return AutoReviewDecision.Quiet(QuietReason.NO_MOVEMENT_WORDS, amount)
         // An amount and a movement: counted as a doubtful movement, so spending and the balance never miss it.
         val incoming = isIncoming(message.family, folded)
-        // A card repayment or a financing installment the bank itself named settles a debt: the balance moves, but it is
-        // not spending (the purchases on the card, and the installment due, already count).
-        // So does a bill to a finance company, whatever else could not be read.
-        val ownMove = OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT ||
-            message.family == MessageFamily.BILL_PAYMENT && FinanceCompanyPolicy.isFinanceCompany(title)
         return AutoReviewDecision.Quiet(if (isLarge(amount)) QuietReason.LARGE_UNREADABLE else QuietReason.SMALL_UNREADABLE,
-            counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && ownMove, offAccount = offAccount)
+            counted ?: amount, incoming = incoming.takeIf { counted != null }, ownMove = counted != null && isOwnMove(message, folded), offAccount = offAccount,
+            returned = counted != null && isReturned(message.family, folded))
     }
+
+    /**
+     * A card repayment or a financing installment the bank itself named settles a debt: the balance moves, but it is
+     * not spending (the purchases on the card, and the installment due, already count). So does a bill to a finance company,
+     * whatever else could not be read. A wallet or a prepaid card that was filled still holds the owner's money.
+     */
+    private fun isOwnMove(message: WaitingMessage, folded: String): Boolean {
+        val title = titleOf(folded)
+        return OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT || message.family == MessageFamily.CARD_TOP_UP ||
+            message.family == MessageFamily.BILL_PAYMENT && FinanceCompanyPolicy.isFinanceCompany(title) ||
+            repaysACard(message, title) || message.family.isUnread() && fillsHisOwn(title)
+    }
+
+    /** «سداد بطاقة ائتمانية»: a title that settles the card itself, not a bill or a purchase paid with one. */
+    private fun repaysACard(message: WaitingMessage, title: String): Boolean =
+        (message.family.isUnread() || message.family == MessageFamily.BILL_PAYMENT) && !message.debitCard &&
+            CARD_REPAID.containsMatchIn(title) && NOT_A_CARD_REPAYMENT.none { title.contains(it) }
+
+    private fun fillsHisOwn(title: String): Boolean = FILLED.any { title.contains(it) } && HOLDS_MONEY.any { title.contains(it) }
+
+    /** Only the text says where the money of a filling came from; the wallet's own message of what arrived is not one. */
+    private fun filledFromAccount(message: WaitingMessage, folded: String): Boolean = message.family.isUnread() &&
+        fillsHisOwn(titleOf(folded)) && HIS_WALLET.none { titleOf(folded).contains(it) } && (message.accountPaid || FROM_ACCOUNT.any { folded.contains(it) })
+
+    private fun isReturned(family: MessageFamily?, folded: String): Boolean = family == MessageFamily.REFUND ||
+        (family == null || family !in MOVEMENT_FAMILIES) && titleOf(folded).let { title -> REFUND_WORDS.any { title.contains(it) } }
+
+    private fun MessageFamily?.isUnread(): Boolean = this == null || this == MessageFamily.UNKNOWN
 
     /**
      * The money was a credit or a prepaid card's, not an account's. Repaying such a card or filling it is the account's own
@@ -187,19 +215,24 @@ object AutoReviewPolicy {
      */
     private fun paidOffAccount(message: WaitingMessage, folded: String): Boolean {
         val title = titleOf(folded)
-        val unread = message.family == null || message.family == MessageFamily.UNKNOWN
+        val unread = message.family.isUnread()
         // The card's side of money moved to an account: the deposit has its own message.
         if (unread && CARD_ADVANCE.any { title.contains(it) }) return true
         if (message.accountPaid || FILLED.any { title.contains(it) }) return false
         val ownLines = if (message.debitCard) emptySequence() else folded.lineSequence()
         val onCard = message.cardHoldsNoAccountMoney || ownLines.any { namesSuchACard(it, title) }
+        // Cash drawn with a prepaid card still leaves the account behind it.
+        val cashOnCredit = message.cardHoldsNoAccountMoney && !message.prepaidCard ||
+            ownLines.any { line -> CREDIT_CARD.any { line.contains(it) } && namesSuchACard(line, title) }
+        // The card's own word that it was repaid: the money left an account that says so in a message of its own.
+        if (repaysACard(message, title) && RECEIVED_WORDS.any { title.contains(it) }) return true
         return when (message.family) {
             MessageFamily.PURCHASE, MessageFamily.REFUND, MessageFamily.FEE -> onCard
-            MessageFamily.WITHDRAWAL -> message.cardHoldsNoAccountMoney && !message.prepaidCard ||
-                ownLines.any { line -> CREDIT_CARD.any { line.contains(it) } && namesSuchACard(line, title) }
+            MessageFamily.WITHDRAWAL -> cashOnCredit
             // A bill may be the card's own: only the card that paid says where the money came from.
             MessageFamily.BILL_PAYMENT -> message.cardHoldsNoAccountMoney
-            null, MessageFamily.UNKNOWN -> onCard && BOUGHT.any { title.contains(it) } && REPAID.none { title.contains(it) }
+            null, MessageFamily.UNKNOWN -> REPAID.none { title.contains(it) } && (onCard && (BOUGHT.any { title.contains(it) } || CHARGED.containsMatchIn(title)) ||
+                cashOnCredit && DRAWN.any { title.contains(it) })
             else -> false
         }
     }
@@ -333,6 +366,14 @@ object AutoReviewPolicy {
 
     /** A title that settles the card is about the account's money. */
     private val REPAID = words("سداد", "تسديد", "تحويل", "ايداع", "payment", "transfer", "deposit")
+    private val CHARGED = Regex(words("رسوم").joinToString("|") { Regex.escape(it) } + "|\\bfees?\\b")
+    private val DRAWN = words("سحب", "withdraw", "cash")
+    /** The card right after the repayment. */
+    private val CARD_REPAID = Regex("(?:سداد|تسديد) +(?:(?:مبلغ|مستحقات|مديوني\\S*) +)?(?:ال)?بطاق|credit card (?:re)?payment")
+    private val NOT_A_CARD_REPAYMENT = words("فاتورة", "فواتير", "مدى", "mada", "bill")
+    private val HOLDS_MONEY = words("محفظة", "محفظت", "بطاقة", "بطاقت", "wallet", "card")
+    private val HIS_WALLET = words("محفظتك", "your wallet")
+    private val FROM_ACCOUNT = words("من حساب", "from account", "from your account")
     /** So is one that fills it, however it was read. */
     private val FILLED = words("شحن", "top up", "top-up", "topup")
 
