@@ -20,11 +20,11 @@ import com.baraa.masroof.presentation.settings.settingsBankLabel
 import com.baraa.masroof.ui.theme.MasroofSpacing
 
 /**
- * Patterns that wait for the user, one card per pattern, grouped by bank. Opening one goes to that bank's patterns page,
- * where the approval itself happens. See [PendingApprovals] for where the auto-decision log plugs in.
+ * Patterns that wait for the user, one card per pattern, grouped by bank. Opening one goes straight
+ * to its approval. See [PendingApprovals] for where the auto-decision log plugs in.
  */
 @Composable
-internal fun PendingApprovalsScreen(items: List<PendingApprovalItem>, onBack: () -> Unit, onOpenBank: (String) -> Unit) {
+internal fun PendingApprovalsScreen(items: List<PendingApprovalItem>, onBack: () -> Unit, onOpen: (PendingApprovalItem) -> Unit) {
     MasroofSecondaryScaffold(stringResource(R.string.pending_list_title), onBack, stringResource(R.string.settings_back)) { modifier ->
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
             Text(stringResource(R.string.pending_list_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -33,7 +33,7 @@ internal fun PendingApprovalsScreen(items: List<PendingApprovalItem>, onBack: ()
                 MasroofCard(Modifier.testTag("pending-item")) {
                     Text(item.bankName ?: settingsBankLabel(com.baraa.masroof.domain.model.Bank(item.bankId)), style = MaterialTheme.typography.titleMedium)
                     Text(item.pattern.example, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-                    MasroofButton({ onOpenBank(item.bankId) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pending_list_open)) }
+                    MasroofButton({ onOpen(item) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pending_list_open)) }
                 }
             }
         }

@@ -14,7 +14,7 @@
     <string name="pattern_approval_own_reference">نعم، %1$s يحدد حسابي</string>
     <string name="pattern_approval_own_reference_help">الربط لهذا الرقم فقط؛ الأرقام المختلفة تبقى للمراجعة.</string>
     <string name="pattern_approval_account_summary">ستُسجّل الحركة في حسابك •• %1$s</string>
-    <string name="pattern_approval_save_scope">بعد الاعتماد يعمل النمط على الرسائل الجديدة تلقائيًا. الرسائل المعلّقة تعالجها بضغطة واحدة بعد الحفظ.</string>
+    <string name="pattern_approval_save_scope">بعد الاعتماد تنسجّل رسائله المنتظرة على طول، والجديدة لوحدها.</string>
     <string name="pattern_approval_matching_preview">رسائل معلّقة يطابقها: %1$d. اعتمد النمط لتسجيلها.</string>
     <string name="pattern_approval_need_message">اختر رسالة مستوردة أو ألصق رسالة كاملة تطابق هذا النمط.</string>
     <string name="pattern_approval_need_account">اختر حسابك المؤكد، أو أضفه وأكد ملكيته.</string>
@@ -32,8 +32,8 @@
     <string name="pattern_approval_error_changed">تغيّرت إعدادات النمط. ارجع وافتح الاعتماد مجددًا.</string>
     <string name="pattern_approval_waiting">بانتظار اعتمادك · لا يسجّل حركات بعد</string>
     <string name="pattern_approval_ready">معتمد ماليًا</string>
-    <string name="pattern_approval_saved">اعتمد النمط للرسائل الجديدة</string>
-    <string name="pattern_approval_saved_help">لم تُعالج الرسائل بالحفظ وحده. إذا كان النمط معطّلًا ففعّله، ثم عالج المعلّق المطابق من الزر أدناه.</string>
+    <string name="pattern_approval_saved">النمط معتمد</string>
+    <string name="pattern_approval_saved_help">النمط موقّف، فرسائله المنتظرة ما انسجّلت. شغّله ثم سجّلها من الزر تحت.</string>
     <string name="pattern_approval_process_matching">معالجة المعلّق المطابق (%1$d)</string>
     <string name="pattern_approval_matching_count">رسائل معلّقة تطابق هذا النمط: %1$d</string>
     <string name="pattern_approval_no_pending">لا توجد رسائل معلّقة مؤهلة لهذا النمط في النطاق المفحوص.</string>

@@ -14,7 +14,7 @@
     <string name="pattern_approval_own_reference">Yes, %1$s identifies my account</string>
     <string name="pattern_approval_own_reference_help">Only this exact number is linked; different numbers remain in Review.</string>
     <string name="pattern_approval_account_summary">This movement will use your account •• %1$s</string>
-    <string name="pattern_approval_save_scope">After approval the pattern runs on new messages automatically. Pending messages are processed with one tap after saving.</string>
+    <string name="pattern_approval_save_scope">After approval its waiting messages are recorded right away, and new ones by themselves.</string>
     <string name="pattern_approval_matching_preview">Pending messages it matches: %1$d. Approve the pattern to record them.</string>
     <string name="pattern_approval_need_message">Choose an imported message or paste a complete example that matches this pattern.</string>
     <string name="pattern_approval_need_account">Select your confirmed account, or add it and confirm ownership.</string>
@@ -32,8 +32,8 @@
     <string name="pattern_approval_error_changed">Pattern settings changed. Go back and reopen approval.</string>
     <string name="pattern_approval_waiting">Awaiting approval · no financial posting yet</string>
     <string name="pattern_approval_ready">Financially approved</string>
-    <string name="pattern_approval_saved">Pattern approved for new messages</string>
-    <string name="pattern_approval_saved_help">Saving alone did not process messages. If the pattern is off, turn it on, then process matching pending messages below.</string>
+    <string name="pattern_approval_saved">Pattern approved</string>
+    <string name="pattern_approval_saved_help">The pattern is off, so its waiting messages were not recorded. Turn it on, then record them below.</string>
     <string name="pattern_approval_process_matching">Process matching pending messages (%1$d)</string>
     <string name="pattern_approval_matching_count">Pending messages matching this pattern: %1$d</string>
     <string name="pattern_approval_no_pending">No eligible pending messages for this pattern in the checked scope.</string>

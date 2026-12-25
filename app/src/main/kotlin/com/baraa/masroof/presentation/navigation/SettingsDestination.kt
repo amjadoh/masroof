@@ -51,7 +51,8 @@ sealed interface SettingsDestination {
 
     data object Logs : SettingsDestination
 
-    data class MessagePatterns(val bankId: String? = null) : SettingsDestination
+    /** [approvePatternId] opens that pattern's approval directly, instead of the bank's list of patterns. */
+    data class MessagePatterns(val bankId: String? = null, val approvePatternId: String? = null) : SettingsDestination
 
     data object MessageLearning : SettingsDestination
 
@@ -89,7 +90,7 @@ fun SettingsDestination.encode(): String =
         is SettingsDestination.SmsImport -> "sms_import:${bankId.orEmpty()}"
         SettingsDestination.About -> "about"
         SettingsDestination.Logs -> "logs"
-        is SettingsDestination.MessagePatterns -> "message_patterns:${bankId.orEmpty()}"
+        is SettingsDestination.MessagePatterns -> "message_patterns:${bankId.orEmpty()}" + approvePatternId?.let { "\n$it" }.orEmpty()
         SettingsDestination.MessageLearning -> "message_learning"
         SettingsDestination.DesignCatalog -> "design_catalog"
         SettingsDestination.PendingApprovals -> "pending_approvals"
@@ -121,7 +122,10 @@ fun decodeSettingsDestination(encoded: String): SettingsDestination {
     if (encoded.startsWith("sms_import:")) return SettingsDestination.SmsImport(encoded.substringAfter(":").ifEmpty { null })
     if (encoded == "about") return SettingsDestination.About
     if (encoded == "logs") return SettingsDestination.Logs
-    if (encoded.startsWith("message_patterns:")) return SettingsDestination.MessagePatterns(encoded.substringAfter(":").ifEmpty { null })
+    if (encoded.startsWith("message_patterns:")) {
+        val parts = encoded.substringAfter(":").split("\n", limit = 2)
+        return SettingsDestination.MessagePatterns(parts[0].ifEmpty { null }, parts.getOrNull(1))
+    }
     if (encoded == "message_learning") return SettingsDestination.MessageLearning
     if (encoded == "design_catalog") return SettingsDestination.DesignCatalog
     if (encoded == "pending_approvals") return SettingsDestination.PendingApprovals

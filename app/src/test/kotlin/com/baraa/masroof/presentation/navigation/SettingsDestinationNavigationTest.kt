@@ -26,6 +26,7 @@ class SettingsDestinationNavigationTest {
         )
         assertEquals(SettingsDestination.MessageLearning, decodeSettingsDestination(SettingsDestination.MessageLearning.encode()))
         listOf(SettingsDestination.MessagePatterns(), SettingsDestination.MessagePatterns("BANK_ALJAZIRA"),
+            SettingsDestination.MessagePatterns("BANK_BARQ", "barq.transfer-in"),
             SettingsDestination.BankEditor(), SettingsDestination.BankEditor("BANK_STC"),
             SettingsDestination.SmsImport(), SettingsDestination.SmsImport("BANK_STC"),
             SettingsDestination.BankStatement("BANK_STC")).forEach {

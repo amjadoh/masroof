@@ -78,13 +78,7 @@ class PatternCurrentMessageJourneyTest {
             // A taught pattern starts off; financial approval is the gate that switches it on.
             compose.waitUntil(10_000) { runBlocking { w.load().banks.single { it.bankId == "UI_BANK" }.currentPatterns.single().factContract != null } }
             assertTrue(w.load().banks.single { it.bankId == "UI_BANK" }.currentPatterns.single().enabled)
-            try {
-                compose.waitUntil(10_000) { compose.onAllNodesWithTag("pattern-apply-current").fetchSemanticsNodes().isNotEmpty() }
-            } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
-                println(compose.onRoot(useUnmergedTree = true).printToString())
-                throw failure
-            }
-            compose.onNodeWithTag("pattern-apply-current").performScrollTo().performClick()
+            // Approving it from this message records this message, and only this one.
             compose.waitUntil(15_000) { compose.onAllNodesWithText(ar(R.string.teaching_apply_posted)).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(ReviewStatus.RESOLVED, c.reviewRepository.getById(current.id)?.status)
             assertEquals(1, c.financialTransactionRepository.listAll().size)

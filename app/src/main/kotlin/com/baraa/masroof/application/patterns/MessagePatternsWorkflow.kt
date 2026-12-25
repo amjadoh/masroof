@@ -57,6 +57,23 @@ class MessagePatternsWorkflow(
     suspend fun saveFinancial(preview: PatternFinancialPreview) = requireNotNull(activation).save(preview)
     suspend fun applyPending(bankId: String, generation: Long, reviewId: String? = null, patternId: String? = null) =
         requireNotNull(pendingPreview).apply(bankId, generation, reviewId, patternId)
+    /**
+     * An approval also settles what was waiting for it: only this pattern's messages (or the one [reviewId] it was taught
+     * from), all batches of them. Null when nothing can be processed yet, e.g. the pattern is off.
+     */
+    suspend fun applyAfterApproval(bankId: String, patternId: String, reviewId: String? = null): PendingPatternApplyReport? {
+        if (!canApplyPending) return null
+        val current = catalog()
+        val pattern = current.banks.singleOrNull { it.bankId == bankId }?.currentPatterns?.singleOrNull { it.id == patternId }
+        if (pattern?.canApply != true) return null
+        var total = applyPending(bankId, current.generation, reviewId, patternId)
+        var last = total
+        while (reviewId == null && last.limited && !last.incomplete && last.processed > 0) {
+            last = applyPending(bankId, current.generation, patternId = patternId)
+            total = last.copy(processed = total.processed + last.processed, posted = total.posted + last.posted, reviewsBefore = total.reviewsBefore)
+        }
+        return total
+    }
     suspend fun approvalExamples(bankId: String, generation: Long, patternId: String) =
         pendingPreview?.approvalExamples(bankId, generation, patternId).orEmpty()
 

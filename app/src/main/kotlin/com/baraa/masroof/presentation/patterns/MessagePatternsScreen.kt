@@ -26,28 +26,33 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Bank-scoped catalog; teaching, approval and application remain separate explicit actions. */
+/**
+ * Bank-scoped catalog. Teaching and approval are separate explicit actions; an approval records the pattern's waiting messages.
+ * [approvePatternId] opens straight on that pattern's approval, and leaving it leaves this screen.
+ */
 @Composable
 fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: String? = null,
     source: PatternTeachingSource? = null, onOpenReview: ((String) -> Unit)? = null, onBack: () -> Unit,
-    onImportBank: ((String) -> Unit)? = null, onOpenAccounts: (() -> Unit)? = null) {
+    onImportBank: ((String) -> Unit)? = null, onOpenAccounts: (() -> Unit)? = null, approvePatternId: String? = null) {
     val bankScope = source?.bankId ?: initialBankId
     var snapshot by remember { mutableStateOf<PatternCatalog?>(null) }
     var selectedBank by rememberSaveable { mutableStateOf(bankScope) }
-    var selectedPattern by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedPattern by rememberSaveable { mutableStateOf(approvePatternId) }
     var teaching by rememberSaveable { mutableStateOf(source != null) }
     var addingBank by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var sender by rememberSaveable { mutableStateOf(source?.sender.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var approving by rememberSaveable { mutableStateOf(false) }
+    var approving by rememberSaveable { mutableStateOf(approvePatternId != null) }
     var savedTeaching by rememberSaveable { mutableStateOf(false) }
     // Text the user typed; a Review message is never copied here because it is read again from the source.
     var savedBody by rememberSaveable { mutableStateOf("") }
     var showPending by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingPatternReport?>(null) }
     var applied by remember { mutableStateOf<PendingPatternApplyReport?>(null) }
+    // The report an approval leaves is the newest; a preview that started before it must not replace it.
+    var applying by remember { mutableStateOf(false) }
     var savedApproval by rememberSaveable { mutableStateOf(false) }
     // Saved by id: a restored teaching screen must still save a revision of the pattern being edited, not a new one.
     var editingPatternId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -70,6 +75,11 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
             finally { busy = false }
         }
     }
+    suspend fun applyApproved(bankId: String, patternId: String) {
+        applying = true
+        try { workflow.applyAfterApproval(bankId, patternId, source?.reviewId)?.let { applied = it; pending = it.pendingAfter } }
+        finally { applying = false }
+    }
     suspend fun exampleBody(pattern: PatternDefinitionView) = source?.body ?: savedBody.ifBlank {
         workflow.approvalExamples(pattern.bankId, requireNotNull(snapshot).generation, pattern.id).firstOrNull()?.body.orEmpty()
     }
@@ -78,8 +88,9 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
         when {
             history -> history = false
             // Leaving the teach-then-approve flow drops the built-in it would replace, so a later approval cannot switch it off.
+            approving && approvePatternId != null && !savedApproval -> onBack()
             approving -> { approving = false; replacingPattern = null }
-            selectedPattern != null && source != null -> onBack()
+            selectedPattern != null && (source != null || selectedPattern == approvePatternId) -> onBack()
             selectedPattern != null -> { selectedPattern = null; savedTeaching = false; savedApproval = false; applied = null; replacingPattern = null }
             teaching && source != null -> onBack()
             teaching -> { teaching = false; replacingPattern = null }
@@ -110,8 +121,8 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
     LaunchedEffect(bank?.bankId, snapshot?.generation, selectedPattern, teaching) {
         if (bank != null && workflow.canPreviewPending && !teaching && (selectedPattern == null || pattern != null)) {
             pending = null
-            try { pending = workflow.previewPending(bank.bankId, requireNotNull(snapshot).generation,
-                forceEnabledPatternId = pattern?.takeUnless { it.canApply }?.id) }
+            try { workflow.previewPending(bank.bankId, requireNotNull(snapshot).generation,
+                forceEnabledPatternId = pattern?.takeUnless { it.canApply }?.id).let { if (!applying) pending = it } }
             catch (e: CancellationException) { throw e }
             catch (caught: Exception) { workflow.reportFailure("MessagePatternsScreen", caught); failed = true }
         }
@@ -128,7 +139,10 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
                     snapshot = catalog
                     val saved = catalog.banks.flatMap { it.currentPatterns }.singleOrNull { it.id == preview.patternId }
                     // An edit that passed its prior approval again stays approved; a fresh pattern from Review goes straight to approval.
-                    if (saved?.status == PatternApprovalStatus.APPROVED) { savedTeaching = false; savedApproval = true }
+                    if (saved?.status == PatternApprovalStatus.APPROVED) {
+                        savedTeaching = false; savedApproval = true
+                        applyApproved(saved.bankId, saved.id)
+                    }
                     else if ((source != null || replaced != null) && workflow.canApprove && saved?.canApprove == true) approving = true
                 }
             }, onReload = { work { snapshot = workflow.catalog() } },
@@ -142,11 +156,17 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
             source?.body ?: savedBody, source != null || savedBody.isNotBlank(),
             onSaved = { saved ->
                 snapshot = saved; approving = false; savedTeaching = false; savedApproval = true; applied = null
-                replacingPattern?.let { replaced -> replacingPattern = null; work {
-                    workflow.setEnabled(workflow.catalog().generation, pattern.bankId, replaced, false)
-                    snapshot = workflow.catalog()
-                } }
-            }, onBack = { approving = false; replacingPattern = null })
+                val replaced = replacingPattern
+                replacingPattern = null
+                work {
+                    // The replaced built-in goes off first, so the waiting messages match one pattern only.
+                    if (replaced != null) {
+                        workflow.setEnabled(workflow.catalog().generation, pattern.bankId, replaced, false)
+                        snapshot = workflow.catalog()
+                    }
+                    applyApproved(pattern.bankId, pattern.id)
+                }
+            }, onBack = ::back)
         return
     }
     if (bank != null && pattern != null && history) {
@@ -225,7 +245,7 @@ fun MessagePatternsScreen(workflow: MessagePatternsWorkflow, initialBankId: Stri
                     } else MasroofOutlinedButton(onClick = { addingBank = true }, enabled = !busy) { Text(stringResource(R.string.pattern_add_bank)) }
                 }
                 pattern != null -> {
-                    if (savedApproval && applied == null) MasroofGuidanceLabel(stringResource(R.string.pattern_approval_saved), stringResource(R.string.pattern_approval_saved_help),
+                    if (savedApproval && !busy && applied == null) MasroofGuidanceLabel(stringResource(R.string.pattern_approval_saved), stringResource(R.string.pattern_approval_saved_help),
                         contentColor = MaterialTheme.colorScheme.primary)
                     if (savedTeaching) {
                         MasroofGuidanceLabel(stringResource(R.string.teaching_saved_title), stringResource(R.string.teaching_saved_scope),

@@ -46,6 +46,23 @@ class BundledPatternApprovalTest {
         }
     }
 
+    @Test fun approvingRecordsOnlyWhatWasWaitingForThatPattern() = runBlocking {
+        fixture { c ->
+            val w = c.messagePatternsWorkflow
+            c.processRawSmsUseCase.ingest(sms("first", incoming))
+            c.processRawSmsUseCase.ingest(sms("second", incoming.replace("100.00", "40.00")))
+            c.processRawSmsUseCase.ingest(sms("buy", purchase))
+            assertNull("not approved yet", w.applyAfterApproval(BARQ, "no-such-pattern"))
+            val account = w.confirmPatternAccount(BARQ, "1234")
+            w.saveFinancial(w.previewFinancial(w.catalog().generation, BARQ, "barq.transfer-in", PatternOperation.TRANSFER_IN,
+                account.id, incoming, null, emptySet()))
+            assertEquals(2, w.applyAfterApproval(BARQ, "barq.transfer-in")!!.posted)
+            assertEquals(2, c.financialTransactionRepository.listAll().size)
+            assertFalse(c.financialTransactionRepository.isRawSmsLinked("buy"))
+            assertEquals(0, w.applyAfterApproval(BARQ, "barq.transfer-in")!!.posted)
+        }
+    }
+
     @Test fun builtInApprovalKeepsItsFamilyAndRejectsReferenceAndFundingAccountChoices() = runBlocking {
         fixture { c ->
             val w = c.messagePatternsWorkflow

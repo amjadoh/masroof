@@ -149,7 +149,7 @@ fun SettingsRoute(
         SettingsDestination.PendingApprovals -> com.baraa.masroof.presentation.patterns.PendingApprovalsScreen(
             items = com.baraa.masroof.presentation.patterns.PendingApprovals.items(state.bankCatalog, state.askingPatterns),
             onBack = { popOrExit() },
-            onOpenBank = { bankId -> navigateTo(SettingsDestination.MessagePatterns(bankId)) },
+            onOpen = { item -> navigateTo(SettingsDestination.MessagePatterns(item.bankId, item.pattern.id)) },
         )
 
         SettingsDestination.SendExpenses -> MasroofSecondaryScaffold(
@@ -470,7 +470,7 @@ fun SettingsRoute(
                 { navigateTo(SettingsDestination.MessagePatterns(it)) }, title = stringResource(R.string.settings_bank_teaching))
             else com.baraa.masroof.presentation.patterns.MessagePatternsScreen(workflow, current.bankId,
                 onOpenReview = onOpenReviewExample, onBack = { popOrExit() },
-                onImportBank = { navigateTo(SettingsDestination.SmsImport(it)) }, onOpenAccounts = onOpenAccounts)
+                onImportBank = { navigateTo(SettingsDestination.SmsImport(it)) }, onOpenAccounts = onOpenAccounts, approvePatternId = current.approvePatternId)
         }
         SettingsDestination.MessageLearning -> com.baraa.masroof.presentation.analytics.MessageLearningSettingsScreen(
             onBack = { popOrExit() }, onOpenExample = onOpenReviewExample,

@@ -115,15 +115,12 @@ class PatternFinancialActivationJourneyTest {
             openApproval()
             compose.onNodeWithTag("pattern-financial-save").performScrollTo().performClick()
             compose.waitUntil(10_000) { runBlocking { w.load().generation == approvedGeneration } }
-            compose.waitUntil(10_000) { compose.onAllNodesWithTag("pattern-apply-matching").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(ar(R.string.pattern_approval_ready)).assertExists()
-            assertEquals(3, c.reviewRepository.listRequired().size)
-            assertTrue(c.financialTransactionRepository.listAll().isEmpty())
-            compose.onNodeWithTag("pattern-apply-matching").performScrollTo().performClick()
+            // The approval itself records what was waiting for it; there is no second step.
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("pattern-review-change").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("pattern-review-change").assertTextEquals(
                 com.baraa.masroof.application.locale.AppDigits.display(AppLocaleContext.wrap(compose.activity, "ar")
                     .getString(R.string.pattern_approval_review_change, 3, 1)))
+            compose.onNodeWithText(ar(R.string.pattern_approval_ready)).assertExists()
             compose.onNodeWithTag("pattern-apply-matching").assertDoesNotExist()
             assertEquals(1, c.reviewRepository.listRequired().size)
             assertEquals(ReviewStatus.REQUIRED, c.reviewRepository.findByRawSmsId("other-pattern")!!.status)
