@@ -144,7 +144,7 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
     onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier) {
     val glance = state.glance
     val total = glance?.cashTotal
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.inlineGap)) {
         GlanceSwipePages(
             firstDescription = stringResource(R.string.home_cash_title),
             secondDescription = stringResource(R.string.home_month_flow_title),
