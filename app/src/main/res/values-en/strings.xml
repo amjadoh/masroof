@@ -55,7 +55,6 @@
     <string name="settings_cards_section">My cards</string>
     <string name="settings_cards_hint">Tracked cards appear on the dashboard. Stopped cards are hidden.</string>
     <string name="settings_cards_empty">No registered cards yet.</string>
-    <string name="settings_cards_unregistered">Unregistered</string>
     <string name="settings_cards_stopped">Stopped</string>
 <string name="settings_stop_confirm_title">Stop tracking this card?</string>
     <string name="settings_stop_confirm_body">Card ...%1$s will no longer appear on the dashboard and its purchases will not count toward your spending.</string>
@@ -138,7 +137,6 @@
     <string name="settings_loans_empty">No loans registered yet.</string>
     <string name="settings_loans_unregistered">Unregistered</string>
     <string name="settings_loans_followed">My loans</string>
-    <string name="settings_loans_stopped">Stopped</string>
     <string name="settings_stop_loan_tracking">Stop tracking loan</string>
     <string name="settings_stop_loan_confirm_title">Stop tracking this loan?</string>
     <string name="settings_stop_loan_confirm_body">%1$s will no longer count as one of your loans — it will be hidden from the loans summary.</string>
@@ -854,4 +852,5 @@
     <string name="settings_external_load_failed">Could not work out the amount. Close and try again.</string>
     <string name="settings_passwords_differ">The two passwords are not the same</string>
     <string name="settings_password_forgotten_warning">Keep this password: without it the backup cannot be opened, and nobody can recover it.</string>
+    <string name="settings_nothing_here">Nothing here</string>
 </resources>

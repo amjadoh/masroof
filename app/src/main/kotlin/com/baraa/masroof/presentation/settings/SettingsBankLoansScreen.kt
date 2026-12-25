@@ -92,10 +92,13 @@ fun SettingsBankLoansScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else if (when (referenceTab) { "followed" -> followedLoans; "unconfirmed" -> unregisteredLoans; else -> stoppedLoans }.isEmpty()) {
+                Text(stringResource(R.string.settings_nothing_here), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             if (referenceTab == "unconfirmed" && unregisteredLoans.isNotEmpty()) {
-                SettingsGroupTitle(stringResource(R.string.settings_loans_unregistered))
+                SettingsGroupTitle(stringResource(R.string.reference_unconfirmed))
                 unregisteredLoans.forEach { loan ->
                     SettingsRegistryItemCard(
                         icon = MasroofIcons.moneyMovement,
@@ -145,7 +148,7 @@ fun SettingsBankLoansScreen(
             }
 
             if (referenceTab == "stopped" && stoppedLoans.isNotEmpty()) {
-                SettingsGroupTitle(stringResource(R.string.settings_loans_stopped))
+                SettingsGroupTitle(stringResource(R.string.reference_stopped))
                 stoppedLoans.forEach { loan ->
                     SettingsRegistryItemCard(
                         icon = MasroofIcons.moneyMovement,

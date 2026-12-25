@@ -104,7 +104,7 @@ fun SettingsBankCardsScreen(
             )
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap), verticalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap)) {
                 listOf("followed" to R.string.reference_followed, "unconfirmed" to R.string.reference_unconfirmed,
-                    "stopped" to R.string.settings_external_cards).forEach { (key, label) ->
+                    "stopped" to R.string.reference_stopped).forEach { (key, label) ->
                     com.baraa.masroof.presentation.common.MasroofChoice(stringResource(label), referenceTab == key, { referenceTab = key })
                 }
             }
@@ -116,10 +116,13 @@ fun SettingsBankCardsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else if (when (referenceTab) { "followed" -> followedCards; "unconfirmed" -> unregisteredCards; else -> stoppedCards }.isEmpty()) {
+                Text(stringResource(R.string.settings_nothing_here), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             if (referenceTab == "unconfirmed" && unregisteredCards.isNotEmpty()) {
-                SettingsGroupTitle(stringResource(R.string.settings_cards_unregistered))
+                SettingsGroupTitle(stringResource(R.string.reference_unconfirmed))
                 unregisteredCards.forEach { card ->
                     SettingsRegistryItemCard(
                         icon = MasroofIcons.cardPayment,
@@ -177,7 +180,7 @@ fun SettingsBankCardsScreen(
             }
 
             if (referenceTab == "stopped" && stoppedCards.isNotEmpty()) {
-                SettingsGroupTitle(stringResource(R.string.settings_external_cards))
+                SettingsGroupTitle(stringResource(R.string.reference_stopped))
                 stoppedCards.forEach { card ->
                     SettingsRegistryItemCard(
                         icon = MasroofIcons.cardPayment,

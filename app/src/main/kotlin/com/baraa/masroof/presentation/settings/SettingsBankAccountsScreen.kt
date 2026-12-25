@@ -106,7 +106,7 @@ fun SettingsBankAccountsScreen(
             )
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap), verticalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.shortcutGap)) {
                 listOf("followed" to R.string.reference_followed, "unconfirmed" to R.string.reference_unconfirmed,
-                    "stopped" to R.string.settings_external_accounts).forEach { (key, label) ->
+                    "stopped" to R.string.reference_stopped).forEach { (key, label) ->
                     com.baraa.masroof.presentation.common.MasroofChoice(stringResource(label), referenceTab == key, { referenceTab = key })
                 }
             }
@@ -118,10 +118,13 @@ fun SettingsBankAccountsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else if (when (referenceTab) { "followed" -> followedAccounts; "unconfirmed" -> unregisteredAccounts; else -> stoppedAccounts }.isEmpty()) {
+                Text(stringResource(R.string.settings_nothing_here), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             if (referenceTab == "unconfirmed" && unregisteredAccounts.isNotEmpty()) {
-                SettingsGroupTitle(stringResource(R.string.settings_accounts_unregistered))
+                SettingsGroupTitle(stringResource(R.string.reference_unconfirmed))
                 unregisteredAccounts.forEach { account ->
                     SettingsRegistryItemCard(
                         icon = MasroofIcons.externalIn,
@@ -194,7 +197,7 @@ fun SettingsBankAccountsScreen(
             }
 
             if (referenceTab == "stopped" && stoppedAccounts.isNotEmpty()) {
-                SettingsGroupTitle(stringResource(R.string.settings_external_accounts))
+                SettingsGroupTitle(stringResource(R.string.reference_stopped))
                 stoppedAccounts.forEach { account ->
                     SettingsRegistryItemCard(
                         icon = MasroofIcons.externalIn,

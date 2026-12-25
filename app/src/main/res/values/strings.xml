@@ -60,7 +60,6 @@
     <string name="settings_hub_accounts_subtitle_followed_stopped">الحسابات: %1$d • متوقفة: %2$d</string>
     <string name="settings_cards_hint">البطاقات المتابَعة تظهر في الرئيسية. المتوقفة تختفي منها.</string>
     <string name="settings_cards_empty">لا توجد بطاقات مسجّلة بعد.</string>
-    <string name="settings_cards_unregistered">غير مسجّلة</string>
     <string name="settings_cards_stopped">متوقفة</string>
 <string name="settings_stop_confirm_title">إيقاف متابعة البطاقة؟</string>
     <string name="settings_stop_confirm_body">لن تظهر بطاقة ···%1$s في الرئيسية ولن تُحسب مشترياتها ضمن مصاريفك.</string>
@@ -143,7 +142,6 @@
     <string name="settings_loans_empty">لا توجد قروض مسجّلة بعد.</string>
     <string name="settings_loans_unregistered">غير مسجّلة</string>
     <string name="settings_loans_followed">قروضي</string>
-    <string name="settings_loans_stopped">متوقفة</string>
     <string name="settings_stop_loan_tracking">إيقاف متابعة القرض</string>
     <string name="settings_stop_loan_confirm_title">إيقاف متابعة القرض؟</string>
     <string name="settings_stop_loan_confirm_body">لن يُعدّ %1$s من قروضك — لن يظهر في ملخص القروض.</string>
@@ -890,4 +888,5 @@
     <string name="settings_external_load_failed">ما قدرت أحسب المبلغ. اقفل وجرّب مرة ثانية.</string>
     <string name="settings_passwords_differ">الكلمتين مو نفس بعض</string>
     <string name="settings_password_forgotten_warning">احفظ كلمة المرور عندك: لو نسيتها ما تنفتح النسخة، وما أحد يقدر يرجّعها.</string>
+    <string name="settings_nothing_here">ما فيه شي هنا</string>
 </resources>
