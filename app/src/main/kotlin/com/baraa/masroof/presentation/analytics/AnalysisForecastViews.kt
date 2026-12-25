@@ -133,6 +133,6 @@ private fun forecastMethodResource(method: ForecastMethod): Int = when (method) 
     MasroofCard(Modifier.testTag("forecast-horizon-errors")) {
         MasroofSectionHeader(stringResource(R.string.personal_forecast_errors))
         if (evaluations.isEmpty()) Text(stringResource(R.string.lab_analysis_evaluation_missing))
-        evaluations.forEach { e -> Text(stringResource(R.string.personal_forecast_error_row, e.horizon, visualMoney(e.mae), e.count)) }
+        evaluations.forEach { e -> Text(forecastErrorRow(e.horizon, e.count, visualMoney(e.mae))) }
     }
 }

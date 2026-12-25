@@ -125,7 +125,15 @@
     <string name="lab_analysis_quality_gaps">There are known coverage gaps. An uncovered day is not treated as zero spending.</string>
     <string name="lab_analysis_quality_counts_hint">Transactions used refer to the entire analysis history. A covered day need not contain a transaction. Large and out-of-scope transactions are not inherently errors.</string>
     <string name="lab_analysis_evaluation">Forecast performance in historical evaluations</string>
-    <string name="lab_analysis_evaluation_row">%1$d days · %2$d evaluations · mean absolute error %3$s · bias %4$s</string>
+    <string name="lab_analysis_evaluation_row">%1$s · %2$s · mean absolute error %3$s · bias %4$s</string>
+    <plurals name="lab_analysis_evaluation_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="lab_analysis_evaluation_checks">
+        <item quantity="one">%d check</item>
+        <item quantity="other">%d checks</item>
+    </plurals>
     <string name="lab_analysis_evaluation_hint">Errors evaluate gross purchases over complete days. Positive bias means underestimation. These figures do not guarantee the next forecast’s accuracy.</string>
     <string name="lab_analysis_evaluation_missing">Not enough historical evaluations to report accuracy yet.</string>
     <string name="lab_analysis_whole_days_range">Approximate range for complete days from %1$s: %2$s — %3$s</string>

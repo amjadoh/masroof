@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.analytics.*
@@ -109,11 +110,20 @@ import com.baraa.masroof.presentation.locale.formatLocalizedMoney
                 MasroofGuidanceLabel(stringResource(R.string.lab_analysis_scope_title), stringResource(R.string.lab_analysis_scope))
                 MasroofGuidanceLabel(stringResource(R.string.lab_analysis_evaluation), stringResource(R.string.lab_analysis_evaluation_hint))
                 if (snapshot.evaluations.isEmpty()) Text(stringResource(R.string.lab_analysis_evaluation_missing), style = MaterialTheme.typography.bodySmall)
-                snapshot.evaluations.forEach { e -> Text(stringResource(R.string.lab_analysis_evaluation_row, e.horizon, e.count, visualMoney(e.mae), visualMoney(e.bias)), style = MaterialTheme.typography.bodySmall) }
+                snapshot.evaluations.forEach { e -> Text(evaluationRow(e.horizon, e.count, visualMoney(e.mae), visualMoney(e.bias)), style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
 }
+
+/** One line of «دقة التوقع»: how far ahead, over how many checks, and how far off it was. */
+@Composable internal fun evaluationRow(days: Int, checks: Int, error: String, bias: String): String =
+    stringResource(R.string.lab_analysis_evaluation_row, pluralStringResource(R.plurals.lab_analysis_evaluation_days, days, days),
+        pluralStringResource(R.plurals.lab_analysis_evaluation_checks, checks, checks), error, bias)
+
+@Composable internal fun forecastErrorRow(days: Int, checks: Int, error: String): String =
+    stringResource(R.string.personal_forecast_error_row, pluralStringResource(R.plurals.lab_analysis_evaluation_days, days, days),
+        error, pluralStringResource(R.plurals.lab_analysis_evaluation_checks, checks, checks))
 
 internal fun forecastReasonResource(reason: String?): Int = when (reason) {
     "PERSONAL_MODEL" -> R.string.lab_analysis_ready

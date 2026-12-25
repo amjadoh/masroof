@@ -125,7 +125,23 @@
     <string name="lab_analysis_quality_gaps">توجد أيام ناقصة في سجلك، ولا نعتبرها أيامًا بلا صرف.</string>
     <string name="lab_analysis_quality_counts_hint">الأعداد من كل سجلك. اليوم المسجل قد لا تكون فيه حركة.</string>
     <string name="lab_analysis_evaluation">دقة التوقع في تجارب سابقة</string>
-    <string name="lab_analysis_evaluation_row">%1$d أيام · %2$d تجارب · الفرق المعتاد %3$s · الميل %4$s</string>
+    <string name="lab_analysis_evaluation_row">%1$s · %2$s · الفرق المعتاد %3$s · الميل %4$s</string>
+    <plurals name="lab_analysis_evaluation_days">
+        <item quantity="zero">%d يوم</item>
+        <item quantity="one">يوم واحد</item>
+        <item quantity="two">يومين</item>
+        <item quantity="few">%d أيام</item>
+        <item quantity="many">%d يومًا</item>
+        <item quantity="other">%d يوم</item>
+    </plurals>
+    <plurals name="lab_analysis_evaluation_checks">
+        <item quantity="zero">%d تجربة</item>
+        <item quantity="one">تجربة واحدة</item>
+        <item quantity="two">تجربتين</item>
+        <item quantity="few">%d تجارب</item>
+        <item quantity="many">%d تجربة</item>
+        <item quantity="other">%d تجربة</item>
+    </plurals>
     <string name="lab_analysis_evaluation_hint">الفرق بين ما توقعناه وما صرفته. إذا كان الميل موجبًا فالتوقع كان أقل من الفعلي. وهذه الأرقام لا تضمن دقة التوقع القادم.</string>
     <string name="lab_analysis_evaluation_missing">لا توجد تجارب كافية لمعرفة الدقة بعد.</string>
     <string name="lab_analysis_whole_days_range">المتوقع من %1$s: بين %2$s و%3$s</string>
