@@ -37,7 +37,8 @@ data class MonthPart(val item: MonthItem, val amount: SignedMoneyAmount)
  */
 data class MonthFlow(
     val income: List<MonthPart>,
-    val spending: List<MonthPart>,
+    /** Everything that raised or lowered the spending, as it came. [spending] is what is shown of it. */
+    val spendingChanges: List<MonthPart>,
     /** Came into an account and is no income: money returned, and moves between his accounts. */
     val notIncome: List<MonthPart> = emptyList(),
     /** Left an account and is no spending: the card's purchases were already counted, or the money is still his. */
@@ -50,14 +51,17 @@ data class MonthFlow(
     constructor(inflow: Money, outflow: Money) : this(listOf(MonthPart(MonthItem.OTHER_INCOME, SignedMoneyAmount.of(inflow))),
         listOf(MonthPart(MonthItem.MADA_PURCHASES, SignedMoneyAmount.of(outflow))))
 
+    /** Settled once, over all that is known: what was given back may cover what a later step adds. */
+    val spending: List<MonthPart> = settled(spendingChanges)
+
     val inflow: Money get() = sum(income)
     val outflow: Money get() = sum(spending)
 
     /** In minus out; negative when the month spent more than came in. */
     val net: SignedMoneyAmount get() = SignedMoneyAmount.difference(inflow, outflow)
 
-    /** This month with [changes] added to its spending lines. Spending never falls below zero: what was given back beyond it is left out. */
-    fun plusSpending(vararg changes: Pair<MonthItem, BigDecimal>): MonthFlow = copy(spending = floored(merge(spending, changes.toList())))
+    /** This month with [changes] added to its spending. */
+    fun plusSpending(vararg changes: Pair<MonthItem, BigDecimal>): MonthFlow = copy(spendingChanges = merge(spendingChanges, changes.toList()))
 
     fun plusIncome(vararg changes: Pair<MonthItem, BigDecimal>): MonthFlow = copy(income = merge(income, changes.toList()))
 
@@ -74,15 +78,14 @@ data class MonthFlow(
                 .mapValues { (_, amounts) -> amounts.fold(BigDecimal.ZERO, BigDecimal::add) }
                 .filterValues { it.signum() != 0 }.map { (item, amount) -> MonthPart(item, signed(amount)) }
 
-        /** Lines that are below zero give way, the money returned first, until their sum is not. */
-        private fun floored(parts: List<MonthPart>): List<MonthPart> {
-            var short = parts.fold(BigDecimal.ZERO) { total, it -> total + it.amount.amount }.negate()
-            if (short.signum() <= 0) return parts
-            return parts.asReversed().mapNotNull { part ->
-                val given = if (part.amount.isNegative) part.amount.amount.negate().min(short.max(BigDecimal.ZERO)) else BigDecimal.ZERO
-                short -= given
-                (part.amount.amount + given).takeIf { it.signum() != 0 }?.let { MonthPart(part.item, signed(it)) }
-            }.asReversed()
+        /**
+         * The lines as they are shown. Only what was given back is below zero, so a line that fell under it (a card that got back
+         * more than it bought) goes there. Spending never falls below zero: what was given back beyond it is left out.
+         */
+        private fun settled(changes: List<MonthPart>): List<MonthPart> {
+            val (back, spent) = changes.partition { it.item == MonthItem.RETURNED || it.amount.isNegative }
+            fun List<MonthPart>.total() = fold(BigDecimal.ZERO) { total, it -> total + it.amount.amount }
+            return merge(spent, listOf(MonthItem.RETURNED to back.total().max(spent.total().negate())))
         }
 
         private fun signed(amount: BigDecimal) = SignedMoneyAmount(amount.setScale(Money.SCALE, RoundingMode.HALF_EVEN), Currency.SAR)

@@ -82,6 +82,16 @@ class MonthFlowTest {
         assertEquals(mapOf(MonthItem.BILLS to "40.00", MonthItem.RETURNED to "-40.00"), lines(back.spending))
     }
 
+    /** Regression: every step stopped at zero, so what was given back was forgotten before the last purchases came. */
+    @Test fun whatWasGivenBackCoversWhatIsCountedAfterIt() {
+        val wallet = "card:BANK_B:7777"
+        val before = MonthFlow.EMPTY.plusSpending(MonthItem.MADA_PURCHASES to BigDecimal("40"), MonthItem.RETURNED to BigDecimal("-90"))
+        assertEquals(m("0"), before.outflow)
+        val after = MoneyAtAGlance.outsideTheAccountFlow(before, listOf(tx("bought", FinancialTransactionType.EXPENSE, "80", wallet)), setOf(wallet), emptySet(), emptyMap(), from, until)
+        assertEquals(m("30"), after.outflow)
+        assertEquals(mapOf(MonthItem.MADA_PURCHASES to "40.00", MonthItem.PREPAID_PURCHASES to "80.00", MonthItem.RETURNED to "-90.00"), lines(after.spending))
+    }
+
     /** On a whole ledger, month after month: the movements a page lists add up to the figure over them. */
     @Test fun theMovementsBehindAFigureAddUpToIt() = runBlocking<Unit> {
         DashboardLedgerWorld(ApplicationProvider.getApplicationContext<Context>()).use { world ->

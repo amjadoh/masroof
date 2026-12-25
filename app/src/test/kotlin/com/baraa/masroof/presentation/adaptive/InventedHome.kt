@@ -62,7 +62,7 @@ internal object InventedHome {
         fun parts(vararg lines: Pair<MonthItem, String>) = lines.map { (item, amount) -> MonthPart(item, SignedMoneyAmount(BigDecimal(amount), Currency.SAR)) }
         return MonthFlow(
             income = parts(MonthItem.SALARY to "8500.00", MonthItem.TRANSFERS_IN to "450.00", MonthItem.OTHER_INCOME to "100.00", MonthItem.DOUBTFUL to "50.00"),
-            spending = parts(MonthItem.CARD_PURCHASES to "2310.00", MonthItem.MADA_PURCHASES to "1800.00", MonthItem.PREPAID_PURCHASES to "318.40",
+            spendingChanges = parts(MonthItem.CARD_PURCHASES to "2310.00", MonthItem.MADA_PURCHASES to "1800.00", MonthItem.PREPAID_PURCHASES to "318.40",
                 MonthItem.INSTALLMENTS to "1800.00", MonthItem.BILLS to "600.00", MonthItem.TRANSFERS_OUT to "500.00", MonthItem.CASH_AND_FEES to "450.00",
                 MonthItem.DOUBTFUL to "25.90", MonthItem.RETURNED to "-150.00"),
             notIncome = parts(MonthItem.RETURNED to "150.00", MonthItem.OWN_ACCOUNTS to "3000.00"),
