@@ -230,7 +230,8 @@ class AdaptiveLayoutTest {
             // An open phone may show the whole page at once: then there is less to scroll, or nothing.
             val moved = compose.onAllNodes(scroll).fetchSemanticsNodes().last()
                 .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue().coerceAtMost(90f)
-            if (!window.wide) assertEquals("$window", 90f, moved)
+            // The folded phone always has that much below; a taller one has less since the import button left the page's end.
+            if (window.width == folded.width) assertEquals("$window", 90f, moved) else if (!window.wide) assertTrue("$window $moved", moved > 0f)
             page.performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, 90f) }
             compose.waitForIdle()
             assertEquals("$window", cash - moved, compose.onNodeWithTag("home-cash-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
