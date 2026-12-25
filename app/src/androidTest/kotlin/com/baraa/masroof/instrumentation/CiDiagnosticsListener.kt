@@ -30,7 +30,8 @@ class CiDiagnosticsListener : RunListener() {
         timer?.cancel()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val root = instrumentation.targetContext.getExternalFilesDir(null) ?: return
-        val name = (description.className + "-" + description.methodName).replace(Regex("[^a-zA-Z0-9_.-]"), "_")
+        val name = (description.className.substringAfterLast('.') + "-" + description.methodName.take(60)).replace(Regex("[^a-zA-Z0-9_.-]"), "_")
+        // Short on purpose: Windows refuses a path over 260, and adb pull then stops without an error.
         // Copy before Orchestrator clears this case's app data. Shell owns the
         // destination, so the next fresh app uid can still publish its own evidence.
         fun shell(command: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(
