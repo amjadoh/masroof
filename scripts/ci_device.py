@@ -211,7 +211,7 @@ def collect(directory):
         except subprocess.TimeoutExpired: (directory / name).write_text('Diagnostic command timed out')
     for remote, local in [('/sdcard/m19-statement-screenshots/.', 'statement'),
                           ('/sdcard/masroof-ci/.', 'cases')]:
-        try: adb('pull', remote, str(directory / local), check=False, timeout=30)
+        try: adb('pull', remote, str(directory / local), check=False, timeout=180)
         except subprocess.TimeoutExpired: pass
 
 
