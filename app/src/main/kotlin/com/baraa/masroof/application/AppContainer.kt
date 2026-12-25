@@ -932,6 +932,11 @@ class AppContainer(
             rawSmsRepository = rawSmsRepository,
             transactions = financialTransactionRepository,
             onChanged = ::owedChanged,
+            sharingLimitOf = { bank, last4 ->
+                cardRegistryRepository.listAll().filter { it.bank == bank && it.parentCardLast4 == last4 &&
+                    it.cardRole == com.baraa.masroof.domain.model.CardRole.SUPPLEMENTARY &&
+                    it.ownership == com.baraa.masroof.domain.model.OwnershipStatus.OWNED }.map { it.last4 }
+            },
         )
     }
 

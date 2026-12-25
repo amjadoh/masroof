@@ -36,6 +36,8 @@ class CardCompanionWorkflow(
     private val clock: () -> Instant = Instant::now,
     /** Told after a saved limit, closing day or plan: what is owed on the card is worked out from them on other pages too. */
     private val onChanged: () -> Unit = {},
+    /** The last four digits of the cards that spend from this card's limit: what was bought with them is owed on it too. */
+    private val sharingLimitOf: suspend (Bank, String) -> List<String> = { _, _ -> emptyList() },
 ) {
     data class Snapshot(
         val cardKey: String,
@@ -119,7 +121,7 @@ class CardCompanionWorkflow(
         return configured.mapNotNull { (bank, last4, profile) ->
             val key = cardKey(bank, last4)
             val fact = facts[key] ?: SmsFacts()
-            val position = CardCompanionCalculator.compute(input(profile, fact, movementsOf(ledger, bank, last4), now))
+            val position = CardCompanionCalculator.compute(input(profile, fact, movementsOf(ledger, bank, last4, sharingLimitOf(bank, last4)), now))
             position.amountDue?.let { key to Due(it, position.payBy, position.purchaseGoal) }
         }.toMap()
     }
@@ -196,20 +198,20 @@ class CardCompanionWorkflow(
     }
 
     private suspend fun movements(bank: Bank, last4: String, now: Instant): List<CompanionMovement> =
-        movementsOf(transactions.listOccurredBetween(now.minus(LOOKBACK), now.plusSeconds(1)), bank, last4)
+        movementsOf(transactions.listOccurredBetween(now.minus(LOOKBACK), now.plusSeconds(1)), bank, last4, sharingLimitOf(bank, last4))
 
-    private fun movementsOf(ledger: List<com.baraa.masroof.domain.model.FinancialTransaction>, bank: Bank, last4: String): List<CompanionMovement> {
-        val cardId = FinancialContainerIdFactory.cardId(bank, last4)
+    private fun movementsOf(ledger: List<com.baraa.masroof.domain.model.FinancialTransaction>, bank: Bank, last4: String, sharing: List<String>): List<CompanionMovement> {
+        val cards = (sharing + last4).mapTo(hashSetOf()) { FinancialContainerIdFactory.cardId(bank, it) }
         return ledger.mapNotNull { tx ->
             if (tx.amount.currency != Currency.SAR) return@mapNotNull null
             val kind = when (tx.type) {
                 // A wallet filled and a financing installment taken from the card are owed on it like a purchase, as its spending counts them.
                 FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT, FinancialTransactionType.SELF_TRANSFER, FinancialTransactionType.LOAN_REPAYMENT ->
-                    CompanionMovementKind.PURCHASE.takeIf { tx.sourceContainerId == cardId }
-                FinancialTransactionType.FEE -> CompanionMovementKind.FEE.takeIf { tx.sourceContainerId == cardId }
-                FinancialTransactionType.REFUND -> CompanionMovementKind.REFUND.takeIf { tx.destinationContainerId == cardId }
+                    CompanionMovementKind.PURCHASE.takeIf { tx.sourceContainerId in cards }
+                FinancialTransactionType.FEE -> CompanionMovementKind.FEE.takeIf { tx.sourceContainerId in cards }
+                FinancialTransactionType.REFUND -> CompanionMovementKind.REFUND.takeIf { tx.destinationContainerId in cards }
                 FinancialTransactionType.CREDIT_CARD_PAYMENT ->
-                    CompanionMovementKind.PAYMENT.takeIf { tx.destinationContainerId == cardId }
+                    CompanionMovementKind.PAYMENT.takeIf { tx.destinationContainerId in cards }
                 else -> null
             } ?: return@mapNotNull null
             CompanionMovement(tx.occurredAt, kind, halalas(tx.amount))
