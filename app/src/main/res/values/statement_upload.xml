@@ -80,7 +80,7 @@
     <string name="statement_reject_cut">الكشف ناقص، ورصيده الأخير ما يطابق حركاته. نزّله كامل وارفعه.</string>
     <string name="statement_reject_big">الملف أكبر من اللي نقدر نقراه. اختر فترة أقصر من تطبيق البنك.</string>
     <string name="statement_reject_other_account">الكشف لحساب %1$s %2$s، وأنت قلت إنه لغيرك.</string>
-    <string name="statement_reject_unknown_account">ما عرفنا هالكشف لأي حساب أو بطاقة عندك. أضف الحساب من الإعدادات وارفعه.</string>
+    <string name="statement_reject_unknown_account">ما عرفنا هالكشف لأي حساب أو بطاقة عندك. أضف الحساب من «الإعدادات» ثم «البنوك»، وارفعه.</string>
     <string name="statement_reject_unreadable">ما قدرنا نفتح الملف.</string>
     <string name="statement_reject_unknown">ما عرفنا شكل هالكشف. تأكد إنه كشف حساب من البنك.</string>
     <string name="statement_reject_table">جدول CSV هذا فيه شي مو مضبوط، فما أخذنا منه شي.</string>
@@ -105,7 +105,7 @@
     <string name="bank_albilad">بنك البلاد</string>
     <string name="bank_not_named">حسابك في بنك ثاني</string>
     <string name="settings_silent_bank_add">أضف حساب في بنك ما يرسل رسايل</string>
-    <string name="settings_silent_bank_hint">مثل D360 والراجحي</string>
+    <string name="settings_silent_bank_hint">مثل D360 وبنك الرياض</string>
     <plurals name="statement_installments">
         <item quantity="zero">ما فيه دفعات جديدة.</item>
         <item quantity="one">ومعه تمويل: دفعة وحدة يوم %2$s، تنضاف لالتزاماتك.</item>

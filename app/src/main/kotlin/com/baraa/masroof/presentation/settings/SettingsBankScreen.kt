@@ -81,6 +81,12 @@ fun SettingsBankScreen(
                     com.baraa.masroof.presentation.common.MasroofText(it.senders.joinToString(), style = MaterialTheme.typography.bodySmall)
                 }
             }
+            // The statement is all that ever comes from a bank that sends no messages, so it is asked for first.
+            val silent = definition == null && bank.id in BANKS_WITHOUT_MESSAGES
+            if (silent) com.baraa.masroof.presentation.common.MasroofButton(onStatement,
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.statement_upload_title))
+            }
             if (definition != null) com.baraa.masroof.presentation.common.MasroofButton(onImport,
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
                 com.baraa.masroof.presentation.common.MasroofText(stringResource(R.string.pattern_import_bank))
@@ -108,7 +114,7 @@ fun SettingsBankScreen(
                 com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_bank_cards_title), cardsSubtitle, MasroofIcons.cardPayment, onOpenCards)
                 com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_bank_loans_title), loansSubtitle, MasroofIcons.savings, onOpenLoans, divider = false)
             }
-            com.baraa.masroof.presentation.common.MasroofCard {
+            if (!silent) com.baraa.masroof.presentation.common.MasroofCard {
                 com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.statement_upload_title), stringResource(R.string.statement_upload_subtitle), MasroofIcons.export, onStatement, divider = definition != null)
                 if (definition != null) {
                     com.baraa.masroof.presentation.common.MasroofReferenceNavigationRow(stringResource(R.string.settings_bank_teaching), stringResource(R.string.pattern_teach), MasroofIcons.sms, onOpenPatterns)

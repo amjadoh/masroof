@@ -60,7 +60,7 @@
     <string name="statement_reject_cut">This statement is cut short: its closing balance does not match its movements. Download all of it.</string>
     <string name="statement_reject_big">This file is too large to read. Pick a shorter period in your bank\'s app.</string>
     <string name="statement_reject_other_account">This statement is for %1$s %2$s, which you said is someone else\'s.</string>
-    <string name="statement_reject_unknown_account">We could not tell which of your accounts or cards this is. Add the account in Settings, then upload it.</string>
+    <string name="statement_reject_unknown_account">We could not tell which of your accounts or cards this is. Add the account under Settings, Banks, then upload it.</string>
     <string name="statement_reject_unreadable">We could not open the file.</string>
     <string name="statement_reject_unknown">We do not know this layout. Make sure it is an account statement from the bank.</string>
     <string name="statement_reject_table">Something in this CSV table is not right, so nothing was taken from it.</string>
@@ -81,7 +81,7 @@
     <string name="bank_albilad">Bank Albilad</string>
     <string name="bank_not_named">Your account in another bank</string>
     <string name="settings_silent_bank_add">Add an account in a bank that sends no messages</string>
-    <string name="settings_silent_bank_hint">Such as D360 and Al Rajhi</string>
+    <string name="settings_silent_bank_hint">Such as D360 and Riyad Bank</string>
     <plurals name="statement_installments">
         <item quantity="one">With a financing: one payment on %2$s, to be added to your commitments.</item>
         <item quantity="other">With a financing: %1$d payments from %2$s, to be added to your commitments.</item>

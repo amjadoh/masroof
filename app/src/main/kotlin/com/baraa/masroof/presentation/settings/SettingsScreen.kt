@@ -236,7 +236,8 @@ fun SettingsRoute(
         SettingsDestination.Banks -> SettingsBanksScreen(state, { popOrExit() },
             onOpenBank = { navigateTo(SettingsDestination.BankHub(it)) },
             onAddBank = { navigateTo(SettingsDestination.BankEditor()) },
-            onImport = { viewModel.clearScopedSmsImportResult(); navigateTo(SettingsDestination.SmsImport()) })
+            onImport = { viewModel.clearScopedSmsImportResult(); navigateTo(SettingsDestination.SmsImport()) },
+            onAddSilentBank = { manualBankId = it; manualCard = false })
 
         is SettingsDestination.BankEditor -> {
             val catalog = state.bankCatalog

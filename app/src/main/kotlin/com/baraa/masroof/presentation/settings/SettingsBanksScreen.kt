@@ -17,7 +17,7 @@ import com.baraa.masroof.ui.theme.MasroofSpacing
 
 @Composable
 fun SettingsBanksScreen(state: SettingsUiState, onBack: () -> Unit, onOpenBank: (String) -> Unit,
-    onAddBank: (() -> Unit)? = null, onImport: (() -> Unit)? = null,
+    onAddBank: (() -> Unit)? = null, onImport: (() -> Unit)? = null, onAddSilentBank: ((String) -> Unit)? = null,
     title: String = stringResource(R.string.settings_banks_title)) {
     MasroofSecondaryScaffold(title, onBack, stringResource(R.string.settings_back)) { modifier ->
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -33,6 +33,7 @@ fun SettingsBanksScreen(state: SettingsUiState, onBack: () -> Unit, onOpenBank: 
                 }
             }
             onAddBank?.let { action -> MasroofButton(action, Modifier.fillMaxWidth()) { MasroofText(stringResource(R.string.settings_add_bank)) } }
+            onAddSilentBank?.let { SilentBankChoice(it) }
             onImport?.let { action ->
                 MasroofOutlinedButton(action, Modifier.fillMaxWidth(), enabled = state.bankCatalog?.banks?.isNotEmpty() == true) {
                     MasroofText(stringResource(R.string.settings_import_selected_banks))
