@@ -584,7 +584,7 @@ class StatementPlanner(private val zone: ZoneId) {
 
         /** Money in that its line words as a plain transfer, or as nothing at all, from a finance company: the financing itself. */
         private fun fromALender(line: StatementLine): Boolean = line.signed.signum() > 0 && !line.account.card &&
-            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isLender(StatementLineReading.wholeName(line.entry))
+            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isLenderCutAfter(StatementLineReading.wholeName(line.entry), StatementLineReading.NAME_WORDS)
 
         /** Income by its row, and by its line money from a finance company. A salary is not: he may work for one. */
         private fun financing(tx: FinancialTransaction, line: StatementLine): Boolean =

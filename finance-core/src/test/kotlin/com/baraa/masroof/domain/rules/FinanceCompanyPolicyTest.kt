@@ -94,6 +94,18 @@ class FinanceCompanyPolicyTest {
             assertEquals(FinanceCompanyPolicy.FUNDED, FinanceCompanyPolicy.classify(from(name)).categoryId, name)
     }
 
+    /** Regression: the words after a sender's name were read as part of it. */
+    @Test
+    fun aCutNameIsALenderOnlyWhenTheCompanyBeginsInsideIt() {
+        fun lender(text: String) = FinanceCompanyPolicy.isLenderCutAfter(text, 6)
+        for (text in listOf("EMKAN FINANCE", "INWARD TRANSFER RECEIVED FROM ACCOUNT EMKAN FINANCE", "حوالة واردة من حساب لدى شركة الاختبار للتمويل",
+            "حوالة واردة من حساب لدى شركة إمكان", "A B C D E TAMWEEL ALOULA"))
+            assertTrue(lender(text), text)
+        for (text in listOf("INWARD TRANSFER FROM OTHER PERSON NAME FOR EMKAN FINANCE", "حوالة واردة من محمد التجربة سالم شركة إمكان للتمويل",
+            "INWARD TRANSFER RECEIVED FROM TAMARA TEST PERSON CO", "INWARD TRANSFER FROM OTHER PERSON NAME TAMWEEL ALOULA", "INWARD TRANSFER OTHER PERSON"))
+            assertFalse(lender(text), text)
+    }
+
     @Test
     fun aDebitInsideTheFinancingIsMarkedAndTheMarkComesOffWhole() {
         val fee = tx(FinancialTransactionType.FEE)

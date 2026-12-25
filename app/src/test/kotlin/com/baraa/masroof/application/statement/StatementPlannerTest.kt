@@ -311,6 +311,18 @@ class StatementPlannerTest {
         assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.EXTERNAL_TRANSFER_IN), added.map { it.type })
     }
 
+    /** Regression: nine words were read for the name, so a lender in the note after a person's name made his transfer a financing. */
+    @Test
+    fun aLenderInTheNoteAfterTheNameLeavesAPersonsTransferAsIncome() {
+        val file = listOf(statement(main, line(5, "300.00", "INWARD TRANSFER FROM OTHER PERSON NAME FOR EMKAN FINANCE"),
+            line(6, "20000.00", "INWARD TRANSFER RECEIVED FROM ACCOUNT EMKAN FINANCE")))
+        val added = plan(file).added.sortedBy { it.occurredAt }
+        assertEquals(listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN, FinancialTransactionType.ADJUSTMENT), added.map { it.type })
+        // The same file again turns neither of them.
+        val again = plan(file, *added.toTypedArray())
+        assertTrue(again.corrected.isEmpty() && again.added.isEmpty())
+    }
+
     /** Regression: a salary from a finance company became the financing when the statement's line did not call it a salary. */
     @Test
     fun aSalaryFromAFinanceCompanyStaysASalaryWhateverTheLineSays() {

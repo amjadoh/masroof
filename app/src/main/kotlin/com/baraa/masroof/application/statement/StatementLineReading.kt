@@ -187,7 +187,8 @@ object StatementLineReading {
         return NOISE.replace(CODE.replace(text, " "), " ").replace(Regex("[*<>|_،,:()\\-]+"), " ").replace(Regex("\\s+"), " ").trim().split(' ')
     }
 
-    private const val NAME_WORDS = 6
+    /** How many words of a line are the name of who sent or got its money; what comes after them may be a note. */
+    const val NAME_WORDS = 6
     private const val CUT_WORDS = 3
     private const val NAME_LENGTH = 48
 }

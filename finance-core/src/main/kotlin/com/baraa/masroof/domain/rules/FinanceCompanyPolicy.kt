@@ -37,7 +37,8 @@ object FinanceCompanyPolicy {
     /** Names that are also a person's name or an everyday word: alone inside a longer text they do not make its sender a company. */
     private val EVERYDAY = listOf("emkan", "امكان", "tamara", "تمارا", "tabby", "تابي", "tasheel", "al yusr", "alyusr", "اليسر", "amlak", "bidaya",
         "sulfah", "سلفه", "madfu").map(::fold).toSet()
-    private val COMPANY_WORDS = listOf("شركه", "مؤسسه", "finance", "financing", "company", "co", "llc")
+    private val COMPANY_TITLES = listOf("شركه", "مؤسسه")
+    private val COMPANY_WORDS = COMPANY_TITLES + listOf("finance", "financing", "company", "co", "llc")
     private val GENERIC = listOf("للتمويل", "شركه تمويل", "تمويليه", "finance co", "financing co", "finance company")
     private val NOT_LENDERS = listOf("ministry", "وزاره")
 
@@ -61,6 +62,31 @@ object FinanceCompanyPolicy {
         val folded = fold(name.orEmpty())
         return GENERIC.any { it in folded } || COMPANY_WORDS.any { containsWord(folded, it) } ||
             NAMES.any { it == folded || it !in EVERYDAY && containsWord(folded, it) }
+    }
+
+    /**
+     * [isLender] for a name of [words] words that a longer [text] may have cut: the company must begin inside them. One that
+     * begins after them is in the note of a transfer someone else sent.
+     */
+    fun isLenderCutAfter(text: String, words: Int): Boolean {
+        val all = text.split(' ').filter(String::isNotBlank)
+        val shown = all.take(words).joinToString(" ")
+        if (isLender(shown)) return true
+        if (!isLender(all.joinToString(" "))) return false
+        val folded = fold(all.joinToString(" "))
+        val cut = fold(shown).length
+        val named = NAMES.any { name ->
+            occurrences(folded, name).any { at ->
+                val before = folded.substring(0, at).trimEnd().substringAfterLast(' ')
+                val after = folded.substring(at + name.length).trimStart().substringBefore(' ')
+                val titled = before in COMPANY_TITLES
+                (if (titled) at - before.length - 1 else at) < cut && (titled || name !in EVERYDAY || after in COMPANY_WORDS)
+            }
+        }
+        return named || GENERIC.any { word ->
+            val at = folded.indexOf(word)
+            at >= 0 && (COMPANY_TITLES.flatMap { occurrences(folded, it) }.filter { it <= at }.maxOrNull() ?: at) < cut
+        }
     }
 
     /** [transaction] as what money to a finance company ([asRepayment]) or from one ([asFunding]) is; otherwise unchanged. */
@@ -115,16 +141,13 @@ object FinanceCompanyPolicy {
         return FinancialTransactionType.entries.firstOrNull { it.name == name }
     }
 
-    private fun containsWord(text: String, word: String): Boolean {
-        var from = text.indexOf(word)
-        while (from >= 0) {
-            val before = text.getOrNull(from - 1)
-            val after = text.getOrNull(from + word.length)
-            if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return true
-            from = text.indexOf(word, from + 1)
+    private fun containsWord(text: String, word: String): Boolean = occurrences(text, word).any()
+
+    /** Where [word] stands in [text] as a whole word. */
+    private fun occurrences(text: String, word: String): Sequence<Int> = generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }
+        .takeWhile { it >= 0 }.filter { at ->
+            text.getOrNull(at - 1)?.isLetterOrDigit() != true && text.getOrNull(at + word.length)?.isLetterOrDigit() != true
         }
-        return false
-    }
 
     private fun fold(value: String): String = value.lowercase()
         .replace('إ', 'ا').replace('أ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي').replace("ـ", "")
