@@ -178,7 +178,7 @@ class PaymentNotificationsTest {
         // 3,800 covers the rent and the statement of the day, not the club two days later.
         morning(due.minusDays(1), rows, cases.cards("700", owed = "700"), held = "3800")
         val shown = only()
-        assertEquals("3 مواعيد سداد قريبة", shown.title)
+        assertEquals("مواعيد سداد قريبة: 3", shown.title)
         assertEquals(shown.toString(), listOf("الإيجار", "البطاقة 4321", "النادي", "المتوفر في حساباتك"),
             shown.lines.map { line -> listOf("الإيجار", "البطاقة 4321", "النادي", "المتوفر في حساباتك").single { it in line } })
         assertEquals(shown.toString(), listOf(shown.line("النادي")), shown.lines.filter { "الرصيد ما يكفي" in it })
