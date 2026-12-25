@@ -94,9 +94,6 @@ private fun notificationIcon(type: NotificationType) =
         NotificationType.UNREGISTERED_ACCOUNTS -> MasroofIcons.moneyMovement
         NotificationType.FOREIGN_CURRENCY -> MasroofIcons.periodHint
         NotificationType.RESCAN_STATUS -> MasroofIcons.rescan
-        NotificationType.APP_UPDATE_AVAILABLE,
-        NotificationType.APP_UPDATE_READY,
-        -> MasroofIcons.importBackup
     }
 
 @Composable
@@ -114,10 +111,6 @@ private fun notificationTitle(item: NotificationItem): String =
             stringResource(R.string.dashboard_excluded_other_currency_title)
         NotificationType.RESCAN_STATUS ->
             stringResource(R.string.notification_center_rescan_title)
-        NotificationType.APP_UPDATE_AVAILABLE ->
-            stringResource(R.string.settings_updates_title)
-        NotificationType.APP_UPDATE_READY ->
-            stringResource(R.string.settings_updates_title)
     }
 
 @Composable
@@ -135,10 +128,6 @@ internal fun notificationSubtitle(item: NotificationItem): String =
             stringResource(R.string.dashboard_excluded_other_currency, item.count)
         NotificationType.RESCAN_STATUS ->
             rescanStatusMessage(item.rescanStatusName)
-        NotificationType.APP_UPDATE_AVAILABLE ->
-            stringResource(R.string.settings_updates_available, item.updateVersion.orEmpty())
-        NotificationType.APP_UPDATE_READY ->
-            stringResource(R.string.settings_updates_ready, item.updateVersion.orEmpty())
     }
 
 @Composable

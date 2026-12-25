@@ -11,9 +11,6 @@ import com.baraa.masroof.application.backup.BackupPackageKind
 import com.baraa.masroof.application.backup.DatabaseBackupGateway
 import com.baraa.masroof.application.theme.ThemeMode
 import com.baraa.masroof.application.theme.ThemePreferencesRepository
-import com.baraa.masroof.application.update.ApkIntegrityVerifier
-import com.baraa.masroof.application.update.UpdateChannel
-import com.baraa.masroof.application.update.UpdateManifest
 import com.baraa.masroof.domain.model.AccountReference
 import com.baraa.masroof.domain.model.AccountRegistryEntry
 import com.baraa.masroof.domain.model.Bank
@@ -37,7 +34,6 @@ import com.baraa.masroof.domain.repository.LoanRegistryRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -215,14 +211,6 @@ class SettingsViewModelTest {
         val vm = viewModel(themeMode = ThemeMode.SYSTEM)
         vm.setThemeMode(ThemeMode.DARK)
         assertEquals(ThemeMode.DARK, vm.uiState.value.themeMode)
-    }
-
-    @Test
-    fun setUpdateChannel_updatesState() = runTest {
-        val vm = viewModel()
-        vm.setUpdateChannel(UpdateChannel.NIGHTLY)
-        advanceUntilIdle()
-        assertEquals(UpdateChannel.NIGHTLY, vm.uiState.value.updateChannel)
     }
 
     @Test
@@ -460,133 +448,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun clearGithubToken_clearsTokenPendingUpdateAndResetsUi() = runTest {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val pendingUpdateStore = com.baraa.masroof.application.update.PendingUpdateStore(
-            context.getSharedPreferences("pending_update_prefs_vm_test", android.content.Context.MODE_PRIVATE),
-        ).also { it.clear() }
-        val manifest = UpdateManifest(
-            versionCode = 99,
-            versionName = "9.9.0",
-            apkFileName = "masroof.apk",
-            sha256 = "abc",
-            releaseNotes = null,
-        )
-        pendingUpdateStore.saveAvailable(manifest)
-        val appUpdateService = SettingsViewModelTestFixtures.appUpdateService(token = "secret-token")
-        val updateCheckCoordinator = SettingsViewModelTestFixtures.updateCheckCoordinator(
-            appUpdateService = appUpdateService,
-            pendingUpdateStore = pendingUpdateStore,
-        )
-        val vm = viewModel(
-            appUpdateService = appUpdateService,
-            updateCheckCoordinator = updateCheckCoordinator,
-        )
-        vm.refresh()
-        advanceUntilIdle()
-
-        vm.clearGithubToken()
-
-        assertFalse(vm.uiState.value.githubTokenConfigured)
-        assertEquals(AppUpdateUiState.Idle, vm.uiState.value.updateState)
-        assertNull(updateCheckCoordinator.restorePendingUpdate())
-        assertFalse(appUpdateService.hasConfiguredToken())
-    }
-
-    @Test
-    fun saveGithubToken_failedPersistence_isNotReportedAsSaved() = runTest {
-        val appUpdateService = SettingsViewModelTestFixtures.appUpdateService(persistToken = false)
-        val vm = viewModel(
-            appUpdateService = appUpdateService,
-            updateCheckCoordinator = SettingsViewModelTestFixtures.updateCheckCoordinator(
-                appUpdateService = appUpdateService,
-            ),
-        )
-
-        vm.saveGithubToken("ghp_secret")
-
-        assertEquals(AppUpdateMessage.TOKEN_SAVE_FAILED, vm.uiState.value.updateMessage)
-        assertFalse(vm.uiState.value.githubTokenConfigured)
-        assertFalse(appUpdateService.hasConfiguredToken())
-    }
-
-    @Test
-    fun refresh_clearsStalePendingUpdateAfterInstall() = runTest {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val pendingUpdateStore = com.baraa.masroof.application.update.PendingUpdateStore(
-            context.getSharedPreferences("pending_update_prefs_vm_stale_test", android.content.Context.MODE_PRIVATE),
-        ).also { it.clear() }
-        val installedManifest = UpdateManifest(
-            versionCode = 4,
-            versionName = "0.2.1",
-            apkFileName = "masroof.apk",
-            sha256 = "abc",
-            releaseNotes = null,
-        )
-        pendingUpdateStore.saveAvailable(installedManifest)
-        val appUpdateService = SettingsViewModelTestFixtures.appUpdateService()
-        val updateCheckCoordinator = SettingsViewModelTestFixtures.updateCheckCoordinator(
-            appUpdateService = appUpdateService,
-            pendingUpdateStore = pendingUpdateStore,
-        )
-        val vm = viewModel(
-            appUpdateService = appUpdateService,
-            updateCheckCoordinator = updateCheckCoordinator,
-        )
-
-        vm.refresh()
-        advanceUntilIdle()
-
-        assertEquals(AppUpdateUiState.Idle, vm.uiState.value.updateState)
-        assertNull(updateCheckCoordinator.restorePendingUpdate())
-    }
-
-    @Test
-    fun installPendingUpdate_clearsUpdateUiAfterLaunchingInstaller() = runTest {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val pendingUpdateStore = com.baraa.masroof.application.update.PendingUpdateStore(
-            context.getSharedPreferences("pending_update_prefs_vm_install_test", android.content.Context.MODE_PRIVATE),
-        ).also { it.clear() }
-        val apkBytes = "fake-apk".toByteArray()
-        val sha256 = ApkIntegrityVerifier.sha256Hex(
-            java.io.File(context.cacheDir, "sha-temp").apply {
-                writeBytes(apkBytes)
-            },
-        )
-        val manifest = UpdateManifest(
-            versionCode = 99,
-            versionName = "9.9.0",
-            apkFileName = "masroof.apk",
-            sha256 = sha256,
-            releaseNotes = null,
-        )
-        pendingUpdateStore.saveAvailable(manifest)
-        val appUpdateService = SettingsViewModelTestFixtures.appUpdateService()
-        val apkFile = appUpdateService.updateApkFile(manifest)
-        apkFile.parentFile?.mkdirs()
-        apkFile.writeBytes(apkBytes)
-        val updateCheckCoordinator = SettingsViewModelTestFixtures.updateCheckCoordinator(
-            appUpdateService = appUpdateService,
-            pendingUpdateStore = pendingUpdateStore,
-        )
-        val vm = viewModel(
-            appUpdateService = appUpdateService,
-            updateCheckCoordinator = updateCheckCoordinator,
-        )
-
-        vm.refresh()
-        advanceUntilIdle()
-        // The APK hash check runs on the IO dispatcher, outside the test scheduler.
-        vm.uiState.first { it.updateState is AppUpdateUiState.ReadyToInstall }
-
-        vm.installPendingUpdate()
-        advanceUntilIdle()
-
-        assertEquals(AppUpdateUiState.Idle, vm.uiState.value.updateState)
-        assertEquals(manifest, pendingUpdateStore.readAvailable())
-    }
-
-    @Test
     fun refresh_buildsBankSummariesAndLoanTrees() = runTest {
         val loans = FakeLoanRegistry(
             LoanRegistryEntry(
@@ -811,10 +672,6 @@ class SettingsViewModelTest {
             com.baraa.masroof.application.maintenance.ReparseAllStoredEventsResult(0, 0),
         onRefreshReviewQueue: () -> Unit = {},
         onReconcileOwnership: (com.baraa.masroof.application.review.ReviewWorkflowService.OwnershipChange) -> Unit = {},
-        appUpdateService: com.baraa.masroof.application.update.AppUpdateService =
-            SettingsViewModelTestFixtures.appUpdateService(),
-        updateCheckCoordinator: com.baraa.masroof.application.update.UpdateCheckCoordinator =
-            SettingsViewModelTestFixtures.updateCheckCoordinator(appUpdateService = appUpdateService),
         commitments: List<Commitment> = emptyList(),
         commitmentsWorkflow: SettingsCommitmentsWorkflow =
             SettingsCommitmentsWorkflow(
@@ -838,11 +695,7 @@ class SettingsViewModelTest {
             reparseStoredEvents = { reparseResult },
             permissionStateProvider = permissionStateProvider,
             appVersion = SettingsViewModelTestFixtures.APP_VERSION,
-            appUpdateService = appUpdateService,
-            updateCheckCoordinator = updateCheckCoordinator,
             appLogService = SettingsViewModelTestFixtures.appLogService(),
-            apkInstaller = SettingsViewModelTestFixtures.apkInstaller(),
-            canInstallPackages = { true },
         )
 
     private class FakeAppLocaleRepository : AppLocaleRepository {

@@ -167,11 +167,7 @@ class SettingsImportConfirmTest {
             reparseStoredEvents = { com.baraa.masroof.application.maintenance.ReparseAllStoredEventsResult(0, 0) },
             permissionStateProvider = { true },
             appVersion = SettingsViewModelTestFixtures.APP_VERSION,
-            appUpdateService = SettingsViewModelTestFixtures.appUpdateService(),
-            updateCheckCoordinator = SettingsViewModelTestFixtures.updateCheckCoordinator(),
             appLogService = SettingsViewModelTestFixtures.appLogService(),
-            apkInstaller = SettingsViewModelTestFixtures.apkInstaller(),
-            canInstallPackages = { true },
         )
 
     private class RecordingBackupGateway(

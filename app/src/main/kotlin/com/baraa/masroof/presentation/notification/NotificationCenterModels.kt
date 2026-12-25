@@ -6,8 +6,6 @@ data class NotificationCenterExternalState(
     val periodLabel: String = "",
     val excludedForeignCurrencyCount: Int = 0,
     val rescanStatusName: String? = null,
-    val updateAvailableVersion: String? = null,
-    val updateReadyVersion: String? = null,
 )
 
 data class NotificationCenterUiState(

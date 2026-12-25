@@ -79,22 +79,6 @@ class NotificationCenterService(
             )
         }
 
-        snapshot.updateReadyVersion?.let { version ->
-            items += NotificationItem(
-                id = updateReadyId(version),
-                type = NotificationType.APP_UPDATE_READY,
-                updateVersion = version,
-                action = NotificationAction.OPEN_SETTINGS_ABOUT,
-            )
-        } ?: snapshot.updateAvailableVersion?.let { version ->
-            items += NotificationItem(
-                id = updateAvailableId(version),
-                type = NotificationType.APP_UPDATE_AVAILABLE,
-                updateVersion = version,
-                action = NotificationAction.OPEN_SETTINGS_ABOUT,
-            )
-        }
-
         return items
     }
 
@@ -115,9 +99,5 @@ class NotificationCenterService(
         fun foreignCurrencyId(periodLabel: String): String = "foreign_currency:$periodLabel"
 
         fun rescanId(statusName: String): String = "rescan:$statusName"
-
-        fun updateAvailableId(version: String): String = "update_available:$version"
-
-        fun updateReadyId(version: String): String = "update_ready:$version"
     }
 }

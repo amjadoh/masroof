@@ -3,7 +3,6 @@ package com.baraa.masroof.instrumentation
 import com.baraa.masroof.application.dashboard.*
 import com.baraa.masroof.application.notification.*
 import com.baraa.masroof.application.logging.*
-import com.baraa.masroof.application.update.*
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
@@ -263,16 +262,14 @@ internal object FidelityFixtures {
         val loan=ManagedLoanUi("loan",bank,LoanType.PERSONAL,OwnershipStatus.OWNED,"قرض شخصي")
         val commitment=ManagedCommitmentUi("internet","الإنترنت",money("200"),LocalDate.parse("2026-10-05"),CommitmentRecurrence.MONTHLY,null,true,"ref-12")
         return SettingsUiState(loading=false,followedAccounts=accounts,followedCards=cards,loans=listOf(loan),activeCommitments=listOf(commitment),commitmentsLoaded=true,
-            bankSummaries=listOf(SettingsBankSummaryUi(bank,2,0,0,3,0,0,1)),appVersion="1.0.0",languageTag=language,
-            updateState=AppUpdateUiState.Available(UpdateManifest(2,"1.0.1","masroof.apk","0".repeat(64),"تحسين تجربة عرض البيانات.")))
+            bankSummaries=listOf(SettingsBankSummaryUi(bank,2,0,0,3,0,0,1)),appVersion="1.0.0",languageTag=language)
     }
     fun review() = ReviewUiState(loading=false,items=listOf(
         ReviewListItemUi("review-transfer",ReviewKind.PENDING_MATCH,R.string.review_kind_pending_match,"حوالة تحتاج مطابقة","حوالة تحتاج مطابقة","750 ر.س","8 أكتوبر · بنك الجزيرة","multiple_candidates"),
         ReviewListItemUi("review-card",ReviewKind.NEEDS_REVIEW,R.string.review_kind_needs_review,"بطاقة غير مؤكدة الملكية","بطاقة غير مؤكدة الملكية",null,"8 أكتوبر · بنك الجزيرة","unknown_ownership")))
     fun notifications()=NotificationCenterUiState(false,listOf(
         NotificationItem("review",NotificationType.REVIEW_REQUIRED,2,action=NotificationAction.OPEN_REVIEW),
-        NotificationItem("card",NotificationType.UNREGISTERED_CARDS,1,action=NotificationAction.OPEN_SETTINGS_CARDS),
-        NotificationItem("update",NotificationType.APP_UPDATE_AVAILABLE,updateVersion="1.0.1",action=NotificationAction.OPEN_SETTINGS_ABOUT)),3)
+        NotificationItem("card",NotificationType.UNREGISTERED_CARDS,1,action=NotificationAction.OPEN_SETTINGS_CARDS)),2)
     fun logs()=listOf(
         AppLogEntry(1,Instant.parse("2026-10-10T07:20:00Z").toEpochMilli(),"sms",AppLogLevel.INFO,"اكتملت معالجة الرسائل المستوردة."),
         AppLogEntry(2,Instant.parse("2026-10-10T07:18:00Z").toEpochMilli(),"sms",AppLogLevel.WARN,"حوالة غير مؤكدة تحتاج مطابقة."),

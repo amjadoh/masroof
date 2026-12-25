@@ -4,12 +4,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.baraa.masroof.application.AppContainer
-import com.baraa.masroof.application.update.InstallPermissionHelper
+
 fun settingsViewModelFactory(
     container: AppContainer,
     appVersion: String,
     permissionStateProvider: () -> Boolean,
-    onRequestInstallPermission: () -> Unit = {},
 ): ViewModelProvider.Factory = viewModelFactory {
     initializer {
         SettingsViewModel(
@@ -33,14 +32,7 @@ fun settingsViewModelFactory(
             reparseStoredEvents = { container.reparseAllStoredEvents() },
             permissionStateProvider = permissionStateProvider,
             appVersion = appVersion,
-            appUpdateService = container.appUpdateService,
-            updateCheckCoordinator = container.updateCheckCoordinator,
             appLogService = container.appLogService,
-            apkInstaller = container.apkInstaller,
-            canInstallPackages = {
-                InstallPermissionHelper.canInstallPackages(container.applicationContext)
-            },
-            onRequestInstallPermission = onRequestInstallPermission,
             historicalMerchantRateCorrectionWorkflow = container.historicalMerchantRateCorrectionWorkflow,
             accountBalanceSettingsWorkflow = container.accountBalanceSettingsWorkflow,
         )

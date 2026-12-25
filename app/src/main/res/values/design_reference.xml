@@ -58,11 +58,6 @@
     <string name="reference_verified_backup">تم التحقق</string>
     <string name="reference_continue_restore">متابعة الاستعادة</string>
     <string name="reference_choose_backup">اختيار نسخة</string>
-    <string name="reference_update_access">الوصول إلى التحديثات</string>
-    <string name="reference_configure_access">إعداد الوصول</string>
-    <string name="reference_update_idle">جاهز للفحص</string>
-    <string name="reference_update_checking">جارٍ التحقق</string>
-    <string name="reference_update_downloading">جارٍ التنزيل · %1$d%%</string>
     <string name="reference_event_details">تفاصيل الحدث</string>
     <string name="reference_event_id">معرّف الحدث</string>
     <string name="reference_event_time">وقت الحدث</string>

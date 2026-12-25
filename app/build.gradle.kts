@@ -21,8 +21,6 @@ val appVersionName =
 val appVersionCode =
     (project.findProperty("appVersionCode") as? String)?.toIntOrNull()
         ?: 71
-val githubOwner = "amjadoh"
-val githubRepo = "masroof"
 
 android {
     namespace = "com.baraa.masroof"
@@ -35,8 +33,6 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
-        buildConfigField("String", "GITHUB_OWNER", "\"$githubOwner\"")
-        buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
         buildConfigField("boolean", "ENABLE_DESIGN_CATALOG", "false")
 
         testInstrumentationRunner = "com.baraa.masroof.instrumentation.MasroofAndroidTestRunner"

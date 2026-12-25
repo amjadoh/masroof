@@ -36,7 +36,6 @@ import androidx.core.content.ContextCompat
 import com.baraa.masroof.application.backup.BackupPackageFormat
 import com.baraa.masroof.application.maintenance.StartupMaintenanceOutcome
 import com.baraa.masroof.application.theme.ThemeMode
-import com.baraa.masroof.application.update.InstallPermissionHelper
 import com.baraa.masroof.presentation.navigation.MasroofRoot
 import com.baraa.masroof.presentation.dashboard.DashboardViewModel
 import com.baraa.masroof.presentation.dashboard.dashboardViewModelFactory
@@ -120,9 +119,6 @@ class MainActivity : FragmentActivity() {
             container = container,
             appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             permissionStateProvider = { hasSmsPermissions() },
-            onRequestInstallPermission = {
-                startActivity(InstallPermissionHelper.buildManageUnknownSourcesIntent(this))
-            },
         )
     }
 
@@ -350,7 +346,6 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         onboardingViewModel.reloadFromCurrentState()
-        settingsViewModel.retryInstallAfterPermissionGranted()
         settingsViewModel.refreshSmsPermissionState()
         if (startupFinancialReady &&
             container.onboardingPreferencesRepository.isOnboardingCompleted()

@@ -58,11 +58,6 @@
     <string name="reference_verified_backup">Verified</string>
     <string name="reference_continue_restore">Continue restore</string>
     <string name="reference_choose_backup">Choose backup</string>
-    <string name="reference_update_access">Update access</string>
-    <string name="reference_configure_access">Configure access</string>
-    <string name="reference_update_idle">Ready to check</string>
-    <string name="reference_update_checking">Checking for updates</string>
-    <string name="reference_update_downloading">Downloading · %1$d%%</string>
     <string name="reference_event_details">Event details</string>
     <string name="reference_event_id">Event ID</string>
     <string name="reference_event_time">Event time</string>

@@ -19,7 +19,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.*
 import com.baraa.masroof.application.theme.ThemeMode
-import com.baraa.masroof.application.update.*
 import com.baraa.masroof.presentation.common.*
 import com.baraa.masroof.presentation.dashboard.*
 import com.baraa.masroof.presentation.settings.*
@@ -165,7 +164,6 @@ class ApprovedFidelityMatrixTest {
         val reviewState = FidelityFixtures.review()
         val notificationState = FidelityFixtures.notifications()
         val logEntries = FidelityFixtures.logs()
-        val updateState = settingsState.updateState
         val periodLabel = FinancialPeriodUiFormatter.formatRange(LocalContext.current, financial.period!!)
         when (id) {
             "home" -> DashboardScreen(
@@ -309,20 +307,8 @@ class ApprovedFidelityMatrixTest {
             )
             "about" -> SettingsAboutScreen(
                 appVersion = "1.0.0",
-                isNightlyBuild = false,
-                updateChannel = UpdateChannel.STABLE,
-                githubTokenConfigured = false,
-                updateState = updateState,
-                updateMessage = null,
                 onBack = {},
                 onOpenLogs = {},
-                onSaveGithubToken = {},
-                onClearGithubToken = {},
-                onSelectUpdateChannel = {},
-                onCheckForUpdates = {},
-                onDownloadUpdate = {},
-                onInstallUpdate = {},
-                onClearUpdateMessage = {}
             )
             "updates" -> SettingsUpdatesScreen(onBack = {})
             "logs" -> SettingsLogsContent(

@@ -290,10 +290,7 @@ private fun MasroofContent(
     val statementState by statementUploadViewModel.uiState.collectAsState()
     LaunchedEffect(dashboardState.glance) { statementUploadViewModel.refresh() }
 
-    val notificationExternalState = notificationCenterExternalState(
-        dashboardState = dashboardState,
-        settingsState = settingsState,
-    )
+    val notificationExternalState = notificationCenterExternalState(dashboardState)
 
     LaunchedEffect(notificationExternalState) {
         notificationCenterViewModel.refresh(notificationExternalState)

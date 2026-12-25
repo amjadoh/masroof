@@ -56,8 +56,6 @@ class M0ProductionBaselineTest {
             "parsing/finalize/ParseFinalizer.kt",
             "bank/BankSmsRegistry.kt",
             "application/dashboard/DashboardProjectionBuilder.kt",
-            "application/update/ApkInstaller.kt",
-            "application/update/UpdateChecker.kt",
         ).forEach { relative ->
             assertTrue(relative, File(sourceRoot, relative).isFile)
         }
@@ -98,11 +96,6 @@ class M0ProductionBaselineTest {
         assertTrue(gitignore.contains("keystore.properties"))
         assertTrue(gitignore.contains("*.keystore"))
         // Local release signing is supported; the configuration must remain gitignored.
-        val installer = File(sourceRoot, "application/update/ApkInstaller.kt").readText()
-        assertTrue(installer.contains("application/vnd.android.package-archive"))
-        assertTrue(installer.contains("Intent.ACTION_VIEW"))
-        val checker = File(sourceRoot, "application/update/UpdateChecker.kt").readText()
-        assertTrue(checker.contains("manifest.versionCode > installedVersionCode"))
     }
 
     @Test

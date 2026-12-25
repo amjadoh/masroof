@@ -37,8 +37,6 @@ class NotificationCenterViewModel(
                 excludedForeignCurrencyCount = external.excludedForeignCurrencyCount,
                 periodLabel = external.periodLabel,
                 rescanStatusName = external.rescanStatusName,
-                updateAvailableVersion = external.updateAvailableVersion,
-                updateReadyVersion = external.updateReadyVersion,
             )
             val result = notificationCenterService.build(snapshot)
             _uiState.update {

@@ -436,23 +436,10 @@ fun SettingsRoute(
             onShowGuideAgain = onShowGuideAgain,
             bankCatalog = state.bankCatalog,
             onOpenBanks = { navigateTo(SettingsDestination.Banks) },
-            isNightlyBuild = state.isNightlyBuild,
-            updateChannel = state.updateChannel,
-            githubTokenConfigured = state.githubTokenConfigured,
-            updateState = state.updateState,
-            updateMessage = state.updateMessage,
             logErrorCount = logErrorCount,
             onBack = { popOrExit() },
             onOpenLogs = { navigateTo(SettingsDestination.Logs) },
-            onOpenUpdates = { navigateTo(SettingsDestination.Updates) },
             onOpenDesignCatalog = { navigateTo(SettingsDestination.DesignCatalog) },
-            onSaveGithubToken = viewModel::saveGithubToken,
-            onClearGithubToken = viewModel::clearGithubToken,
-            onSelectUpdateChannel = viewModel::setUpdateChannel,
-            onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
-            onDownloadUpdate = viewModel::downloadUpdate,
-            onInstallUpdate = viewModel::installPendingUpdate,
-            onClearUpdateMessage = viewModel::clearUpdateMessage,
         )
 
         SettingsDestination.Updates -> SettingsUpdatesScreen(onBack = { popOrExit() }, appVersion = state.appVersion)

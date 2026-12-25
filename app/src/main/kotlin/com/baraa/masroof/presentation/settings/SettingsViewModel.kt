@@ -11,11 +11,6 @@ import com.baraa.masroof.application.theme.ThemeMode
 import com.baraa.masroof.application.theme.ThemePreferencesRepository
 import com.baraa.masroof.application.logging.AppLogCategories
 import com.baraa.masroof.application.logging.AppLogService
-import com.baraa.masroof.application.update.AppUpdateService
-import com.baraa.masroof.application.update.ApkInstaller
-import com.baraa.masroof.application.update.InstalledBuildInfo
-import com.baraa.masroof.application.update.UpdateChannel
-import com.baraa.masroof.application.update.UpdateCheckCoordinator
 import com.baraa.masroof.application.settings.CommitmentHistoryBuilder
 import com.baraa.masroof.application.settings.CommitmentRecordBuilder
 import com.baraa.masroof.application.settings.SettingsCommitmentsWorkflow
@@ -53,12 +48,7 @@ class SettingsViewModel(
     private val reparseStoredEvents: suspend () -> com.baraa.masroof.application.maintenance.ReparseAllStoredEventsResult,
     private val permissionStateProvider: () -> Boolean,
     private val appVersion: String,
-    private val appUpdateService: AppUpdateService,
-    private val updateCheckCoordinator: UpdateCheckCoordinator,
     private val appLogService: AppLogService,
-    private val apkInstaller: ApkInstaller,
-    private val canInstallPackages: () -> Boolean,
-    private val onRequestInstallPermission: () -> Unit = {},
     val messagePatternsWorkflow: com.baraa.masroof.application.patterns.MessagePatternsWorkflow? = null,
     private val historicalMerchantRateCorrectionWorkflow: HistoricalMerchantRateCorrectionWorkflow? = null,
     private val bankSmsImportWorkflow: com.baraa.masroof.application.sms.BankSmsImportWorkflow? = null,
@@ -142,14 +132,11 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             appVersion = appVersion,
-            isNightlyBuild = InstalledBuildInfo.isNightlyBuild(appVersion),
             languageTag = appLocaleRepository.getLanguageTag(),
             themeMode = themePreferencesRepository.getThemeMode(),
         ),
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
-    private val updates = SettingsUpdateActions(viewModelScope, _uiState, appUpdateService, updateCheckCoordinator,
-        appLogService, apkInstaller, canInstallPackages, onRequestInstallPermission)
     private val backup = SettingsBackupActions(viewModelScope, _uiState, databaseBackupService, appLogService)
     private val _logEntries = MutableStateFlow(appLogService.readAll())
     val logEntries: StateFlow<List<com.baraa.masroof.application.logging.AppLogEntry>> = _logEntries.asStateFlow()
@@ -257,15 +244,8 @@ class SettingsViewModel(
                     error = null,
                     languageTag = appLocaleRepository.getLanguageTag(),
                     themeMode = themePreferencesRepository.getThemeMode(),
-                    githubTokenConfigured = appUpdateService.hasConfiguredToken(),
-                    updateChannel = appUpdateService.getUpdateChannel(),
-                    isNightlyBuild = InstalledBuildInfo.isNightlyBuild(appVersion),
                     smsPermissionGranted = permissionStateProvider(),
                 )
-            }
-            // An update-state failure must not leave `loading` stuck (it disables onboarding actions).
-            try { updates.restorePendingUpdateState() } catch (_: Exception) {
-                appLogService.error(com.baraa.masroof.application.logging.AppLogCategories.UPDATE, "Pending update state restore failed")
             }
             try {
                 val catalog = messagePatternsWorkflow?.catalog()
@@ -642,12 +622,6 @@ class SettingsViewModel(
         }
     }
 
-    fun clearUpdateMessage() = updates.clearUpdateMessage()
-    fun saveGithubToken(token: String) = updates.saveGithubToken(token)
-    fun clearGithubToken() = updates.clearGithubToken()
-    fun setUpdateChannel(channel: UpdateChannel) = updates.setUpdateChannel(channel)
-    fun checkForUpdates(silent: Boolean = false) = updates.checkForUpdates(silent)
-    fun checkForUpdatesIfStale(silent: Boolean = true) = updates.checkForUpdatesIfStale(silent)
     fun logExportText(): String = appLogService.exportText()
 
     fun exportLogs(uri: Uri) {
@@ -676,9 +650,6 @@ class SettingsViewModel(
         _uiState.update { it.copy(logMessage = null) }
     }
 
-    fun downloadUpdate() = updates.downloadUpdate()
-    fun installPendingUpdate() = updates.installPendingUpdate()
-    fun retryInstallAfterPermissionGranted() = updates.retryInstallAfterPermissionGranted()
     fun setLanguageTag(languageTag: String, onApplied: () -> Unit) {
         val normalized = when (languageTag) {
             AppLocale.TAG_EN -> AppLocale.TAG_EN
