@@ -881,4 +881,12 @@
         <item quantity="many">%1$d بطاقة غير مسجّلة. أكّدها من الإعدادات.</item>
         <item quantity="other">%1$d بطاقة غير مسجّلة. أكّدها من الإعدادات.</item>
     </plurals>
+    <string name="settings_account_balance_save_failed">ما انحفظ رصيد الحساب. جرّب مرة ثانية.</string>
+    <string name="settings_accounts_update_failed">ما انحفظ التغيير في الحسابات. جرّب مرة ثانية.</string>
+    <string name="settings_loans_update_failed">ما انحفظ التغيير في القروض. جرّب مرة ثانية.</string>
+    <string name="settings_banks_load_failed">ما قدرت أفتح قائمة البنوك.</string>
+    <string name="settings_bank_load_failed">ما قدرت أفتح صفحة هالبنك.</string>
+    <string name="settings_accounts_load_failed">ما قدرت أفتح حساباتك وبطاقاتك.</string>
+    <string name="settings_load_failed">ما قدرت أقرا الإعدادات كلها، فممكن فيه شي ناقص هنا.</string>
+    <string name="settings_external_load_failed">ما قدرت أحسب المبلغ. اقفل وجرّب مرة ثانية.</string>
 </resources>

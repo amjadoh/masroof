@@ -845,4 +845,12 @@
         <item quantity="one">One unregistered card. Confirm it in Settings.</item>
         <item quantity="other">%1$d unregistered cards. Confirm them in Settings.</item>
     </plurals>
+    <string name="settings_account_balance_save_failed">The account balance was not saved. Try again.</string>
+    <string name="settings_accounts_update_failed">The change to your accounts was not saved. Try again.</string>
+    <string name="settings_loans_update_failed">The change to your loans was not saved. Try again.</string>
+    <string name="settings_banks_load_failed">Could not open the list of banks.</string>
+    <string name="settings_bank_load_failed">Could not open this bank.</string>
+    <string name="settings_accounts_load_failed">Could not open your accounts and cards.</string>
+    <string name="settings_load_failed">Could not read every setting, so something may be missing here.</string>
+    <string name="settings_external_load_failed">Could not work out the amount. Close and try again.</string>
 </resources>

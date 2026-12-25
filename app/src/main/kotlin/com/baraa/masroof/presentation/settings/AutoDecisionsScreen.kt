@@ -29,26 +29,45 @@ import com.baraa.masroof.presentation.locale.formatLocalizedTransactionDate
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import java.time.ZoneId
 
+/** What went wrong on the log of decisions. */
+enum class DecisionsProblem { READ, UNDO }
+
 @Composable
 internal fun AutoDecisionsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val decisions by viewModel.decisions.collectAsState()
     LaunchedEffect(Unit) { viewModel.loadDecisions() }
-    AutoDecisionsScreen(decisions, onBack, viewModel::undoDecision)
+    val problem by viewModel.decisionsProblem.collectAsState()
+    AutoDecisionsScreen(decisions, onBack, viewModel::undoDecision, problem, viewModel::loadDecisions)
 }
 
 /** What the app decided without asking, newest first. Nothing here waits for an answer; each line can be taken back. */
 @Composable
-internal fun AutoDecisionsScreen(decisions: List<AutoDecisionView>, onBack: () -> Unit, onUndo: (String) -> Unit) {
+internal fun AutoDecisionsScreen(decisions: List<AutoDecisionView>, onBack: () -> Unit, onUndo: (String) -> Unit,
+    problem: DecisionsProblem? = null, onRetry: () -> Unit = {}) {
     MasroofSecondaryScaffold(stringResource(R.string.auto_review_log_title), onBack, stringResource(R.string.settings_back)) { modifier ->
+        if (decisions.isEmpty() && problem == DecisionsProblem.READ) {
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+                Problem(problem)
+                com.baraa.masroof.presentation.common.MasroofOutlinedButton(onRetry) { MasroofText(stringResource(R.string.dashboard_retry)) }
+            }
+            return@MasroofSecondaryScaffold
+        }
         if (decisions.isEmpty()) {
             MasroofText(stringResource(R.string.auto_review_log_empty), modifier, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@MasroofSecondaryScaffold
         }
         LazyColumn(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
+            problem?.let { item(key = "problem") { Problem(it) } }
             items(decisions, key = { it.id }) { DecisionCard(it, onUndo) }
         }
     }
 }
+
+@Composable
+private fun Problem(problem: DecisionsProblem) = MasroofText(stringResource(when (problem) {
+    DecisionsProblem.READ -> R.string.auto_review_log_failed
+    DecisionsProblem.UNDO -> R.string.auto_review_undo_failed
+}), color = MaterialTheme.colorScheme.error)
 
 @Composable
 private fun DecisionCard(decision: AutoDecisionView, onUndo: (String) -> Unit) {

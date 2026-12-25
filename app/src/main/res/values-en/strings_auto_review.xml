@@ -58,4 +58,6 @@
     <string name="ledger_updating">Updating your older movements. Figures may change until it is done.</string>
     <string name="ledger_retry">Updating your older movements did not finish. It starts again the next time you open the app.</string>
     <string name="ledger_gave_up">Your older movements could not be updated, so they stay as they were.</string>
+    <string name="auto_review_log_failed">Could not read the decisions. Try again.</string>
+    <string name="auto_review_undo_failed">The decision was not undone and stays as it was.</string>
 </resources>

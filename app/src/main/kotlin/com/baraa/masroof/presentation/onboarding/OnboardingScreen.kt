@@ -381,7 +381,7 @@ private fun BanksStep(state: OnboardingUiState, onToggle: (String) -> Unit, onCo
             stringResource(R.string.onboarding_select_banks_hint), style = MaterialTheme.typography.titleMedium)
         if (state.loadingBanks) CircularProgressIndicator()
         else if (state.error == OnboardingError.BANKS_LOAD_FAILED || state.bankCatalog == null) {
-            Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.settings_banks_load_failed), color = MaterialTheme.colorScheme.error)
             com.baraa.masroof.presentation.common.MasroofOutlinedButton(onRetry) { Text(stringResource(R.string.dashboard_retry)) }
         } else {
             SettingsImportBankChoices(state.bankCatalog.banks, state.selectedBankIds, true, onToggle)
@@ -525,11 +525,11 @@ private fun OwnershipStep(
             if (state.hasUnconfiguredCards) com.baraa.masroof.presentation.common.MasroofGuidanceLabel(
                 stringResource(R.string.settings_card_setup), stringResource(R.string.onboarding_configure_cards_hint))
             if (registryError) {
-                Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.settings_accounts_load_failed), color = MaterialTheme.colorScheme.error)
                 com.baraa.masroof.presentation.common.MasroofOutlinedButton(onRetryRegistry, enabled = !busy) { Text(stringResource(R.string.dashboard_retry)) }
             }
             if (state.error == OnboardingError.OWNERSHIP_UPDATE_FAILED || state.error == OnboardingError.FINALIZATION_FAILED) {
-                Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.settings_accounts_update_failed), color = MaterialTheme.colorScheme.error)
             }
             val importResult = (state.importState as? ImportState.Completed)?.result
             if (importResult != null) {

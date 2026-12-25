@@ -521,7 +521,7 @@ private fun SettingsBankHubLoadingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (failed) {
-                Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.settings_bank_load_failed), color = MaterialTheme.colorScheme.error)
                 com.baraa.masroof.presentation.common.MasroofOutlinedButton(onRetry) { Text(stringResource(R.string.dashboard_retry)) }
             } else CircularProgressIndicator()
         }

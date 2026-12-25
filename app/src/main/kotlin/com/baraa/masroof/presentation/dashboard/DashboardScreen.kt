@@ -234,6 +234,8 @@ internal fun DashboardScreen(
                         onOpenAppSettings = onOpenAppSettings,
                     )
                 }
+                // The figures below are the last ones read, so the failure is said before them.
+                if (state.error != null && state.summary != null) DashboardErrorContent(onRetry = onRetry)
                 if (state.glance?.nextDue != null) NotificationsOffNotice(remindersOn, onOpenAppSettings)
 
                 when {
@@ -273,10 +275,6 @@ internal fun DashboardScreen(
 
                             if (summary.excludedOtherCurrencyCount > 0) {
                                 ForeignCurrencyNotice(excludedCount = summary.excludedOtherCurrencyCount)
-                            }
-
-                            if (state.error != null) {
-                                DashboardErrorContent(onRetry = onRetry)
                             }
                         }
                     }

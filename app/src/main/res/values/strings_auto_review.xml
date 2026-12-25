@@ -64,4 +64,6 @@
     <string name="ledger_updating">نرتّب حركاتك القديمة، والأرقام ممكن تتغيّر لين نخلص.</string>
     <string name="ledger_retry">ترتيب حركاتك القديمة ما كمل، ونعيده لما تفتح التطبيق مرة ثانية.</string>
     <string name="ledger_gave_up">ما قدرنا نرتّب حركاتك القديمة، وبقت مثل ما هي.</string>
+    <string name="auto_review_log_failed">ما قدرت أقرا القرارات. جرّب مرة ثانية.</string>
+    <string name="auto_review_undo_failed">ما انلغى القرار، وباقي مثل ما هو.</string>
 </resources>

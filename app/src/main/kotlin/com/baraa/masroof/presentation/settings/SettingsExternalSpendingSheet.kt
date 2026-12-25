@@ -22,7 +22,7 @@ internal fun SettingsExternalSpendingSheet(state: SettingsUiState, onClose: () -
         MasroofHintBox(stringResource(R.string.settings_external_spending_hint))
         when {
             state.externalSpendingLoading -> MasroofText(stringResource(R.string.settings_external_loading))
-            state.externalSpendingFailed -> MasroofText(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error)
+            state.externalSpendingFailed -> MasroofText(stringResource(R.string.settings_external_load_failed), color = MaterialTheme.colorScheme.error)
             else -> state.externalSpending?.let { report ->
                 report.totals.forEach { total ->
                     MasroofMoneyRow(stringResource(R.string.settings_external_gross), formatLocalizedMoney(total.purchasesAndFees))

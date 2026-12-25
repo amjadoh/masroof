@@ -165,7 +165,7 @@ internal fun SettingsHubScreen(
                     }
                 }
             }
-            state.error?.let { Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error) }
+            state.error?.let { Text(stringResource(R.string.settings_load_failed), color = MaterialTheme.colorScheme.error) }
         }
         }
         }

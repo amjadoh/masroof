@@ -75,18 +75,29 @@ class SettingsViewModel(
     /** What the app decided by itself, newest first, each with its way back. */
     val decisions: StateFlow<List<com.baraa.masroof.application.review.auto.AutoDecisionView>> = _decisions.asStateFlow()
 
+    private val _decisionsProblem = MutableStateFlow<DecisionsProblem?>(null)
+
+    /** Why the list cannot be trusted as it stands: it was not read, or the last undo did not happen. */
+    val decisionsProblem: StateFlow<DecisionsProblem?> = _decisionsProblem.asStateFlow()
+
     fun loadDecisions() {
+        _decisionsProblem.value = null
         viewModelScope.launch { readDecisions() }
     }
 
     fun undoDecision(id: String) {
         val reader = autoReview ?: return
         viewModelScope.launch {
-            try {
-                reader.undo(id)
+            _decisionsProblem.value = null
+            val undone = try {
+                val result = reader.undo(id)
+                result == com.baraa.masroof.application.review.auto.AutoUndoResult.UNDONE ||
+                    result == com.baraa.masroof.application.review.auto.AutoUndoResult.ALREADY_UNDONE
             } catch (ce: CancellationException) { throw ce } catch (caught: Exception) {
                 appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings undoDecision", caught)
+                false
             }
+            if (!undone) _decisionsProblem.value = DecisionsProblem.UNDO
             readDecisions()
         }
     }
@@ -96,6 +107,7 @@ class SettingsViewModel(
             _decisions.value = autoReview?.decisions().orEmpty()
         } catch (ce: CancellationException) { throw ce } catch (caught: Exception) {
             appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings loadDecisions", caught)
+            _decisionsProblem.value = DecisionsProblem.READ
         }
     }
 

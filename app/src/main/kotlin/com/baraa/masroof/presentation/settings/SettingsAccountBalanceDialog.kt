@@ -88,7 +88,7 @@ fun SettingsAccountBalanceDialog(editor: AccountBalanceEditorUi?, actions: Accou
                         Text(stringResource(R.string.settings_account_balance_clear), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                if (editor.failed) Text(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error,
+                if (editor.failed) Text(stringResource(R.string.settings_account_balance_save_failed), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
         },

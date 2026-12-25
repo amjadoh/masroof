@@ -163,7 +163,7 @@ fun SettingsBankLoansScreen(
 
             state.error?.let {
                 Text(
-                    stringResource(R.string.settings_update_failed),
+                    stringResource(R.string.settings_loans_update_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )

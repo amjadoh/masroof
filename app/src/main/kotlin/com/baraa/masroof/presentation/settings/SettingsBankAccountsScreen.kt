@@ -229,7 +229,7 @@ fun SettingsBankAccountsScreen(
 
             state.error?.let {
                 Text(
-                    stringResource(R.string.settings_update_failed),
+                    stringResource(R.string.settings_accounts_update_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )

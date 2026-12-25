@@ -48,7 +48,7 @@ fun SettingsSmsImportScreen(state: SettingsUiState, bankId: String?, onBack: () 
             if (state.bankCatalog == null) {
                 if (state.loading) CircularProgressIndicator()
                 else {
-                    MasroofText(stringResource(R.string.settings_update_failed), color = MaterialTheme.colorScheme.error)
+                    MasroofText(stringResource(R.string.settings_banks_load_failed), color = MaterialTheme.colorScheme.error)
                     MasroofOutlinedButton(onRetry) { MasroofText(stringResource(R.string.dashboard_retry)) }
                 }
             }
