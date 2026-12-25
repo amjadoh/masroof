@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -216,7 +215,7 @@ internal fun CommitmentTile(due: CommitmentDue, row: CommitmentDashboardRow?, on
         colours = glancePlainColours(if (late) colors.outflow else colors.liability),
         modifier = Modifier.testTag("owed-tile"),
         noteColor = if (late) colors.outflow else if (asked && shape.tone == GlanceTone.Soon) colors.liability else muted,
-        start = AppDigits.display(listOfNotNull(due.dueDate?.let { dayAndMonth(it) }, paymentOf).joinToString(" · ")),
+        start = AppDigits.display(listOfNotNull(due.dueDate?.let { dayAndMonth(it) }, paymentOf).joinToString(" · ")).takeIf { it.isNotEmpty() },
         end = end?.let { AnnotatedString(AppDigits.display(it)) },
         onClick = onOpen,
         action = menu?.let { dots -> @Composable { _: Color -> dots() } },
@@ -291,10 +290,10 @@ internal fun LoanTile(loan: LoanOverview, dues: List<CommitmentDue>, glance: Mon
             // The owner can write it himself from the menu, so why it is not there is said.
             if (left == null && loan.needsBalance) MasroofFitText(stringResource(R.string.loan_balance_unknown), MasroofGlance.caption, Modifier.fillMaxWidth(), colours.inkMuted)
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                Text(stringResource(if (loan.remainingBalance == null && loan.principalLeft != null) R.string.loan_principal_left_short else R.string.loan_left_label),
+                MasroofText(stringResource(if (loan.remainingBalance == null && loan.principalLeft != null) R.string.loan_principal_left_short else R.string.loan_left_label),
                     style = MasroofGlance.caption, color = colours.inkMuted)
                 if (left != null) MasroofFitText(tileMoney(left), MasroofGlance.figure, Modifier.weight(1f), colours.ink)
-                else Text(unavailable, style = MasroofGlance.captionStrong, color = colours.ink)
+                else MasroofText(unavailable, style = MasroofGlance.captionStrong, color = colours.ink)
             }
         },
     )

@@ -166,7 +166,9 @@ class BankColourInAndOutTest {
 
     /** The colour most of the first [BAND] dp under the top edge has: the face, whatever text or pattern lies on it. */
     private fun top(picture: Bitmap, tag: String): Int {
-        val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        // A whole page has its header over the face.
+        val face = androidx.compose.ui.test.hasTestTag("account-face") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(tag))
+        val node = (if (tag == "account") compose.onNode(face, useUnmergedTree = true) else compose.onNodeWithTag(tag, useUnmergedTree = true)).fetchSemanticsNode()
         val x = node.positionInRoot.x.toInt(); val y = node.positionInRoot.y.toInt()
         val pixels = buildList {
             for (dy in 4 * DENSITY until BAND * DENSITY step 2) for (dx in 40 * DENSITY until node.size.width - 40 * DENSITY step 3)

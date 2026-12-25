@@ -186,6 +186,7 @@ class AdaptiveLayoutTest {
                             !(written[next - 1].isLetterOrDigit() && written[next].isLetterOrDigit()))
                     }
                     assertTrue("$window cut in height: ${text.layoutInput.text}", !text.didOverflowHeight)
+                    assertTrue("$window cut at its end: $written", !text.isCutAtItsEnd())
                     if (text.layoutInput.text.any(Char::isDigit)) assertTrue("$window shortened: ${text.layoutInput.text}",
                         (0 until text.lineCount).none(text::isLineEllipsized))
                 }
@@ -222,10 +223,14 @@ class AdaptiveLayoutTest {
             val page = compose.onAllNodes(scroll).let { it[it.fetchSemanticsNodes().lastIndex] }
             val cash = compose.onNodeWithTag("home-cash-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
             val coming = compose.onNodeWithTag("home-upcoming-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+            // An open phone may show the whole page at once: then there is less to scroll, or nothing.
+            val moved = compose.onAllNodes(scroll).fetchSemanticsNodes().last()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue().coerceAtMost(90f)
+            if (!window.wide) assertEquals("$window", 90f, moved)
             page.performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, 90f) }
             compose.waitForIdle()
-            assertEquals("$window", cash - 90f, compose.onNodeWithTag("home-cash-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
-            assertEquals("$window", coming - 90f, compose.onNodeWithTag("home-upcoming-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
+            assertEquals("$window", cash - moved, compose.onNodeWithTag("home-cash-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
+            assertEquals("$window", coming - moved, compose.onNodeWithTag("home-upcoming-card", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
             page.performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, 100_000f) }
             compose.waitForIdle()
             val end = compose.onNodeWithText("إعادة استيراد الرسائل").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
@@ -235,7 +240,7 @@ class AdaptiveLayoutTest {
     }
 
     /** Folding recreates the activity: the chosen page and the place on the page come back. */
-    @Test fun foldingKeepsThePageAndTheScroll() = show(open) { scenario ->
+    @Test fun foldingKeepsThePageAndTheScroll() = show(open.copy(font = 1.6f)) { scenario -> // At this font the open page is longer than its window.
         compose.onNodeWithTag("home-vault-dots").performClick()
         compose.waitForIdle()
         val scroll = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
@@ -248,8 +253,9 @@ class AdaptiveLayoutTest {
         val before = position()
         assertTrue(before > 0f)
         RuntimeEnvironment.setQualifiers("ar-ldrtl-w353dp-h792dp-port-xxhdpi")
+        RuntimeEnvironment.setFontScale(1.6f)
         scenario.recreate()
-        fill(scenario, folded)
+        fill(scenario, folded.copy(font = 1.6f))
         assertEquals(before, position())
         assertTrue("the second page is still the one in view", bounds("home-cash-card").left >= (folded.width - 17) * DENSITY || bounds("home-cash-card").left < 0f)
     }
@@ -323,3 +329,9 @@ class AdaptiveLayoutTest {
 
     private companion object { const val DENSITY = 3 }
 }
+
+/**
+ * Whether a line is wider than the text it is drawn in. [TextLayoutResult.didOverflowWidth] cannot say it: a plain text is laid
+ * out again in all the room it was offered, so there it is true for text that fits.
+ */
+internal fun TextLayoutResult.isCutAtItsEnd(): Boolean = (0 until lineCount).any { getLineRight(it) - getLineLeft(it) > size.width + 1f }

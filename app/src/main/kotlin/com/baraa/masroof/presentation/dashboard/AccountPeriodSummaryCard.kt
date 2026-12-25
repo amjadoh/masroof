@@ -23,9 +23,8 @@ fun AccountPeriodSummaryCard(summary: CurrentAccountSummary, modifier: Modifier 
     val colors = MasroofThemeExtras.extendedColors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         MasroofCard {
-            // The face above says "not set": what to do about it is not hidden behind a mark.
-            if (balance == null) MasroofText(stringResource(R.string.dashboard_account_balance_unset_hint), style = MaterialTheme.typography.bodyMedium)
-            else MasroofGuidanceLabel(stringResource(R.string.account_balance_how), stringResource(R.string.dashboard_account_balance_live_hint))
+            MasroofGuidanceLabel(stringResource(R.string.account_balance_how), stringResource(
+                if (balance != null) R.string.dashboard_account_balance_live_hint else R.string.dashboard_account_balance_unset_hint))
             MasroofDetailRow(stringResource(R.string.dashboard_remaining_title), formatLocalizedMoney(summary.cashPosition().remaining),
                 guidance = stringResource(R.string.dashboard_account_remaining_calculated_hint))
         }

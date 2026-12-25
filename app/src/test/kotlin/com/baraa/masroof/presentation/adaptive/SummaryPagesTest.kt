@@ -208,7 +208,7 @@ class SummaryPagesTest {
                 results.forEach { text ->
                     val written = text.layoutInput.text.text
                     if (text.didOverflowHeight) problems += "${page.name} $window cut in height: $written"
-                    if (written.any(Char::isDigit) && ((0 until text.lineCount).any(text::isLineEllipsized) || text.didOverflowWidth)) problems += "${page.name} $window shortened: $written"
+                    if (written.any(Char::isDigit) && ((0 until text.lineCount).any(text::isLineEllipsized) || text.isCutAtItsEnd())) problems += "${page.name} $window shortened: $written"
                 }
             }
         }
