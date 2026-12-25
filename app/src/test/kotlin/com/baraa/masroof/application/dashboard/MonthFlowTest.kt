@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.period.FinancialPeriodPolicy
@@ -90,6 +91,24 @@ class MonthFlowTest {
         val after = MoneyAtAGlance.outsideTheAccountFlow(before, listOf(tx("bought", FinancialTransactionType.EXPENSE, "80", wallet)), setOf(wallet), emptySet(), emptyMap(), from, until)
         assertEquals(m("30"), after.outflow)
         assertEquals(mapOf(MonthItem.MADA_PURCHASES to "40.00", MonthItem.PREPAID_PURCHASES to "80.00", MonthItem.RETURNED to "-90.00"), lines(after.spending))
+    }
+
+    /** Regression: cards that got back more than they bought stopped at zero before the filling in them was taken off. */
+    @Test fun cardsThatGotBackMoreThanTheyBoughtLowerTheRestOfTheSpending() {
+        val visa = "card:BANK_A:8888"
+        val wallet = "card:BANK_B:7777"
+        // Bought 100, filled a wallet with 300, got 500 back.
+        val net = SignedMoneyAmount(BigDecimal("-100"), Currency.SAR)
+        val row = CreditCardDashboardRow(Bank("BANK_A"), "8888", net, net, null, null)
+        val cards = CreditFacilitiesOverview(listOf(CreditFacilityOverview(Bank("BANK_A"), row, emptyList(), null, net, net, null, null, Currency.SAR)), emptyList(), Currency.SAR)
+        val zero = m("0")
+        val mada = AccountFlow(Currency.SAR, salary = zero, otherIncome = zero, externalTransfersIn = zero, accountRefunds = zero, internalTransfersIn = zero,
+            externalTransfersOut = zero, creditCardPayments = zero, cashWithdrawals = zero, billPayments = zero, posPurchases = m("1000"), fees = zero,
+            internalTransfersOut = zero, loan = zero, prepaidCardTopUps = zero)
+        val after = MoneyAtAGlance.outsideTheAccountFlow(MoneyAtAGlance.monthFlow(mada, cards)!!, listOf(tx("fill", FinancialTransactionType.SELF_TRANSFER, "300", visa, wallet)),
+            setOf(wallet), emptySet(), emptyMap(), from, until, setOf(visa))
+        assertEquals(m("600"), after.outflow)
+        assertEquals("only what was given back is below zero", mapOf(MonthItem.MADA_PURCHASES to "1000.00", MonthItem.RETURNED to "-400.00"), lines(after.spending))
     }
 
     /** On a whole ledger, month after month: the movements a page lists add up to the figure over them. */

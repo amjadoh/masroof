@@ -190,8 +190,8 @@ data class MoneyAtAGlance(
         /** The owner's in/out definition applied to one period's account flow plus credit card spending. */
         fun monthFlow(flow: AccountFlow, credit: CreditFacilitiesOverview): MonthFlow? {
             if (flow.currency != Currency.SAR) return null
-            val cardSpending = credit.aggregateCreditSalaryPeriodSpending()
-                .takeIf { it.currency == Currency.SAR && it.amount.signum() > 0 }?.amount ?: BigDecimal.ZERO
+            // Below zero when the cards got back more than they bought: that lowers the rest of the spending.
+            val cardSpending = credit.aggregateCreditSalaryPeriodSpending().takeIf { it.currency == Currency.SAR }?.amount ?: BigDecimal.ZERO
             return MonthFlow.EMPTY
                 .plusIncome(MonthItem.SALARY to flow.salary.amount, MonthItem.TRANSFERS_IN to flow.externalTransfersIn.amount,
                     MonthItem.OTHER_INCOME to flow.otherIncome.amount)
