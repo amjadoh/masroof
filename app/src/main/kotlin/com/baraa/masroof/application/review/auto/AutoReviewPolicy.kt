@@ -396,7 +396,7 @@ object AutoReviewPolicy {
 
     /** The same in the title of a filling, where a word after «محفظة» may only say how much or from where. */
     private val FILLED_SHOP_WALLET by lazy {
-        val notAShop = words("الخاصة", "الخاص", "برق", "stc", "من", "بمبلغ", "مبلغ", "بقيمة", "عبر", "الى", "في", "بنجاح", "الكترونية", "الالكترونية", "رقمية", "الرقمية", "ريال", "sar")
+        val notAShop = words("الخاصة", "الخاص", "برق", "barq", "stc", "اس تي سي", "رقم", "لحساب", "من", "بمبلغ", "مبلغ", "بقيمة", "عبر", "الى", "في", "بنجاح", "الكترونية", "الالكترونية", "رقمية", "الرقمية", "ريال", "sar")
             .joinToString("|") { Regex.escape(it) }
         Regex("(?<!\\p{L})" + Regex.escape(words("محفظة").single()) + " +(?!(?:$notAShop)(?!\\p{L}))\\p{L}+")
     }

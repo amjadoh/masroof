@@ -262,7 +262,8 @@ class AutoReviewPolicyTest {
             assertEquals(title, false, shop.ownMove)
             assertEquals(title, false, shop.offAccount)
         }
-        for (title in listOf("شحن محفظة", "شحن محفظة من حساب 1234", "شحن محفظة بمبلغ 200 ريال", "شحن محفظة مبلغ 200 ريال", "شحن محفظة عبر التطبيق", "شحن محفظة إلى 0000", "شحن محفظة برق"))
+        for (title in listOf("شحن محفظة", "شحن محفظة من حساب 1234", "شحن محفظة بمبلغ 200 ريال", "شحن محفظة مبلغ 200 ريال", "شحن محفظة عبر التطبيق", "شحن محفظة إلى 0000", "شحن محفظة برق",
+            "شحن محفظة رقم 0000", "شحن محفظة لحساب 0000", "شحن محفظة اس تي سي", "شحن محفظة إس تي سي باي", "شحن محفظة barq"))
             assertTrue(title, (decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).ownMove)
     }
 
