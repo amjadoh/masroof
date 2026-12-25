@@ -49,7 +49,8 @@ object AnalyticsNotifications {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,
             context.getString(R.string.lab_analysis_channel), NotificationManager.IMPORTANCE_DEFAULT))
         for (row in database.analytics().alerts()) {
-            if (row.resolved || row.read || row.snoozedUntil > now) manager.cancel("masroof-analysis", row.id.hashCode())
+            // A due has its own notification now (CommitmentPaymentAlerts): one an older version left here would say it twice.
+            if (row.kind == "DUE" || row.resolved || row.read || row.snoozedUntil > now) manager.cancel("masroof-analysis", row.id.hashCode())
             if (!AnalysisAlertPolicy.eligibleForPhone(row, snapshot, prefs, now)) continue
             val intent = Intent(context, MainActivity::class.java).putExtra("lab_analysis_alert", row.id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

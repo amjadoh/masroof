@@ -873,5 +873,6 @@
     <string name="payment_alert_short_held">المتوفر في حساباتك %1$s.</string>
     <string name="payment_alert_late_line">%1$s: %2$s كان موعدها %3$s.</string>
     <string name="payment_alert_ask_title">انخصمت دفعة %1$s؟</string>
+    <string name="payment_alert_ask_own_text">%1$s: %2$s كان موعدها %3$s وما وصلت رسالة خصمها. لو ما عاد عليك، عدّلها أو وقّفها من الالتزامات.</string>
     <string name="payment_alert_ask_text">%1$s: %2$s كان موعدها %3$s وما وصلت رسالة خصمها. لو انخصمت، افتح الالتزامات واختر «دفعت القسط» من النقاط الثلاث.</string>
 </resources>

@@ -257,10 +257,11 @@ class AnalyticsWorkflow(private val container: AppContainer, private val context
                 if (gaps.any { it in period.startDate.toEpochDay()..todayDay }) add("COVERAGE_GAPS")
                 addAll(clean.quality.excluded.keys.filter { it !in setOf("OUTSIDE_PURCHASE_SCOPE", "DUPLICATE_ID") })
             }.distinct()
-            val dues = current.commitmentsOverview.rows.filter { it.status == CommitmentPaymentStatus.UNPAID }.mapNotNull {
-                if (it.amount.currency != Currency.SAR) null else AnalysisDue(it.key, it.displayName,
-                    it.amount.amount.movePointRight(2).longValueExact(), it.expectedDate?.toEpochDay(), true)
-            }
+            // Each debt once and by the rule of the page of commitments, so this tab and that page never say two sums.
+            val dues = com.baraa.masroof.application.dashboard.CommitmentDues.unique(current.commitmentsOverview.rows, today)
+                .filter { com.baraa.masroof.application.dashboard.MoneyAtAGlance.countsAsOwed(it, today) }
+                .map { AnalysisDue(it.key, it.name, it.amount.amount.movePointRight(2).longValueExact(), it.dueDate?.toEpochDay(),
+                    it.certainty != com.baraa.masroof.application.dashboard.DueCertainty.DOUBTFUL) }
             val plannedTransfers = current.commitmentsOverview.rows.filter {
                 it.status == CommitmentPaymentStatus.UNPAID && it.userCommitmentId in read.transferCommitments &&
                     it.amount.currency == Currency.SAR && it.expectedDate?.toEpochDay() in todayDay until period.endDateExclusive.toEpochDay()

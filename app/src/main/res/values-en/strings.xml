@@ -841,5 +841,6 @@
     <string name="payment_alert_short_held">Your accounts hold %1$s.</string>
     <string name="payment_alert_late_line">%1$s: %2$s was due on %3$s.</string>
     <string name="payment_alert_ask_title">Was the %1$s payment taken?</string>
+    <string name="payment_alert_ask_own_text">%1$s: %2$s was due on %3$s and no debit message arrived. If you no longer owe it, edit or stop it in commitments.</string>
     <string name="payment_alert_ask_text">%1$s: %2$s was due on %3$s and no debit message arrived. If it was taken, open commitments and choose “I paid the installment” from its three dots.</string>
 </resources>

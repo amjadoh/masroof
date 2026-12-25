@@ -34,6 +34,8 @@ class CardCompanionWorkflow(
     private val transactions: FinancialTransactionRepository,
     private val zone: () -> ZoneId = { ZoneId.of("Asia/Riyadh") },
     private val clock: () -> Instant = Instant::now,
+    /** Told after a saved limit, closing day or plan: what is owed on the card is worked out from them on other pages too. */
+    private val onChanged: () -> Unit = {},
 ) {
     data class Snapshot(
         val cardKey: String,
@@ -60,6 +62,7 @@ class CardCompanionWorkflow(
             if (discovered != profile) {
                 profiles.save(key, discovered)
                 profile = discovered
+                onChanged()
             }
         }
         val movements = movements(bank, last4, now)
@@ -161,7 +164,10 @@ class CardCompanionWorkflow(
 
     private fun update(bank: Bank, last4: String, change: (CardCompanionProfile) -> CardCompanionProfile) {
         val key = cardKey(bank, last4)
-        profiles.save(key, change(profiles.get(key)))
+        val before = profiles.get(key)
+        val after = change(before)
+        profiles.save(key, after)
+        if (after != before) onChanged()
     }
 
     private suspend fun discoverSabPlans(last4: String, profile: CardCompanionProfile): CardCompanionProfile {
@@ -197,7 +203,8 @@ class CardCompanionWorkflow(
         return ledger.mapNotNull { tx ->
             if (tx.amount.currency != Currency.SAR) return@mapNotNull null
             val kind = when (tx.type) {
-                FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT ->
+                // A wallet filled and a financing installment taken from the card are owed on it like a purchase, as its spending counts them.
+                FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT, FinancialTransactionType.SELF_TRANSFER, FinancialTransactionType.LOAN_REPAYMENT ->
                     CompanionMovementKind.PURCHASE.takeIf { tx.sourceContainerId == cardId }
                 FinancialTransactionType.FEE -> CompanionMovementKind.FEE.takeIf { tx.sourceContainerId == cardId }
                 FinancialTransactionType.REFUND -> CompanionMovementKind.REFUND.takeIf { tx.destinationContainerId == cardId }

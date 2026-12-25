@@ -76,6 +76,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra("lab_analysis_alert")?.let { AnalyticsNavigation.open(it) }
+        intent.getStringExtra(com.baraa.masroof.application.credit.CommitmentPaymentAlerts.EXTRA_PAGE)?.let { com.baraa.masroof.presentation.navigation.PaymentNavigation.open(it) }
         sharedStatements = statementsIn(intent)
     }
 
@@ -145,6 +146,7 @@ class MainActivity : FragmentActivity() {
         com.baraa.masroof.ui.components.MasroofAmountPrivacy.hidden = container.appLockPreferencesRepository.isAmountsHidden()
         // A recreated activity (rotation, language) gets the same launch intent again; the alert was already opened.
         if (savedInstanceState == null) intent?.getStringExtra("lab_analysis_alert")?.let { AnalyticsNavigation.open(it) }
+        if (savedInstanceState == null) intent?.getStringExtra(com.baraa.masroof.application.credit.CommitmentPaymentAlerts.EXTRA_PAGE)?.let { com.baraa.masroof.presentation.navigation.PaymentNavigation.open(it) }
         if (savedInstanceState == null) intent?.let { sharedStatements = statementsIn(it) }
         if (intent.getBooleanExtra(com.baraa.masroof.application.backup.DatabaseBackupService.EXTRA_RESTORE_FAILED, false)) {
             intent.removeExtra(com.baraa.masroof.application.backup.DatabaseBackupService.EXTRA_RESTORE_FAILED)

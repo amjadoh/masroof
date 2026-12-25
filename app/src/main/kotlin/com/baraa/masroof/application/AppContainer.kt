@@ -216,7 +216,7 @@ class AppContainer(
         remove = paymentScheduleStore::delete, mark = paymentScheduleStore::markPaid,
         movementsBetween = { from, until -> financialTransactionRepository.listOccurredBetween(from, until) },
         zoneId = java.time.ZoneId.systemDefault(),
-        onChanged = { maintenanceCompletionSignal.notifyCompleted() })
+        onChanged = ::owedChanged)
 
     /** What the owner said about his loans: paid off, still open, a paid installment, the remaining balance, stopped. */
     val loanMarkStore: com.baraa.masroof.application.dashboard.LoanMarkStore =
@@ -224,7 +224,29 @@ class AppContainer(
             appContext.getSharedPreferences(SharedPrefsOnboardingPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE))
     private val loanEndLog = com.baraa.masroof.application.dashboard.LoanEndLog(autoDecisionStore, loanMarkStore, java.time.Instant::now)
     val owedItemActions by lazy { com.baraa.masroof.application.commitment.OwedItemActions(loanMarkStore, paymentScheduleBook,
-        commitmentRepository, java.time.ZoneId.systemDefault(), onChanged = { maintenanceCompletionSignal.notifyCompleted() }) }
+        commitmentRepository, java.time.ZoneId.systemDefault(), onChanged = ::owedChanged) }
+
+    /** Something owed was paid, changed or stopped inside the app: the screens read again, and its line leaves the payment notification at once. */
+    private fun owedChanged() {
+        maintenanceCompletionSignal.notifyCompleted()
+        refreshPaymentNotification()
+    }
+
+    /** Brings a payment notification that is on the screen in step; nothing new is told here, the morning check does that. */
+    private fun refreshPaymentNotification() {
+        if (!com.baraa.masroof.application.credit.CommitmentPaymentAlerts.hasActive(appContext)) return
+        applicationScope.launch {
+            try {
+                com.baraa.masroof.application.credit.CommitmentPaymentAlerts.refresh(appContext, analytics.reminderDays(), postNew = false) {
+                    dashboardService.loadOverview(it)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The morning check brings the alerts in step.
+            }
+        }
+    }
 
     /** The waiting queue as screens count it: rows set aside automatically are left out. */
     private val userFacingReviewRepository: ReviewRepository by lazy {
@@ -909,6 +931,7 @@ class AppContainer(
             profiles = cardCompanionProfileRepository,
             rawSmsRepository = rawSmsRepository,
             transactions = financialTransactionRepository,
+            onChanged = ::owedChanged,
         )
     }
 
@@ -1078,17 +1101,7 @@ class AppContainer(
                     maintenanceCompletionSignal.notifyCompleted()
                     com.baraa.masroof.application.export.FinanceSync.onNewRecord(appContext)
                     // A debit that just arrived takes its line off the payment notification at once.
-                    if (com.baraa.masroof.application.credit.CommitmentPaymentAlerts.hasActive(appContext)) applicationScope.launch {
-                        try {
-                            com.baraa.masroof.application.credit.CommitmentPaymentAlerts.refresh(appContext, analytics.reminderDays(), postNew = false) {
-                                dashboardService.loadOverview(it)
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // The morning check brings the alerts in step.
-                        }
-                    }
+                    refreshPaymentNotification()
                 },
             )
             addFactory(com.baraa.masroof.application.maintenance.HistoryCorrectionWorker.Factory(

@@ -243,6 +243,16 @@ private fun MasroofContent(
         if (top.destination == HomeDestination.Analysis) closeTransactionDetailUnlessBusy() else push(HomeDestination.Analysis)
     }
 
+    // The payment notification asked for the cards or for what is owed.
+    val paymentPage by PaymentNavigation.target.collectAsState()
+    LaunchedEffect(paymentPage, onboardingState.step) {
+        val page = paymentPage ?: return@LaunchedEffect
+        if (onboardingState.step != OnboardingStep.HOME) return@LaunchedEffect
+        PaymentNavigation.clear()
+        closeTransactionDetailUnlessBusy()
+        if (top.destination != page) onStackChange(switchHomeTab(stack, page))
+    }
+
     // A detail opened straight from another screen backs out of the summary, not to its list.
     fun openAccounts(bank: String? = null) {
         pendingAccountsBankId = bank

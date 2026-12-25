@@ -55,6 +55,11 @@ object CommitmentPaymentAlerts {
     private const val PREFS = "commitment_payment_alerts"
     private const val ACTIVE = "active"
 
+    /** The page a tap on the notification opens: the cards when every line is about a card, else what is owed. */
+    const val EXTRA_PAGE = "payment_page"
+    const val PAGE_CARDS = "cards"
+    const val PAGE_OWED = "owed"
+
     /** In the order they speak for a payment that has more than one. */
     enum class Kind { DUE, CARD_STATEMENT, CARD_CLOSES, ASK_TAKEN, LATE, SHORT_BALANCE }
 
@@ -228,7 +233,8 @@ object CommitmentPaymentAlerts {
                 Kind.CARD_STATEMENT -> if (left == 0) words.getString(R.string.cc_reminder_statement_today, sum, name)
                     else words.getQuantityString(R.plurals.cc_reminder_statement_soon, left, sum, name, left)
                 Kind.CARD_CLOSES -> words.getString(if (left == 0) R.string.cc_reminder_today else R.string.cc_reminder_tomorrow, sum, name)
-                Kind.ASK_TAKEN -> words.getString(R.string.payment_alert_ask_text, name, sum, day(payBy))
+                // What he typed in himself has no «paid» of its own to choose: only a message, a new amount or stopping it.
+                Kind.ASK_TAKEN -> words.getString(if (payment.startsWith("user:")) R.string.payment_alert_ask_own_text else R.string.payment_alert_ask_text, name, sum, day(payBy))
                 Kind.LATE -> words.getString(R.string.payment_alert_late_line, name, sum, day(payBy))
                 Kind.SHORT_BALANCE -> words.getString(R.string.payment_alert_short_line, name, sum, day(payBy))
             }
@@ -253,7 +259,9 @@ object CommitmentPaymentAlerts {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, words.getString(R.string.payment_alert_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
+        val cards = lines.all { it.said.kind == Kind.CARD_STATEMENT || it.said.kind == Kind.CARD_CLOSES }
         val intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_PAGE, if (cards) PAGE_CARDS else PAGE_OWED)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_masroof)

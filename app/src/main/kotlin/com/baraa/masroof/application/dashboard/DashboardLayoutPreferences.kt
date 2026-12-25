@@ -68,12 +68,19 @@ data class DashboardLayoutSnapshot(
 
     /**
      * Appends sections introduced after a saved layout was stored (e.g. LOANS). A layout from before the home became a
-     * summary also gives up, once, the parts that got a page of their own; turned on again they stay on.
+     * summary also gives up, once, the parts that got a page of their own; turned on again they stay on. What was the row of
+     * shortcuts is now what he owes and when, so a layout that hid the shortcuts does not hide that.
      */
     fun withMergedSections(): DashboardLayoutSnapshot {
         val complete = withMissingSections()
         if (complete.home >= SUMMARY_HOME) return complete
-        return complete.copy(home = SUMMARY_HOME, sections = complete.sections.map { if (it.id in OWN_PAGE) it.copy(visible = false) else it })
+        return complete.copy(home = SUMMARY_HOME, sections = complete.sections.map {
+            when (it.id) {
+                in OWN_PAGE -> it.copy(visible = false)
+                DashboardSectionId.ACCOUNTS -> it.copy(visible = true)
+                else -> it
+            }
+        })
     }
 
     private fun withMissingSections(): DashboardLayoutSnapshot {

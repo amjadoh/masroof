@@ -98,7 +98,7 @@ data class MoneyAtAGlance(
     val cards: List<CardGlance> = emptyList(),
     /** "فيه X ريال قراءتها مشكوكة": money already inside the figures above whose message was not read completely; null when none. */
     val doubtfulReading: Money? = null,
-    /** The last day [owedThisMonth] covers: the end of the financial period, not of the calendar month. */
+    /** The last day [owedThisMonth] covers: the end of the financial period, not of the calendar month. Null for any period but the current one. */
     val owedUntil: LocalDate? = null,
 ) {
     val nextDue: CommitmentDue? get() = upcoming.firstOrNull { it.dueDate != null && it.state == DueState.UPCOMING }
@@ -146,7 +146,11 @@ data class MoneyAtAGlance(
             today = today,
             monthEnd = overview.period.endDateExclusive.minusDays(1),
             cards = cards(overview.creditFacilities),
-        ).copy(doubtfulReading = DoubtfulMovements.total(overview.doubtfulMovements))
+        ).copy(
+            doubtfulReading = DoubtfulMovements.total(overview.doubtfulMovements),
+            // A period that is over, or one still to come, asks for nothing now: its pages show what it held and claim no sum by a day.
+            owedUntil = overview.period.endDateExclusive.minusDays(1).takeIf { overview.isCurrentPeriod },
+        )
 
         fun from(balances: List<AccountBalance>, owned: List<Pair<Bank, String>>, month: MonthFlow?,
             commitments: List<CommitmentDashboardRow>, today: LocalDate, monthEnd: LocalDate,
