@@ -52,7 +52,7 @@ class ReviewTeachingUiTest {
         val detail = ReviewDetailUi("review-ui", "sms-ui", ReviewKind.NEEDS_REVIEW,
             R.string.review_kind_needs_review, "TEST BANK", body, "26 Oct 2026",
             null, MessageFamily.UNKNOWN, null, null, null, listOf("unsupported_bank_message_format"), emptyList(),
-            false, false, true, true)
+            false, true, true)
         compose.setContent {
             val context = AppLocaleContext.wrap(LocalContext.current, language.value)
             CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides context.resources.configuration) {

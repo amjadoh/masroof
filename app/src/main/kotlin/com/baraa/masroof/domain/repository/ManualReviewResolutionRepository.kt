@@ -29,6 +29,12 @@ interface ManualReviewResolutionRepository {
         resolutionKind: ReviewResolutionKind,
         resolvedAt: Instant,
     ): ManualReviewResolutionResult
+
+    /**
+     * Takes back [decided], rows exactly as a decision left them: their movement goes and they wait again.
+     * All or nothing: false, with nothing changed, when anything about them changed since.
+     */
+    suspend fun reopen(decided: List<ReviewItem>, at: Instant): Boolean
 }
 
 sealed interface ManualReviewResolutionResult {

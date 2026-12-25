@@ -145,6 +145,79 @@ class ReviewListRefreshTest {
     }
 
     @Test
+    fun anIgnoredMessageIsPutBackWaitingAndNothingIsCounted() = runTest {
+        World().use { world ->
+            world.confirmCardOwned("7271")
+            world.persistPurchase(smsId = "sms-buy", eventId = "pe-buy", amount = "40.00", last4 = "7271")
+            val reviewId = world.requireReview("sms-buy", "parse_review_required")
+            val viewModel = world.viewModel
+            viewModel.openDetail(reviewId)
+            advanceUntilIdle()
+            viewModel.resolveAsIgnored()
+            advanceUntilIdle()
+            assertEquals(ReviewOutcome.IGNORED, viewModel.uiState.value.notice?.outcome)
+
+            viewModel.undoDecision()
+            advanceUntilIdle()
+
+            assertEquals(ReviewOutcome.RETURNED, viewModel.uiState.value.notice?.outcome)
+            assertEquals(listOf(reviewId), viewModel.uiState.value.items.map { it.id })
+            assertNull(world.transactions.findByRawSmsId("sms-buy"))
+        }
+    }
+
+    @Test
+    fun aTypedDecisionIsTakenBackWithItsMovement() = runTest {
+        World().use { world ->
+            world.confirmCardOwned("7271")
+            world.persistPurchase(smsId = "sms-buy", eventId = "pe-buy", amount = "40.00", last4 = "7271")
+            val reviewId = world.requireReview("sms-buy", "parse_review_required")
+            val viewModel = world.viewModel
+            viewModel.openDetail(reviewId)
+            advanceUntilIdle()
+            viewModel.resolveAsFinancialType(com.baraa.masroof.domain.model.FinancialTransactionType.EXPENSE)
+            advanceUntilIdle()
+            assertEquals(ReviewOutcome.DONE, viewModel.uiState.value.notice?.outcome)
+            assertEquals("40.00", world.transactions.findByRawSmsId("sms-buy")!!.amount.amount.toPlainString())
+
+            viewModel.undoDecision()
+            advanceUntilIdle()
+
+            assertNull(world.transactions.findByRawSmsId("sms-buy"))
+            assertEquals(listOf(reviewId), viewModel.uiState.value.items.map { it.id })
+        }
+    }
+
+    @Test
+    fun allTheIgnoredOnesComeBackTogether() = runTest {
+        World().use { world ->
+            for (n in 1..2) {
+                world.persistPurchase("sms-$n", "pe-$n", null, null, MessageFamily.NON_FINANCIAL)
+                world.requireReview("sms-$n", "non_financial_or_informational_message")
+            }
+            world.viewModel.dismissAllInformational()
+            advanceUntilIdle()
+            assertEquals(2, world.viewModel.uiState.value.notice?.decided?.size)
+            world.viewModel.undoDecision()
+            advanceUntilIdle()
+            assertEquals(2, world.viewModel.uiState.value.items.size)
+        }
+    }
+
+    @Test
+    fun moneyThatCameInWithoutAnAccountStillCountsFromTheOneButton() = runTest {
+        World().use { world ->
+            world.persistPurchase("sms-in", "pe-in", "20.00", null, MessageFamily.TRANSFER_IN)
+            val id = world.requireReview("sms-in", "transfer_pending_match")
+            world.viewModel.openDetail(id)
+            advanceUntilIdle()
+            world.viewModel.resolveAsExternalTransfer(id, com.baraa.masroof.application.review.ExternalTransferDirection.INCOMING)
+            advanceUntilIdle()
+            assertEquals(com.baraa.masroof.domain.model.FinancialTransactionType.INCOME, world.transactions.findByRawSmsId("sms-in")!!.type)
+        }
+    }
+
+    @Test
     fun ownershipFollowUp_reconcilesTheCardWithoutFullHistory() = runTest {
         World().use { world ->
             world.persistPurchase(smsId = "sms-owned", eventId = "pe-owned", amount = "12.00", last4 = "7271")

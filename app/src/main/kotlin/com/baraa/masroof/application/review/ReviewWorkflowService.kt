@@ -493,6 +493,15 @@ class ReviewWorkflowService(
     }
 
     /**
+     * Takes back a decision just made: its movement goes and its messages wait for review again, as they were.
+     * False, with nothing changed, when they changed since. Not for a loan repayment, which also confirms the loan.
+     */
+    suspend fun reopen(decided: List<ReviewItem>): Boolean =
+        decided.isNotEmpty() && manualReviewResolutionRepository.reopen(decided, clock.now()).also { done ->
+            if (done) decided.forEach { logReviewAction("Reopened", it.id) }
+        }
+
+    /**
      * Adds a question for each recent one-time code whose operation has no bank
      * message ([UnconfirmedOtpFinder]). A failure here never blocks reconciliation.
      */

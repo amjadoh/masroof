@@ -18,6 +18,7 @@ import com.baraa.masroof.domain.model.CardReference
 import com.baraa.masroof.domain.model.ExplicitBankSelection
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.MessageFamily
+import com.baraa.masroof.domain.model.ReviewItem
 import com.baraa.masroof.domain.model.ReviewKind
 import com.baraa.masroof.domain.model.ReviewResolutionKind
 import com.baraa.masroof.domain.model.ReviewStatus
@@ -100,7 +101,7 @@ class ReviewViewModel(
     }
 
     fun dismissAllInformational() {
-        launchLogged(appLogService, AppLogCategories.REVIEW, "Review dismissAllInformational", onError = { _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED) } }) {
+        launchLogged(appLogService, AppLogCategories.REVIEW, "Review dismissAllInformational", onError = { failOnList() }) {
             _uiState.update { it.copy(resolving = true, error = null, message = null, actionErrorDetail = null) }
             val summaries = detailLoader.loadSummaries()
             val dismissible = summaries.filter { summary ->
@@ -109,19 +110,28 @@ class ReviewViewModel(
                     reasons = summary.review.reasons,
                 )
             }
-            var dismissed = 0
+            val dismissed = mutableListOf<ReviewItem>()
             for (summary in dismissible) {
-                when (reviewWorkflowService.resolveAsNonFinancial(summary.review.id)) {
-                    is ReviewWorkflowResult.Success -> dismissed++
-                    is ReviewWorkflowResult.Rejected -> Unit
+                // One that fails must not hide, or take the way back from, the ones already ignored.
+                val result = try {
+                    reviewWorkflowService.resolveAsNonFinancial(summary.review.id)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (caught: Exception) {
+                    appLogService?.failure(AppLogCategories.REVIEW, "Review dismissAllInformational", caught)
+                    null
                 }
+                if (result is ReviewWorkflowResult.Success) dismissed += result.review
             }
             applySummaries(detailLoader.loadSummaries())
             _uiState.update {
                 it.copy(
                     resolving = false,
-                    message = if (dismissed > 0) ReviewMessage.RESOLVED else it.message,
-                    error = if (dismissed == 0 && dismissible.isNotEmpty()) ReviewError.ACTION_FAILED else null,
+                    message = if (dismissed.isNotEmpty()) ReviewMessage.RESOLVED else it.message,
+                    error = if (dismissed.isEmpty() && dismissible.isNotEmpty()) ReviewError.ACTION_FAILED else null,
+                    notice = if (dismissible.isEmpty()) null else ReviewNotice(
+                        if (dismissed.isEmpty()) ReviewOutcome.FAILED else ReviewOutcome.IGNORED,
+                        dismissed, dismissible.size - dismissed.size),
                 )
             }
         }
@@ -170,7 +180,7 @@ class ReviewViewModel(
 
     fun closeDetail() {
         requestedDetailId = null
-        _uiState.update { it.copy(undo = null, selectedDetail = null, message = null, error = null, actionErrorDetail = null) }
+        _uiState.update { it.copy(notice = null, selectedDetail = null, message = null, error = null, actionErrorDetail = null) }
     }
 
     /** Reload saved facts after teaching; returning never triggers financial reconciliation. */
@@ -198,7 +208,11 @@ class ReviewViewModel(
     fun resolveAsExternalTransfer(reviewId: String, direction: ExternalTransferDirection) {
         if (_uiState.value.selectedDetail?.id != reviewId) return
         runAction {
-            reviewWorkflowService.resolveTransferAsExternal(reviewId, direction)
+            val result = reviewWorkflowService.resolveTransferAsExternal(reviewId, direction)
+            // The bank did not say which account received it: it is still money that came in, only without an account.
+            val withoutAccount = direction == ExternalTransferDirection.INCOMING && result is ReviewWorkflowResult.Rejected &&
+                result.reason in setOf("missing_destination", "destination_not_durable")
+            if (withoutAccount) reviewWorkflowService.resolveAsFinancialType(reviewId, FinancialTransactionType.INCOME) else result
         }
     }
 
@@ -226,7 +240,7 @@ class ReviewViewModel(
                 selectBankAndReparse(rawSmsId, bankId)
                 val detail = detailLoader.loadDetail(reviewId)
                 if (detail == null || detail.review.status == ReviewStatus.RESOLVED) {
-                    refreshAfterAction(message = ReviewMessage.RESOLVED, closeDetail = true)
+                    refreshAfterAction(message = ReviewMessage.RESOLVED, closeDetail = true, notice = ReviewNotice(ReviewOutcome.DONE))
                     return@launch
                 }
                 val pairCandidates = pairCandidatesFor(detail)
@@ -258,40 +272,33 @@ class ReviewViewModel(
 
     /** One touch from the list: ignore a message that is not a financial one. The screen offers "undo" afterwards. */
     fun ignoreFromList(item: ReviewListItemUi) {
-        val rawSmsId = item.rawSmsId ?: return
-        launchLogged(appLogService, AppLogCategories.REVIEW, "Review ignoreFromList", onError = {
-            _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED, actionErrorDetail = null) }
-        }) {
+        launchLogged(appLogService, AppLogCategories.REVIEW, "Review ignoreFromList", onError = { failOnList() }) {
             _uiState.update { it.copy(resolving = true, error = null, message = null, actionErrorDetail = null) }
-            when (reviewWorkflowService.resolveAsNonFinancial(item.id)) {
+            when (val result = reviewWorkflowService.resolveAsNonFinancial(item.id)) {
                 is ReviewWorkflowResult.Success -> {
                     applySummaries(loadCurrentSummaries())
-                    _uiState.update { it.copy(resolving = false, undo = ReviewUndo(rawSmsId, System.nanoTime())) }
+                    _uiState.update { it.copy(resolving = false, notice = noticeFor(result)) }
                 }
-                is ReviewWorkflowResult.Rejected ->
-                    _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED) }
+                is ReviewWorkflowResult.Rejected -> failOnList()
             }
         }
     }
 
-    fun clearUndo() {
-        _uiState.update { it.copy(undo = null) }
+    fun clearNotice() {
+        _uiState.update { it.copy(notice = null) }
     }
 
-    fun undoIgnoreFromList() {
-        val undo = _uiState.value.undo ?: return
-        _uiState.update { it.copy(undo = null) }
-        launchLogged(appLogService, AppLogCategories.REVIEW, "Review undoIgnoreFromList", onError = {
-            _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED, actionErrorDetail = null) }
-        }) {
+    /** Puts the last decision back as it was: no movement, and its messages waiting again. */
+    fun undoDecision() {
+        val decided = _uiState.value.notice?.decided?.takeIf { it.isNotEmpty() } ?: return
+        _uiState.update { it.copy(notice = null) }
+        launchLogged(appLogService, AppLogCategories.REVIEW, "Review undoDecision", onError = { failOnList() }) {
             _uiState.update { it.copy(resolving = true, error = null, message = null, actionErrorDetail = null) }
-            when (val result = transactionRestoreService.restore(undo.rawSmsId, null)) {
-                is RestoreResult.Success, RestoreResult.AwaitingReview -> {
-                    applySummaries(loadCurrentSummaries())
-                    _uiState.update { it.copy(resolving = false, message = ReviewMessage.RESTORED) }
-                }
-                is RestoreResult.Rejected ->
-                    _uiState.update { it.copy(resolving = false, error = ReviewError.ACTION_FAILED, actionErrorDetail = result.reason) }
+            if (reviewWorkflowService.reopen(decided)) {
+                applySummaries(loadCurrentSummaries())
+                _uiState.update { it.copy(resolving = false, message = ReviewMessage.RESTORED, notice = ReviewNotice(ReviewOutcome.RETURNED)) }
+            } else {
+                failOnList()
             }
         }
     }
@@ -314,6 +321,7 @@ class ReviewViewModel(
                             resolving = false,
                             selectedDetail = null,
                             message = ReviewMessage.RESTORED,
+                            notice = ReviewNotice(ReviewOutcome.RETURNED),
                             error = null,
                         )
                     }
@@ -363,6 +371,7 @@ class ReviewViewModel(
                         refreshAfterAction(
                             message = ReviewMessage.RESOLVED,
                             closeDetail = true,
+                            notice = ReviewNotice(ReviewOutcome.DONE),
                         )
                         return@launch
                     }
@@ -417,6 +426,7 @@ class ReviewViewModel(
                     refreshAfterAction(
                         message = if (resolved) ReviewMessage.RESOLVED else ReviewMessage.STILL_NEEDS_REVIEW,
                         closeDetail = resolved,
+                        notice = if (resolved) noticeFor(result) else null,
                     )
                 }
                 is ReviewWorkflowResult.Rejected -> {
@@ -441,6 +451,7 @@ class ReviewViewModel(
     private suspend fun refreshAfterAction(
         message: ReviewMessage,
         closeDetail: Boolean,
+        notice: ReviewNotice? = null,
     ) {
         val summaries = loadCurrentSummaries()
         val items = summaries.map(::toListItem)
@@ -453,8 +464,23 @@ class ReviewViewModel(
                 selectedDetail = if (closeDetail) null else it.selectedDetail,
                 message = message,
                 error = null,
+                notice = notice,
             )
         }
+    }
+
+    /** A loan repayment also confirms the loan as his, so it is said without an undo that would leave that behind. */
+    private fun noticeFor(result: ReviewWorkflowResult.Success): ReviewNotice {
+        val ignored = result.review.resolutionKind == ReviewResolutionKind.USER_NON_FINANCIAL
+        val undoable = result.transaction?.type != FinancialTransactionType.LOAN_REPAYMENT
+        return ReviewNotice(
+            if (ignored) ReviewOutcome.IGNORED else ReviewOutcome.DONE,
+            if (undoable) listOfNotNull(result.review, result.pairedReview) else emptyList(),
+        )
+    }
+
+    private fun failOnList() = _uiState.update {
+        it.copy(resolving = false, error = ReviewError.ACTION_FAILED, notice = ReviewNotice(ReviewOutcome.FAILED))
     }
 
     private suspend fun loadCurrentSummaries(): List<ReviewDetailLoader.ReviewSummary> =
@@ -519,7 +545,6 @@ class ReviewViewModel(
             reasonLabel = if (coded != null) UnconfirmedOtpFinder.REASON else review.reasons.firstOrNull().orEmpty(),
             dismissibleAsNonFinancial = dismissible,
             ignored = isIgnoredReview(review),
-            rawSmsId = review.rawSmsId,
         )
     }
 
@@ -573,7 +598,6 @@ class ReviewViewModel(
                 (pendingMatch || review.kind == ReviewKind.NEEDS_REVIEW),
             transferBetweenOwnAccounts = !ignored && (isTransferOut || isTransferIn) &&
                 reviewWorkflowService.transferResolvesBetweenOwnAccounts(review.rawSmsId),
-            showIncomingIncomeAction = !ignored && pendingMatch && isTransferIn,
             showFinancialTypeActions = !ignored && review.kind == ReviewKind.NEEDS_REVIEW &&
                 !dismissNonFinancial &&
                 family !in TRANSFER_MESSAGE_FAMILIES &&

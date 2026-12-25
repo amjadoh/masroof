@@ -130,8 +130,8 @@ fun ReviewRoute(
             onListModeChange = viewModel::setListMode,
             onShowAllTransactions = onShowAllTransactions,
             onIgnoreOne = viewModel::ignoreFromList,
-            onUndoIgnore = viewModel::undoIgnoreFromList,
-            onClearUndo = viewModel::clearUndo,
+            onUndo = viewModel::undoDecision,
+            onNoticeShown = viewModel::clearNotice,
         )
     }
 }
@@ -147,16 +147,17 @@ internal fun ReviewListScreen(
     onListModeChange: (ReviewListMode) -> Unit,
     onShowAllTransactions: () -> Unit = {},
     onIgnoreOne: (ReviewListItemUi) -> Unit = {},
-    onUndoIgnore: () -> Unit = {},
-    onClearUndo: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onNoticeShown: () -> Unit = {},
 ) {
     val snackbarHost = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
-    val undoMessage = stringResource(R.string.undo_ignored)
+    val said = state.notice?.let { reviewNoticeText(it) }.orEmpty()
     val undoLabel = stringResource(R.string.undo_action)
-    LaunchedEffect(state.undo?.token) {
-        if (state.undo == null) return@LaunchedEffect
-        val result = snackbarHost.showSnackbar(undoMessage, undoLabel, duration = androidx.compose.material3.SnackbarDuration.Long)
-        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndoIgnore() else onClearUndo()
+    LaunchedEffect(state.notice?.stamp) {
+        val notice = state.notice ?: return@LaunchedEffect
+        val result = snackbarHost.showSnackbar(said, undoLabel.takeIf { notice.decided.isNotEmpty() },
+            duration = androidx.compose.material3.SnackbarDuration.Long)
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) onUndo() else onNoticeShown()
     }
     MasroofSecondaryScaffold(
         title = stringResource(R.string.review_title),
@@ -298,7 +299,7 @@ internal fun ReviewListScreen(
                     }
                     items(state.items, key = { it.id }) { item ->
                         ReviewListCard(item = item, onClick = { onOpen(item.id) },
-                            // The one-touch "not financial" button waits for a real reopen in the review workflow (see handoff).
+                            // The one-touch "not financial" button changes the card's look, so it waits for his choice.
                             onIgnore = null)
                     }
                     item { Spacer(Modifier.height(MasroofSpacing.screenVertical)) }
@@ -309,6 +310,20 @@ internal fun ReviewListScreen(
         androidx.compose.material3.SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
         }
     }
+}
+
+/** The done sentence of a decision, with what was left behind when only part of it went through. */
+@Composable
+private fun reviewNoticeText(notice: ReviewNotice): String {
+    val done = when (notice.outcome) {
+        ReviewOutcome.DONE -> stringResource(R.string.review_notice_done)
+        ReviewOutcome.IGNORED ->
+            if (notice.decided.size > 1) stringResource(R.string.review_notice_ignored_many, notice.decided.size)
+            else stringResource(R.string.undo_ignored)
+        ReviewOutcome.RETURNED -> stringResource(R.string.review_notice_returned)
+        ReviewOutcome.FAILED -> return stringResource(R.string.review_notice_failed)
+    }
+    return if (notice.failed == 0) done else stringResource(R.string.review_notice_some_failed, done, notice.failed)
 }
 
 @Composable
@@ -559,16 +574,6 @@ internal fun ReviewDetailScreen(
                             else -> R.string.review_action_external_transfer
                         },
                     ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            if (detail.showIncomingIncomeAction) {
-                IconTextButton(
-                    onClick = { onResolveType(FinancialTransactionType.INCOME) },
-                    enabled = !resolving,
-                    icon = MasroofIcons.income,
-                    text = stringResource(R.string.review_action_incoming_income),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

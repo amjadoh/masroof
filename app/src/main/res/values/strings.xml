@@ -517,9 +517,8 @@
     <string name="review_merchant">التاجر: %1$s</string>
     <string name="review_counterparty">الطرف الآخر: %1$s</string>
     <string name="review_action_external_transfer">تحويل خارجي (ليس بين حساباتي)</string>
-    <string name="review_action_external_transfer_in">تحويل وارد خارجي (ليس دخلًا)</string>
+    <string name="review_action_external_transfer_in">حوالة جاتك (دخل)</string>
     <string name="review_action_external_transfer_out">تحويل صادر خارجي</string>
-    <string name="review_action_incoming_income">دخل (راتب أو مكافأة)</string>
 <string name="review_action_ignore">تجاهل (ليس حركة مالية)</string>
     <string name="review_dismiss_all_informational">تجاهل الرسائل المعلوماتية (%1$d)</string>
     <string name="review_pair_candidates">مطابقة مع حوالة مقابلة</string>
@@ -891,4 +890,9 @@
     <string name="settings_nothing_here">ما فيه شي هنا</string>
     <string name="dashboard_account_balance_unset_here">ما عندي رصيد هالحساب. اكتبه من زر «حط رصيد الحساب» تحت، ويمشي منه.</string>
     <string name="balance_set_action">حط رصيد الحساب</string>
+    <string name="review_notice_done">تم</string>
+    <string name="review_notice_ignored_many">تم تجاهل الرسايل (%1$d)</string>
+    <string name="review_notice_returned">رجعت مثل ما كانت</string>
+    <string name="review_notice_failed">ما ضبطت، وما تغيّر شي. جرّب مرة ثانية</string>
+    <string name="review_notice_some_failed">%1$s، وباقي %2$d ما ضبطت</string>
 </resources>

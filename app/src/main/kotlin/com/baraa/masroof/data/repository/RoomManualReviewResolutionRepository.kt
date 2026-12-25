@@ -114,6 +114,43 @@ class RoomManualReviewResolutionRepository(
         }
     }
 
+    override suspend fun reopen(decided: List<ReviewItem>, at: Instant): Boolean = accessGate.withAccess {
+        try {
+            database.withTransaction {
+                for ((transactionId, reviews) in decided.groupBy { it.resolvedTransactionId }) {
+                    for (review in reviews) {
+                        val row = reviewDao.getById(review.id)?.let(ReviewItemMapper::toDomain)
+                        if (row == null || row.status != ReviewStatus.RESOLVED || row.resolutionKind != review.resolutionKind ||
+                            row.resolvedTransactionId != transactionId || row.resolvedAt?.toEpochMilli() != review.resolvedAt?.toEpochMilli()
+                        ) throw ReviewResolutionRollback("review_changed_since")
+                    }
+                    val rawSmsIds = reviews.map { it.rawSmsId }
+                    if (transactionId == null) {
+                        if (rawSmsIds.any { financialTransactionRepository.isRawSmsLinked(it) }) {
+                            throw ReviewResolutionRollback("raw_sms_already_finalized")
+                        }
+                    } else {
+                        // Another message may have joined the movement since; then it is no longer this decision's alone.
+                        val linked = database.financialTransactionDao().listRawSmsIdsForTransaction(transactionId)
+                        if (linked.toSet() != rawSmsIds.toSet()) throw ReviewResolutionRollback("movement_changed_since")
+                        for (raw in rawSmsIds) {
+                            if (!financialTransactionRepository.unlinkRawSms(raw)) throw ReviewResolutionRollback("movement_changed_since")
+                        }
+                    }
+                    for (review in reviews) {
+                        val row = ReviewItemMapper.toEntity(review)
+                        if (reviewDao.updateRow(row.id, row.kind, ReviewStatus.REQUIRED.name, row.reasons, at.toEpochMilli(), null, null, null) != 1) {
+                            throw ReviewResolutionRollback("review_resolution_failed")
+                        }
+                    }
+                }
+                true
+            }
+        } catch (_: ReviewResolutionRollback) {
+            false
+        }
+    }
+
     private suspend fun resolveRequiredOrRollback(
         reviewId: String,
         resolutionKind: ReviewResolutionKind,

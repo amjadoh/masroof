@@ -19,12 +19,20 @@ data class ReviewListItemUi(
     val ignored: Boolean = false,
     /** Localized title used when the SMS named no merchant or counterparty. */
     val titleRes: Int? = null,
-    /** The raw message behind this item, so a one-touch ignore can be put back. */
-    val rawSmsId: String? = null,
 )
 
-/** A one-touch ignore from the list, kept for a few seconds so "undo" can restore it. [token] makes every ignore show the bar again. */
-data class ReviewUndo(val rawSmsId: String, val token: Long)
+/**
+ * What just happened, said on the list for a few seconds. [decided] can be put back; empty when there is no way back.
+ * [failed] messages of the same touch were left as they were. [stamp] makes every decision show the bar again.
+ */
+data class ReviewNotice(
+    val outcome: ReviewOutcome,
+    val decided: List<com.baraa.masroof.domain.model.ReviewItem> = emptyList(),
+    val failed: Int = 0,
+    val stamp: Long = System.nanoTime(),
+)
+
+enum class ReviewOutcome { DONE, IGNORED, RETURNED, FAILED }
 
 data class ReviewBankChoiceUi(
     val bankId: String,
@@ -47,7 +55,6 @@ data class ReviewDetailUi(
     val reasonLabels: List<String>,
     val pairCandidates: List<ReviewListItemUi>,
     val showExternalTransferAction: Boolean,
-    val showIncomingIncomeAction: Boolean,
     val showFinancialTypeActions: Boolean,
     val showDismissNonFinancialAction: Boolean,
     val ownershipCard: CardReference? = null,
@@ -84,7 +91,7 @@ data class ReviewUiState(
     val error: ReviewError? = null,
     val actionErrorDetail: String? = null,
     val message: ReviewMessage? = null,
-    val undo: ReviewUndo? = null,
+    val notice: ReviewNotice? = null,
 )
 
 enum class ReviewError {

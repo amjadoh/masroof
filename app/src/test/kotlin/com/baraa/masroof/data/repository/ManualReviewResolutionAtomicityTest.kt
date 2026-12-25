@@ -233,6 +233,47 @@ class ManualReviewResolutionAtomicityTest {
         assertEquals(tx.id, result.reviews.single().resolvedTransactionId)
     }
 
+    @Test
+    fun aDecisionTakenBackLeavesNoMovementAndItsMessageWaitingAsItWas() = runBlocking {
+        val (before, decided) = decideBill()
+        assertTrue(store.reopen(listOf(decided), Instant.parse("2026-08-11T12:06:00Z")))
+        assertTrue(ftRepo.listAll().isEmpty())
+        assertFalse(ftRepo.isRawSmsLinked("sms-bill"))
+        val after = reviewRepo.getById(before.id)!!
+        assertEquals(before, after.copy(updatedAt = before.updatedAt))
+    }
+
+    @Test
+    fun aDecisionThatChangedSinceIsNotTakenBackAndNothingMoves() = runBlocking {
+        val (_, decided) = decideBill()
+        // A second message joined the movement after the decision.
+        persistSmsAndEvent("sms-second", event("pe-second", "sms-second", MessageFamily.BILL_PAYMENT, money("80.00")))
+        db.financialTransactionDao().insertLinkIfAbsent(
+            com.baraa.masroof.data.room.entity.FinancialTransactionRawSmsLinkEntity("sms-second", decided.resolvedTransactionId!!))
+        assertFalse(store.reopen(listOf(decided), Instant.parse("2026-08-11T12:06:00Z")))
+        assertEquals(1, ftRepo.listAll().size)
+        assertTrue(ftRepo.isRawSmsLinked("sms-bill"))
+        assertEquals(ReviewStatus.RESOLVED, reviewRepo.getById(decided.id)!!.status)
+        // A row that no longer says what the decision left is not touched either.
+        assertFalse(store.reopen(listOf(decided.copy(resolutionKind = ReviewResolutionKind.USER_NON_FINANCIAL)), Instant.EPOCH))
+    }
+
+    private suspend fun decideBill(): Pair<com.baraa.masroof.domain.model.ReviewItem, com.baraa.masroof.domain.model.ReviewItem> {
+        persistSmsAndEvent("sms-bill", event("pe-bill", "sms-bill", MessageFamily.BILL_PAYMENT, money("80.00"),
+            source = AccountReference(Bank.BANK_ALJAZIRA, "3001")))
+        val before = reviewRepo.upsertRequired("sms-bill", ReviewKind.NEEDS_REVIEW,
+            listOf("bill_payment_financial_treatment_unresolved"), Instant.parse("2026-08-11T12:00:00Z"))
+        val tx = FinancialTransaction(
+            id = TransactionIdFactory.fromRawSmsIds(listOf("sms-bill")), type = FinancialTransactionType.EXPENSE, amount = money("80.00"),
+            occurredAt = Instant.parse("2026-08-11T12:00:00Z"),
+            sourceContainerId = FinancialContainerIdFactory.accountId(Bank.BANK_ALJAZIRA, "3001"), destinationContainerId = null,
+            merchant = null, counterparty = null, categoryId = null, linkedParsedEventIds = listOf("pe-bill"),
+        )
+        val done = store.persistSingleResolution(tx, listOf("sms-bill"), before.id, ReviewResolutionKind.USER_FINANCIAL_TYPE,
+            Instant.parse("2026-08-11T12:05:00Z")) as ManualReviewResolutionResult.Success
+        return before to done.reviews.single()
+    }
+
     private suspend fun persistSmsAndEvent(
         smsId: String,
         event: ParsedEvent,

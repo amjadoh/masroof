@@ -505,9 +505,8 @@
     <string name="review_merchant">Merchant: %1$s</string>
     <string name="review_counterparty">Counterparty: %1$s</string>
     <string name="review_action_external_transfer">External transfer (not between my accounts)</string>
-    <string name="review_action_external_transfer_in">Incoming external transfer (not income)</string>
+    <string name="review_action_external_transfer_in">Transfer you received (income)</string>
     <string name="review_action_external_transfer_out">Outgoing external transfer</string>
-    <string name="review_action_incoming_income">Income (salary or bonus)</string>
 <string name="review_action_ignore">Ignore (not a financial transaction)</string>
     <string name="review_dismiss_all_informational">Dismiss %1$d informational message(s)</string>
     <string name="review_pair_candidates">Match with counterpart transfer</string>
@@ -855,4 +854,9 @@
     <string name="settings_nothing_here">Nothing here</string>
     <string name="dashboard_account_balance_unset_here">This account has no balance yet. Type it with the "Set the balance" button below, and it goes on from there.</string>
     <string name="balance_set_action">Set the balance</string>
+    <string name="review_notice_done">Done</string>
+    <string name="review_notice_ignored_many">Messages ignored (%1$d)</string>
+    <string name="review_notice_returned">Back as it was</string>
+    <string name="review_notice_failed">That did not work and nothing changed. Try again</string>
+    <string name="review_notice_some_failed">%1$s, %2$d did not go through</string>
 </resources>
