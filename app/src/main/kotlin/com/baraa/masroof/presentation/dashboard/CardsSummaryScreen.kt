@@ -264,14 +264,14 @@ fun CardsSummaryScreen(
 
 /**
  * Every payment the figure over them adds up, beside its day, then the ones after it, the rows of «مواعيد السداد» on the home page. One
- * payment alone is already that figure, and its day is on the card's own face.
+ * payment alone is already that figure, and its day is on the card's own face; alone after that day, it is not in the figure, and that is said.
  */
 @Composable
 private fun CardPayments(glance: MoneyAtAGlance, onOpen: (CommitmentDue) -> Unit) {
     val until = glance.owedUntil ?: return
     val dues = glance.upcoming.filter { OwedGroup.of(it.source) == OwedGroup.VISA }
-    if (dues.size < 2) return
     val (now, after) = dues.partition { it.state == DueState.OVERDUE || it.dueDate?.isAfter(until) == false }
+    if (now.size < 2 && after.isEmpty()) return
     MasroofCard(Modifier.testTag("visa-payments")) {
         if (now.isNotEmpty()) GlanceDueTimeline(now.map { dueShape(it) }, Modifier.testTag("visa-payments-now"),
             onOpen = { row -> now.firstOrNull { it.key == row.key }?.let(onOpen) })

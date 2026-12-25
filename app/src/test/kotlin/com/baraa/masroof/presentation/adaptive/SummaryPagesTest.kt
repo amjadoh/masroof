@@ -31,6 +31,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import com.baraa.masroof.R
 import com.baraa.masroof.application.commitment.OwedItemActions
+import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
+import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.LoanMarkStore
 import com.baraa.masroof.presentation.common.AmountPrivacyIconButton
 import com.baraa.masroof.presentation.common.MasroofAppBar
@@ -46,6 +48,7 @@ import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.CommitmentsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.DashboardScreen
+import com.baraa.masroof.presentation.dashboard.DashboardUiState
 import com.baraa.masroof.presentation.dashboard.LoanDetailScreen
 import com.baraa.masroof.presentation.locale.AppLocaleContext
 import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
@@ -125,7 +128,7 @@ class SummaryPagesTest {
             MasroofAppBar(stringResource(R.string.app_name), insets = insets) {
                 AmountPrivacyIconButton()
                 ReviewNotificationIconButton(3, {})
-                SettingsIconButton(0) {}
+                SettingsIconButton(2) {}
             }
         }) { Box(Modifier.fillMaxSize().testTag("page")) { page.body() } }
     }
@@ -170,6 +173,20 @@ class SummaryPagesTest {
         assertTrue("the ones after it are not in it", amounts("visa-payments").sumOf { it } > figure)
         // What was paid stays in sight after the card asks for nothing.
         assertEquals(1, nodes("commitments-paid").size)
+    }
+
+    /** Regression: with one payment, and that one after the period, the figure said nothing is owed right over a card that asked for money. */
+    @Test fun aPaymentAfterThePeriodSaysThatItIs() {
+        val visaDues = state.glance!!.upcoming.filter { it.source == CommitmentDashboardSource.CREDIT_CARD }
+        fun with(due: CommitmentDue) = state.copy(glance = state.glance!!.copy(upcoming = listOf(due)))
+        fun page(of: DashboardUiState) = Page("visa", 1) { CardsSummaryScreen(of, {}, {}, {}, emptyMap(), showBack = false) }
+        show(folded, page(with(visaDues.last()))) {
+            assertEquals(0, figure(nodes("owed-visa").single()).signum())
+            assertEquals(0, nodes("visa-payments-now").size)
+            assertTrue("${texts(nodes("visa-payments").single())}", texts(nodes("visa-payments").single()).any { it.startsWith("بعد ") })
+        }
+        // Alone and inside the period it is the figure itself, so it is not said twice.
+        show(folded, page(with(visaDues.first()))) { assertEquals(0, nodes("visa-payments").size) }
     }
 
     /** Regression: a period that is over said what is owed by its last day and called paid things late. */
