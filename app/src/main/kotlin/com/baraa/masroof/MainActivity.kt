@@ -357,7 +357,6 @@ class MainActivity : FragmentActivity() {
         ) {
             dashboardViewModel.onAppResumed()
             reviewViewModel.refresh()
-            settingsViewModel.checkForUpdatesIfStale(silent = true)
         }
     }
 

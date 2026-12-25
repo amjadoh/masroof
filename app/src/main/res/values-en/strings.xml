@@ -168,7 +168,9 @@
     <string name="settings_import_invalid">Backup file is invalid or incompatible</string>
     <string name="settings_import_auth_failed">The passphrase is wrong or the backup file is damaged</string>
     <string name="settings_updates_title">App update</string>
-    <string name="settings_updates_hint">Public repos can be checked without a token. For a private GitHub repo, enter a read-only personal access token (PAT). Updates download from GitHub Releases without Google Play, and checks repeat automatically once a day.</string>
+    <string name="settings_updates_hint">New versions come from your own server</string>
+    <string name="settings_updates_source">A new version reaches you as a file in the deliveries. Tap it there: it installs over this one and your data stays as it is.</string>
+    <string name="settings_updates_open">Open %1$s</string>
     <string name="settings_update_channel_title">Update channel</string>
     <string name="settings_update_channel_stable">Stable</string>
     <string name="settings_update_channel_nightly">Nightly</string>
@@ -235,8 +237,6 @@
     <string name="settings_logs_share">Share log</string>
     <string name="settings_show_guide_title">Show the guide again</string>
     <string name="settings_show_guide_subtitle">The getting-started guide appears once above Home.</string>
-    <string name="settings_report_problem_title">Report a problem</string>
-    <string name="settings_report_problem_subtitle">Opens a GitHub issue with your version and device. Share the log with it if needed.</string>
     <string name="settings_logs_clear">Clear log</string>
     <string name="settings_logs_clear_confirm_title">Clear diagnostic log?</string>
     <string name="settings_logs_clear_confirm_body">This cannot be undone.</string>

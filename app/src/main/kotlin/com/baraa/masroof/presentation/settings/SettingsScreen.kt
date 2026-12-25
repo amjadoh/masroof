@@ -453,15 +453,7 @@ fun SettingsRoute(
             onClearUpdateMessage = viewModel::clearUpdateMessage,
         )
 
-        SettingsDestination.Updates -> SettingsUpdatesScreen(
-            appVersion = state.appVersion,
-            updateChannel = state.updateChannel, githubTokenConfigured = state.githubTokenConfigured,
-            updateState = state.updateState, updateMessage = state.updateMessage,
-            onBack = { popOrExit() }, onSelectUpdateChannel = viewModel::setUpdateChannel,
-            onSaveGithubToken = viewModel::saveGithubToken, onClearGithubToken = viewModel::clearGithubToken,
-            onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
-            onDownloadUpdate = viewModel::downloadUpdate, onInstallUpdate = viewModel::installPendingUpdate,
-            onClearUpdateMessage = viewModel::clearUpdateMessage)
+        SettingsDestination.Updates -> SettingsUpdatesScreen(onBack = { popOrExit() }, appVersion = state.appVersion)
 
         SettingsDestination.AutoDecisions -> AutoDecisionsRoute(viewModel, onBack = { popOrExit() })
 

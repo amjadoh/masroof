@@ -15,6 +15,7 @@ object RetiredWorkCleanup {
     fun schedule(context: Context, scope: CoroutineScope, log: AppLogService) {
         val prefs = context.getSharedPreferences(MaintenancePreferences.PREFS_NAME, Context.MODE_PRIVATE)
         retireSeparatePaymentReminders(context, prefs)
+        retireUpdateCheck(context, prefs)
         if (prefs.getBoolean("retired_lab_work_v1", false)) return
         scope.launch {
             try {
@@ -36,6 +37,14 @@ object RetiredWorkCleanup {
                 log.warn("MAINTENANCE", "Retired work cleanup stage=cancel failed=1 retry=pending (${e.javaClass.simpleName})")
             }
         }
+    }
+
+    /** New versions are handed over by the app that receives the owner's data; the daily look at a public page is over, with what it left. */
+    private fun retireUpdateCheck(context: Context, prefs: SharedPreferences) {
+        if (prefs.getBoolean("retired_update_check_v1", false)) return
+        WorkManager.getInstance(context).cancelUniqueWork("masroof_update_check")
+        java.io.File(context.cacheDir, "updates").deleteRecursively()
+        prefs.edit().putBoolean("retired_update_check_v1", true).apply()
     }
 
     /**

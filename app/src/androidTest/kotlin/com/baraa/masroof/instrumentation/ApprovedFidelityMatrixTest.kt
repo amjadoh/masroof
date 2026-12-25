@@ -325,20 +325,7 @@ class ApprovedFidelityMatrixTest {
                 onInstallUpdate = {},
                 onClearUpdateMessage = {}
             )
-            "updates" -> SettingsUpdatesScreen(
-                updateChannel = UpdateChannel.STABLE,
-                githubTokenConfigured = false,
-                updateState = updateState,
-                updateMessage = null,
-                onBack = {},
-                onSelectUpdateChannel = {},
-                onSaveGithubToken = {},
-                onClearGithubToken = {},
-                onCheckForUpdates = {},
-                onDownloadUpdate = {},
-                onInstallUpdate = {},
-                onClearUpdateMessage = {}
-            )
+            "updates" -> SettingsUpdatesScreen(onBack = {})
             "logs" -> SettingsLogsContent(
                 state = settingsState,
                 entries = logEntries,

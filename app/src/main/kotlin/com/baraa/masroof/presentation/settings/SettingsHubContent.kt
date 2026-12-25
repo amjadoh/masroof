@@ -30,11 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import com.baraa.masroof.BuildConfig
 import com.baraa.masroof.R
 import com.baraa.masroof.application.locale.AppLocale
 import com.baraa.masroof.application.theme.ThemeMode
@@ -99,7 +97,6 @@ internal fun SettingsHubScreen(
             return@MasroofSecondaryScaffold
         }
         var query by rememberSaveable { mutableStateOf("") }
-        val context = LocalContext.current
         val pending = PendingApprovals.count(state.bankCatalog, state.askingPatterns)
         val entries = listOf(
             HubEntry(0, stringResource(R.string.settings_banks_title), stringResource(R.string.settings_banks_subtitle), MasroofIcons.moneyMovement,
@@ -117,12 +114,6 @@ internal fun SettingsHubScreen(
                 MasroofIcons.palette, "theme language dark light مظهر لغة ثيم قفل بصمة", onOpenApp),
             HubEntry(1, stringResource(R.string.settings_updates_title), stringResource(R.string.settings_updates_hint),
                 MasroofIcons.importBackup, "update version تحديث نسخة", onOpenUpdates),
-            HubEntry(1, stringResource(R.string.settings_report_problem_title), stringResource(R.string.settings_report_problem_subtitle),
-                MasroofIcons.guidance, "report problem issue بلاغ مشكلة", onClick = {
-                val body = "Version: ${state.appVersion}\nAndroid: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n\n"
-                val url = "https://github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/issues/new?body=${android.net.Uri.encode(body)}"
-                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-            }),
             HubEntry(1, stringResource(R.string.settings_show_guide_title), stringResource(R.string.settings_show_guide_subtitle),
                 MasroofIcons.periodHint, "guide tour help جولة مساعدة", onShowGuide),
             HubEntry(1, stringResource(R.string.auto_review_log_title), stringResource(R.string.auto_review_log_subtitle),

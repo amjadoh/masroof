@@ -173,7 +173,9 @@
     <string name="settings_import_invalid">ملف النسخة غير صالح أو غير متوافق</string>
     <string name="settings_import_auth_failed">عبارة المرور غير صحيحة أو ملف النسخة تالف</string>
     <string name="settings_updates_title">تحديث التطبيق</string>
-    <string name="settings_updates_hint">للمستودعات العامة يمكن التحقق بدون رمز. للمستودع الخاص على GitHub أدخل رمز وصول للقراءة فقط (PAT). يُحمَّل التحديث من GitHub Releases دون متجر Google Play، ويُعاد التحقق تلقائياً يومياً.</string>
+    <string name="settings_updates_hint">النسخ الجديدة توصلك من السيرفر</string>
+    <string name="settings_updates_source">النسخة الجديدة توصلك ملف في «التسليمات». اضغط عليها هناك وتتركّب فوق هذي، وبياناتك تبقى مثل ما هي.</string>
+    <string name="settings_updates_open">افتح %1$s</string>
     <string name="settings_update_channel_title">قناة التحديث</string>
     <string name="settings_update_channel_stable">المستقرة</string>
     <string name="settings_update_channel_nightly">التجريبية</string>
@@ -240,8 +242,6 @@
     <string name="settings_logs_share">مشاركة السجل</string>
     <string name="settings_show_guide_title">عرض الإرشاد مرة أخرى</string>
     <string name="settings_show_guide_subtitle">يظهر دليل البداية فوق الصفحة الرئيسية مرة واحدة.</string>
-    <string name="settings_report_problem_title">الإبلاغ عن مشكلة</string>
-    <string name="settings_report_problem_subtitle">يفتح صفحة بلاغ على GitHub مع بيانات الإصدار والجهاز. شارك السجل معه إن لزم.</string>
     <string name="settings_logs_clear">مسح السجل</string>
     <string name="settings_logs_clear_confirm_title">مسح سجل التطبيق؟</string>
     <string name="settings_logs_clear_confirm_body">لا يمكن التراجع عن هذا الإجراء.</string>
