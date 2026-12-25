@@ -60,6 +60,9 @@ fun TransactionListScreen(
     doubtful: List<DoubtfulMovementUi> = emptyList(),
     /** Sends a doubtful reading back to be fixed. */
     onFixDoubtful: (String) -> Unit = {},
+    /** Opened from the foreign-currency notification: shows only what the totals left out, once. */
+    openUnconverted: Boolean = false,
+    onOpenedUnconverted: () -> Unit = {},
 ) {
     var fixingDoubtful by rememberSaveable { mutableStateOf<String?>(null) }
     fixingDoubtful?.let { id ->
@@ -79,6 +82,8 @@ fun TransactionListScreen(
     var selectedTypeNames by rememberSaveable { mutableStateOf(listOf<String>()) }
     var selectedCardKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
     var selectedAccountContainerIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var unconvertedOnly by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openUnconverted) { if (openUnconverted) { unconvertedOnly = true; onOpenedUnconverted() } }
     var filtersSheetOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -87,6 +92,7 @@ fun TransactionListScreen(
         selectedTypeNames,
         selectedCardKeys,
         selectedAccountContainerIds,
+        unconvertedOnly,
     ) {
         TransactionListFilterState(
             searchQuery = searchQuery,
@@ -95,6 +101,7 @@ fun TransactionListScreen(
             }.toSet(),
             cardKeys = selectedCardKeys.toSet(),
             accountContainerIds = selectedAccountContainerIds.toSet(),
+            unconvertedOnly = unconvertedOnly,
         )
     }
 
@@ -114,6 +121,7 @@ fun TransactionListScreen(
         selectedTypeNames = emptyList()
         selectedCardKeys = emptyList()
         selectedAccountContainerIds = emptyList()
+        unconvertedOnly = false
         filtersSheetOpen = false
     }
 
@@ -235,6 +243,7 @@ fun TransactionListScreen(
                 selectedCardKeys = draft.cardKeys.toList()
                 selectedAccountContainerIds = draft.accountContainerIds.toList()
                 searchQuery = draft.searchQuery
+                unconvertedOnly = draft.unconvertedOnly
             },
         )
     }

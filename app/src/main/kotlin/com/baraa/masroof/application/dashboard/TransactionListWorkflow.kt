@@ -17,6 +17,8 @@ data class TransactionListRow(
     val sourceContainerId: String?,
     val destinationContainerId: String?,
     val searchText: String,
+    /** In another currency with no riyal value, so the totals left it out. */
+    val unconverted: Boolean = false,
 )
 
 data class TransactionListProjection(
@@ -49,13 +51,16 @@ data class TransactionListQuery(
     val cardKeys: Set<String> = emptySet(),
     val accountContainerIds: Set<String> = emptySet(),
     val transactionIds: Set<String> = emptySet(),
+    /** Only what the totals left out for having no riyal value. */
+    val unconvertedOnly: Boolean = false,
 ) {
     val isActive: Boolean
         get() = searchQuery.isNotBlank() ||
             types.isNotEmpty() ||
             cardKeys.isNotEmpty() ||
             accountContainerIds.isNotEmpty() ||
-            transactionIds.isNotEmpty()
+            transactionIds.isNotEmpty() ||
+            unconvertedOnly
 }
 
 data class TransactionListFilterResult(
@@ -88,6 +93,7 @@ internal object TransactionListProjectionCalculator {
     ): TransactionListFilterResult {
         val selected = transactions.withIndex().filter { (_, tx) ->
             matchesTransactionIds(tx, filter.transactionIds) &&
+                (!filter.unconvertedOnly || tx.unconverted) &&
                 matchesTypes(tx, filter.types) &&
                 matchesCards(tx, filter.cardKeys) &&
                 matchesAccounts(tx, filter.accountContainerIds, accountInvolvementByTransactionId) &&

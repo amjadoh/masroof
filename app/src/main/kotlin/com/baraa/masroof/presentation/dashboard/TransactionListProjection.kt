@@ -28,7 +28,8 @@ object TransactionListPresentationMapper {
         workflow: TransactionListWorkflow = TransactionListWorkflow(),
     ): TransactionListProjectionUi {
         val facts = transactions.map { TransactionListRow(it.id, it.title, it.amount, it.typeLabelResHint,
-            it.cardLast4, it.sourceContainerId, it.destinationContainerId, it.searchText) }
+            it.cardLast4, it.sourceContainerId, it.destinationContainerId, it.searchText,
+            unconverted = it.amount.currency != primaryCurrency && it.sarEquivalent == null) }
         val projection = workflow.project(facts, filter, ownedCardKeys, ownedAccountContainerIds,
             accountInvolvementByTransactionId, primaryCurrency)
         return TransactionListProjectionUi(

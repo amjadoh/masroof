@@ -54,6 +54,16 @@ class NotificationCenterServiceTest {
     }
 
     @Test
+    fun `movements the totals left out open those movements`() {
+        val item = NotificationCenterService(FakeNotificationPreferencesRepository()).build(
+            NotificationCenterSnapshot(smsPermissionGranted = true, reviewRequiredCount = 0, unregisteredCardCount = 0,
+                unregisteredAccountCount = 0, excludedForeignCurrencyCount = 2, periodLabel = "Aug 2026"),
+        ).items.single()
+
+        assertEquals("OPEN_UNCONVERTED_TRANSACTIONS", item.action.name)
+    }
+
+    @Test
     fun `resolved conditions remove notifications from list`() {
         val prefs = FakeNotificationPreferencesRepository()
         val service = NotificationCenterService(prefs)

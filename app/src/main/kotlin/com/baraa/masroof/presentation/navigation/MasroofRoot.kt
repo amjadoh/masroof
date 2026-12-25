@@ -215,6 +215,7 @@ private fun MasroofContent(
     }
     var pendingAccountsBankId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingOwedGroup by rememberSaveable { mutableStateOf<com.baraa.masroof.application.dashboard.OwedGroup?>(null) }
+    var pendingUnconverted by rememberSaveable { mutableStateOf(false) }
     var pendingLoansSummaryLoanKey by rememberSaveable { mutableStateOf<String?>(null) }
     var loansSummaryDetailExitsSummary by rememberSaveable { mutableStateOf(false) }
     var pendingCardsSummaryCardKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -458,6 +459,7 @@ private fun MasroofContent(
                         onOpenAppSettings = onOpenAppSettings,
                         onOpenReview = { push(HomeDestination.Review) },
                         onOpenSettings = { launch -> openSettings(launch = launch) },
+                        onOpenUnconverted = { pendingUnconverted = true; push(HomeDestination.AllTransactions) },
                     )
                 },
             )
@@ -480,6 +482,8 @@ private fun MasroofContent(
                         onAllMonthsChange = dashboardViewModel::setTransactionListAllMonths,
                         poolLoading = dashboardState.searchPoolLoading,
                         poolMonths = dashboardState.searchPoolMonths,
+                        openUnconverted = pendingUnconverted,
+                        onOpenedUnconverted = { pendingUnconverted = false },
                         reviewCount = reviewCount,
                         onOpenReview = { onStackChange(replaceTopHome(stack, HomeDestination.Review)) },
                         doubtful = dashboardState.doubtfulMovements,
@@ -599,8 +603,10 @@ private fun handleNotificationAction(
     onOpenAppSettings: () -> Unit,
     onOpenReview: () -> Unit,
     onOpenSettings: (SettingsLaunchRequest) -> Unit,
+    onOpenUnconverted: () -> Unit,
 ) {
     when (action) {
+        NotificationAction.OPEN_UNCONVERTED_TRANSACTIONS -> onOpenUnconverted()
         NotificationAction.REQUEST_SMS_PERMISSION -> onRequestPermissions()
         NotificationAction.OPEN_APP_SETTINGS -> onOpenAppSettings()
         NotificationAction.OPEN_REVIEW -> onOpenReview()

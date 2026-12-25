@@ -38,6 +38,14 @@ class TransactionListWorkflowTest {
         assertNull(projection.selection.totalAmount)
     }
 
+    @Test fun theNotificationShowsOnlyWhatTheTotalsLeftOut() {
+        val rows = listOf(row("sar", "local", "10"), row("usd", "foreign", "20", Currency.USD).copy(unconverted = true),
+            row("rated", "foreign", "30", Currency.USD))
+        val query = TransactionListQuery(unconvertedOnly = true)
+        assertEquals(listOf(1), workflow.project(rows, query).selection.indices)
+        assertEquals(true, query.isActive)
+    }
+
     private fun row(
         id: String,
         title: String,

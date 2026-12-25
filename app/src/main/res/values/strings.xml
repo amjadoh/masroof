@@ -873,4 +873,12 @@
     <string name="payment_alert_ask_title">انخصمت دفعة %1$s؟</string>
     <string name="payment_alert_ask_own_text">%1$s: %2$s كان موعدها %3$s وما وصلت رسالة خصمها. لو ما عاد عليك، عدّلها أو وقّفها من الالتزامات.</string>
     <string name="payment_alert_ask_text">%1$s: %2$s كان موعدها %3$s وما وصلت رسالة خصمها. لو انخصمت، افتح الالتزامات واختر «دفعت القسط» من النقاط الثلاث.</string>
+    <plurals name="notification_center_unregistered_cards_body">
+        <item quantity="zero">ما فيه بطاقات تنتظر التأكيد</item>
+        <item quantity="one">بطاقة واحدة غير مسجّلة. أكّدها من الإعدادات.</item>
+        <item quantity="two">بطاقتين غير مسجّلة. أكّدها من الإعدادات.</item>
+        <item quantity="few">%1$d بطاقات غير مسجّلة. أكّدها من الإعدادات.</item>
+        <item quantity="many">%1$d بطاقة غير مسجّلة. أكّدها من الإعدادات.</item>
+        <item quantity="other">%1$d بطاقة غير مسجّلة. أكّدها من الإعدادات.</item>
+    </plurals>
 </resources>

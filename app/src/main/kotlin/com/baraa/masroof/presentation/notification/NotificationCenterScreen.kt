@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.baraa.masroof.R
@@ -120,18 +121,14 @@ private fun notificationTitle(item: NotificationItem): String =
     }
 
 @Composable
-private fun notificationSubtitle(item: NotificationItem): String =
+internal fun notificationSubtitle(item: NotificationItem): String =
     when (item.type) {
         NotificationType.SMS_PERMISSION ->
             stringResource(R.string.notification_center_sms_permission_body)
         NotificationType.REVIEW_REQUIRED ->
             stringResource(R.string.settings_hub_review_subtitle_count, item.count)
         NotificationType.UNREGISTERED_CARDS ->
-            if (item.count > 1) {
-                stringResource(R.string.dashboard_unregistered_cards_more, item.count - 1)
-            } else {
-                stringResource(R.string.dashboard_unregistered_cards_body)
-            }
+            pluralStringResource(R.plurals.notification_center_unregistered_cards_body, item.count, item.count)
         NotificationType.UNREGISTERED_ACCOUNTS ->
             stringResource(R.string.notification_center_unregistered_accounts_body, item.count)
         NotificationType.FOREIGN_CURRENCY ->

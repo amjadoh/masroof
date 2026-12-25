@@ -25,7 +25,8 @@ fun TransactionListFilterBottomSheet(visible: Boolean, onDismiss: () -> Unit,
     val draft = filterState.copy(types = types.mapNotNull { runCatching { FinancialTransactionType.valueOf(it) }.getOrNull() }.toSet(),
         cardKeys = cards.toSet(), accountContainerIds = accounts.toSet(),
         searchQuery = if (resetAll) "" else filterState.searchQuery,
-        transactionIds = if (resetAll) emptySet() else filterState.transactionIds)
+        transactionIds = if (resetAll) emptySet() else filterState.transactionIds,
+        unconvertedOnly = !resetAll && filterState.unconvertedOnly)
     MasroofBottomSheet(stringResource(R.string.transaction_list_filter_sheet_title), onDismiss,
         onApply = { onApply(draft); onDismiss() }, applyLabel = stringResource(R.string.transaction_list_filter_apply),
         resetLabel = stringResource(R.string.transaction_list_clear_filters),

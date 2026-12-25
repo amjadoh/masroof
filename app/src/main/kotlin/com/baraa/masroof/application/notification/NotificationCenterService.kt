@@ -66,7 +66,7 @@ class NotificationCenterService(
                 type = NotificationType.FOREIGN_CURRENCY,
                 count = snapshot.excludedForeignCurrencyCount,
                 periodLabel = snapshot.periodLabel,
-                action = NotificationAction.MARK_READ_ONLY,
+                action = NotificationAction.OPEN_UNCONVERTED_TRANSACTIONS,
             )
         }
 

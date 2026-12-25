@@ -841,4 +841,8 @@
     <string name="payment_alert_ask_title">Was the %1$s payment taken?</string>
     <string name="payment_alert_ask_own_text">%1$s: %2$s was due on %3$s and no debit message arrived. If you no longer owe it, edit or stop it in commitments.</string>
     <string name="payment_alert_ask_text">%1$s: %2$s was due on %3$s and no debit message arrived. If it was taken, open commitments and choose “I paid the installment” from its three dots.</string>
+    <plurals name="notification_center_unregistered_cards_body">
+        <item quantity="one">One unregistered card. Confirm it in Settings.</item>
+        <item quantity="other">%1$d unregistered cards. Confirm them in Settings.</item>
+    </plurals>
 </resources>
