@@ -18,14 +18,14 @@
     <string name="learning_feedback_counts">قرارات مستخدمة: %1$d · قوالب ممنوعة: %2$d · تعديلات مستبعدة: %3$d · اقتراحات لاحقة خالفت تصحيحًا مؤكدًا: %4$d · قرارات بانتظار الدليل: %5$d</string>
     <string name="learning_exclusion_count">%1$s (%2$d)</string>
     <string name="learning_counts_hint">الأعداد من السجل المتاح، وليست نسبة دقة. غياب التصحيح لا يثبت صحة الاقتراح، وقد تكون بعض قرارات الماضي غير قابلة للإثبات.</string>
-    <string name="learning_forecast_title">التوقع المنشور مقابل الفعلي</string>
-    <string name="learning_forecast_periods">فترات مقارنة مكتملة ومؤهلة: %1$d</string>
-    <string name="learning_forecast_paused">يُستخدم خط الأساس بعد ثبوت تراجع الشخصي. يستمر تقييم الشخصي في الخلفية.</string>
-    <string name="learning_forecast_personal_error">متوسط خطأ الشخصي</string>
-    <string name="learning_forecast_baseline_error">متوسط خطأ خط الأساس</string>
-    <string name="learning_forecast_personal">الشخصي المحفوظ وقت التوقع</string>
-    <string name="learning_forecast_baseline">خط الأساس المحفوظ وقت التوقع</string>
-    <string name="learning_forecast_hint">المقارنة لأول توقع صالح يصدر من اليوم الثامن من فترة الراتب فصاعدًا قبل نهاية الفترة، بعد اكتمال الفترة والتغطية. وقت الإصدار والأفق محفوظان لكل مقارنة؛ متوسط الخطأ لآخر ثلاث فترات مؤهلة. تبقى التوقعات ثابتة وتنعكس التصحيحات على الفعلي.</string>
+    <string name="learning_forecast_title">ما توقعناه مقابل ما صرفته</string>
+    <string name="learning_forecast_periods">فترات اكتملت مقارنتها: %1$d</string>
+    <string name="learning_forecast_paused">نستخدم التقدير الأولي لأنه أدق حاليًا.</string>
+    <string name="learning_forecast_personal_error">الفرق المعتاد في التوقع الخاص بك</string>
+    <string name="learning_forecast_baseline_error">الفرق المعتاد في التقدير الأولي</string>
+    <string name="learning_forecast_personal">التوقع الخاص بك</string>
+    <string name="learning_forecast_baseline">التقدير الأولي</string>
+    <string name="learning_forecast_hint">نأخذ أول توقع من اليوم الثامن من فترة الراتب، ونقارنه بما صرفته بعد نهايتها. الفرق المعتاد محسوب من آخر ثلاث فترات.</string>
     <string name="learning_transfer_changed">تغيرت بيانات الرسالة منذ عرضها. راجع التفاصيل المحدثة ثم أكد اختيارك مجددًا.</string>
-    <string name="learning_forecast_origin">تاريخ المقارنة: %1$s؛ أفق التوقع عند الإصدار: %2$d يومًا.</string>
+    <string name="learning_forecast_origin">تاريخ التوقع: %1$s، وقبل نهاية الفترة بـ%2$d يومًا.</string>
 </resources>

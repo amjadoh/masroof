@@ -217,17 +217,6 @@ val LocalAnalyticsWorkflow = staticCompositionLocalOf<AnalyticsWorkflow?> { null
                                 stringResource(R.string.analysis_no_due_hint), MasroofIcons.calendar)
                         }
                         MasroofGuidanceLabel(stringResource(R.string.lab_analysis_commitments), stringResource(R.string.lab_analysis_commitments_hint))
-                        state.snapshot?.recurringLearning?.let { learning ->
-                            MasroofCard {
-                                Text(stringResource(when (learning.method) {
-                                    "PERSONAL_MODEL" -> R.string.recurring_personal_used
-                                    "SEED_MODEL" -> R.string.recurring_seed_used
-                                    else -> R.string.recurring_rules_used
-                                }), style = MaterialTheme.typography.bodySmall)
-                                Text(stringResource(R.string.recurring_learning_examples, learning.trainingSeries, learning.validationSeries), style = MaterialTheme.typography.bodySmall)
-                                Text(stringResource(personalLearningReason(learning.reason)), style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
                         state.snapshot?.dues?.forEach { due ->
                             FocusAnalysisItem(focusedAlert == "due:${due.id}:${due.day}", { focusedAlert = null }) {
                             MasroofCard {
