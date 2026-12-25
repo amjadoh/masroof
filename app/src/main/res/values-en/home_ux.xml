@@ -154,4 +154,5 @@
     <string name="month_prepaid_top_ups">Wallet and prepaid card top-ups</string>
     <string name="month_financing_paid_off">Financing paid off</string>
     <string name="month_own_accounts">Between your accounts</string>
+    <string name="home_no_movements_yet">No movements yet</string>
 </resources>

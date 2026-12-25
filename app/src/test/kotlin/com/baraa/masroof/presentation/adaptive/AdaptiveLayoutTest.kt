@@ -106,7 +106,7 @@ class AdaptiveLayoutTest {
                 }
             }) {
             Box(Modifier.fillMaxSize().testTag("page")) {
-                DashboardScreen(state = InventedHome.state(), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
+                DashboardScreen(state = InventedHome.state(), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onOpenAllTransactions = {},
                     onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {},
                     onOpenLoansSummary = {}, onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {},
                     onRequestSmsPermission = {}, onOpenAppSettings = {}, onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {},

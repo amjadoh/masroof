@@ -96,7 +96,7 @@ class SummaryPagesTest {
     private val state = InventedHome.full()
     private val actions = OwedItemActions(LoanMarkStore.NONE, null, null, ZoneId.systemDefault())
     private val home = Page("home", 0) {
-        DashboardScreen(state = state, onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
+        DashboardScreen(state = state, onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onOpenAllTransactions = {},
             onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {},
             onOpenLoansSummary = {}, onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {},
             onRequestSmsPermission = {}, onOpenAppSettings = {}, onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {},

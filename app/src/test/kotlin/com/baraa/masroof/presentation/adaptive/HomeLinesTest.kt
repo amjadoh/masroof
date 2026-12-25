@@ -25,7 +25,7 @@ class HomeLinesTest {
     private fun home(state: DashboardUiState) = compose.setContent {
         CompositionLocalProvider(LocalSettingsBankNames provides InventedHome.names) {
             MasroofTheme {
-                DashboardScreen(state = state, onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
+                DashboardScreen(state = state, onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onOpenAllTransactions = {},
                     onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {},
                     onOpenLoansSummary = {}, onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {},
                     onRequestSmsPermission = {}, onOpenAppSettings = {}, onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {},
@@ -41,5 +41,13 @@ class HomeLinesTest {
         val line = compose.onNodeWithText("تعذر تحميل الملخص المالي").getUnclippedBoundsInRoot()
         val figures = compose.onNodeWithTag("home-owed").getUnclippedBoundsInRoot()
         assertTrue("the failure at ${line.top}, the figures at ${figures.top}", line.bottom <= figures.top)
+    }
+
+    /** The first day of a period is not a fault to repair: a line, and no button to import everything again. */
+    @Test
+    fun aPeriodThatHasJustBegunSaysSoAndAsksNothing() {
+        home(InventedHome.state())
+        compose.onNodeWithText("ما فيه حركات للحين").assertExists()
+        compose.onNodeWithText("إعادة استيراد الرسائل").assertDoesNotExist()
     }
 }

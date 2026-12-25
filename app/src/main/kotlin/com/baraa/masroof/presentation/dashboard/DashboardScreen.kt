@@ -67,7 +67,6 @@ fun DashboardRoute(
     onOpenDebitDetail: (DebitCardOverview) -> Unit = { onOpenCardsSummary() },
     onRequestSmsPermission: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
-    onImportSms: () -> Unit = onOpenSettings,
     pendingApprovals: Int = 0,
     onOpenPendingApprovals: () -> Unit = {},
     onOpenAnalysis: () -> Unit = {},
@@ -87,7 +86,6 @@ fun DashboardRoute(
         onNext = viewModel::goToNextPeriod,
         onCurrent = viewModel::goToCurrentPeriod,
         onRetry = viewModel::refresh,
-        onRescan = onImportSms,
         onOpenAllTransactions = onOpenAllTransactions,
         onOpenTransaction = onOpenTransaction,
         onOpenCommitments = onOpenCommitments,
@@ -124,7 +122,6 @@ internal fun DashboardScreen(
     onNext: () -> Unit,
     onCurrent: () -> Unit,
     onRetry: () -> Unit,
-    onRescan: () -> Unit,
     onOpenAllTransactions: () -> Unit,
     onOpenTransaction: (String) -> Unit,
     onOpenCommitments: (com.baraa.masroof.application.dashboard.OwedGroup) -> Unit,
@@ -271,7 +268,7 @@ internal fun DashboardScreen(
                                 onOpenDoubtful = onOpenAllTransactions,
                                 onOpenDue = onOpenDue ?: { row -> onOpenCommitments(com.baraa.masroof.application.dashboard.OwedGroup.of(row.source)) },
                             ) }
-                            HomeNotices(state, summary, onManageCardsInSettings, onRescan)
+                            HomeNotices(state, summary, onManageCardsInSettings)
 
                             if (summary.excludedOtherCurrencyCount > 0) {
                                 ForeignCurrencyNotice(excludedCount = summary.excludedOtherCurrencyCount)
@@ -353,9 +350,9 @@ private fun DashboardCustomizableSections(
     }
 }
 
-/** What asks something of the owner whichever sections are shown: a card nobody registered, and a period with no messages. */
+/** What asks something of the owner whichever sections are shown: a card nobody registered. A period that has just begun says only that. */
 @Composable
-private fun HomeNotices(state: DashboardUiState, summary: MonthlyFinancialSummary, onManageCardsInSettings: () -> Unit, onRescan: () -> Unit) {
+private fun HomeNotices(state: DashboardUiState, summary: MonthlyFinancialSummary, onManageCardsInSettings: () -> Unit) {
     state.unknownCards.firstOrNull()?.let { firstUnknown ->
         UnregisteredCardsNotice(
             firstLast4 = firstUnknown.last4,
@@ -365,15 +362,9 @@ private fun HomeNotices(state: DashboardUiState, summary: MonthlyFinancialSummar
     }
     if (summary.transactionCount == 0) {
         Text(
-            stringResource(R.string.dashboard_empty_period),
+            stringResource(if (state.isCurrentPeriod) R.string.home_no_movements_yet else R.string.dashboard_empty_period),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        IconTextButton(
-            onClick = onRescan,
-            icon = MasroofIcons.rescan,
-            text = stringResource(R.string.dashboard_rescan_sms),
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

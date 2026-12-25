@@ -450,7 +450,6 @@
 <string name="dashboard_back_to_current">Back to current salary period</string>
     <string name="dashboard_load_error">Could not load financial summary</string>
     <string name="dashboard_retry">Retry</string>
-    <string name="dashboard_rescan_sms">Re-import messages</string>
     <string name="dashboard_rescan_ok">Messages imported successfully</string>
     <string name="dashboard_rescan_already_up_to_date">Messages are already imported — no new messages in this period</string>
     <string name="dashboard_rescan_needs_review">New messages found — review them in Review transactions</string>

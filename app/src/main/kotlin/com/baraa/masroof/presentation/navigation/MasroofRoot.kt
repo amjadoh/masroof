@@ -353,7 +353,6 @@ private fun MasroofContent(
                 onOpenAllTransactions = { push(HomeDestination.AllTransactions) },
                 onOpenTransaction = ::openTransaction,
                 onOpenSettings = { openSettings() },
-                onImportSms = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
                 onOpenAnalysis = { push(HomeDestination.Analysis) },
                 onOpenDue = openDue,
                 onOpenCommitments = { group -> pendingOwedGroup = group; push(HomeDestination.CommitmentsSummary) },

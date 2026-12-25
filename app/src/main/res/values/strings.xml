@@ -460,7 +460,6 @@
 <string name="dashboard_back_to_current">العودة لفترة الراتب الحالية</string>
     <string name="dashboard_load_error">تعذر تحميل الملخص المالي</string>
     <string name="dashboard_retry">إعادة المحاولة</string>
-    <string name="dashboard_rescan_sms">إعادة استيراد الرسائل</string>
     <string name="dashboard_rescan_ok">تم استيراد الرسائل بنجاح</string>
     <string name="dashboard_rescan_already_up_to_date">الرسائل مُستوردة مسبقاً — لا توجد رسائل جديدة في الفترة</string>
     <string name="dashboard_rescan_needs_review">وُجدت رسائل جديدة — راجعها من «مراجعة الحركات»</string>

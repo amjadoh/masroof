@@ -177,4 +177,5 @@
     <string name="month_prepaid_top_ups">شحن محفظة أو بطاقة مسبقة</string>
     <string name="month_financing_paid_off">سداد تمويل كامل</string>
     <string name="month_own_accounts">تحويل بين حساباتك</string>
+    <string name="home_no_movements_yet">ما فيه حركات للحين</string>
 </resources>

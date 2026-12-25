@@ -174,7 +174,6 @@ class ApprovedFidelityMatrixTest {
                 onNext = {},
                 onCurrent = {},
                 onRetry = {},
-                onRescan = {},
                 onOpenAllTransactions = {},
                 onOpenTransaction = {},
                 onOpenCommitments = {},
@@ -196,7 +195,7 @@ class ApprovedFidelityMatrixTest {
             )
             // A bank that sends no messages among the others, and money on a prepaid card beside the cash.
             "homeSilentBank" -> CompositionLocalProvider(com.baraa.masroof.presentation.statement.LocalStatementAsk provides FidelityFixtures.prepaidBesideCash()) {
-                DashboardScreen(state = FidelityFixtures.withSilentBank(financial), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onRescan = {}, onOpenAllTransactions = {},
+                DashboardScreen(state = FidelityFixtures.withSilentBank(financial), onPrevious = {}, onNext = {}, onCurrent = {}, onRetry = {}, onOpenAllTransactions = {},
                     onOpenTransaction = {}, onOpenCommitments = {}, onManageCardsInSettings = {}, onOpenAccountsSummary = {}, onOpenBankAccounts = {}, onOpenCardsSummary = {}, onOpenLoansSummary = {},
                     onOpenMerchantsSummary = {}, onOpenLoanDetail = {}, onOpenCardDetail = {}, onOpenDebitDetail = {}, onRequestSmsPermission = {}, onOpenAppSettings = {},
                     onOpenCustomize = {}, onDismissCustomize = {}, onSaveCustomize = {}, onToggleCustomizeSection = {}, onMoveCustomizeSection = { _, _ -> })
