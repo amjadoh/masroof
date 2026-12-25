@@ -19,6 +19,7 @@ import com.baraa.masroof.application.dashboard.LoansOverview
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
 import com.baraa.masroof.application.dashboard.MonthFlow
 import com.baraa.masroof.application.dashboard.MonthlyFinancialSummary
+import com.baraa.masroof.application.dashboard.PrepaidCardCurrencyOverview
 import com.baraa.masroof.application.dashboard.PrepaidCardOverview
 import com.baraa.masroof.application.dashboard.SignedMoneyAmount
 import com.baraa.masroof.application.dashboard.StatementDueSnapshot
@@ -96,8 +97,12 @@ internal object InventedHome {
         CreditFacilitiesOverview(listOf(first, facility("BANK_ALINMA", "2093", "364.25", "7225.25", "410.50", 4),
             facility("BANK_SAB", "8820", "759.35", "3540.65", "700", 26)),
             listOf(DebitCardOverview(Bank("BANK_SNB"), "5530", "•• 5530", "الجاري •• 1006", "1006", CardNetwork.MADA, signed("940.15"), null)), Currency.SAR,
-            listOf(PrepaidCardOverview(CardOwnershipKey.of(Bank("BANK_ALINMA"), "6671"), Bank("BANK_ALINMA"), "6671", "بطاقة السفر", emptyList(), emptySet())))
+            listOf(PrepaidCardOverview(CardOwnershipKey.of(Bank("BANK_ALINMA"), "6671"), Bank("BANK_ALINMA"), "6671", "بطاقة السفر",
+                listOf(currency(Currency.USD, "1250", "318.40", "931.60", 2), currency(Currency.EUR, "400", "120", "280", 9)), emptySet())))
     }
+
+    private fun currency(of: Currency, topUps: String, spent: String, left: String, daysOld: Long) = PrepaidCardCurrencyOverview(of, Money.of(topUps, of), Money.of(spent, of),
+        Money.zero(of), SignedMoneyAmount.difference(Money.of(topUps, of), Money.of(spent, of)), Money.of(left, of), today.minusDays(daysOld).atStartOfDay(ZoneId.systemDefault()).toInstant())
 
     private val loans = LoansOverview(listOf(
         loan("BANK_ALRAJHI", LoanType.AUTO, "تمويل السيارة", "55100", "1450"), loan("BANK_SNB", LoanType.PERSONAL, "التمويل الشخصي", "98900", "2150"),

@@ -79,7 +79,7 @@ data class CreditFacilityOverview(
     val primaryLast4: String get() = primary.last4
 
     /** The key of its due among the commitments; with [closing], of what was bought after the statement and is due that day. */
-    fun dueKey(closing: LocalDate? = null): String = "credit:${bank.id}:$primaryLast4" + closing?.let { "#$it" }.orEmpty()
+    fun dueKey(closing: LocalDate? = null): String = "$DUE_PREFIX${bank.id}:$primaryLast4" + closing?.let { "#$it" }.orEmpty()
 
     private val cardContainerIds: Set<String> by lazy {
         allCards.map { FinancialContainerIdFactory.cardId(it.bank, it.last4) }.toSet()
@@ -90,6 +90,11 @@ data class CreditFacilityOverview(
         transaction.type == FinancialTransactionType.CREDIT_CARD_PAYMENT &&
             transaction.destinationContainerId in cardContainerIds &&
             !transaction.occurredAt.isBefore(due.updatedAt)
+
+    companion object {
+        /** What [dueKey] starts with for every card, and for nothing else among the commitments. */
+        const val DUE_PREFIX = "credit:"
+    }
 }
 
 data class CreditFacilitiesOverview(

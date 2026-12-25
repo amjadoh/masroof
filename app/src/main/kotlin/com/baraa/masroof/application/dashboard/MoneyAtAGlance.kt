@@ -119,6 +119,17 @@ data class MoneyAtAGlance(
 
     fun owedTotal(group: OwedGroup, today: LocalDate): Money = total(owedIn(group, today))
 
+    /** Where [due] stands under its group's figure: in it ([OwedStand.ASKED], exactly the dues of [owedIn]), or why it is not. Null when the period claims no figure. */
+    fun standOf(due: CommitmentDue?, today: LocalDate): OwedStand? = when {
+        owedUntil == null -> null
+        due == null -> OwedStand.UNDATED
+        isUnsure(due, today) -> OwedStand.UNSURE
+        !countsAsOwed(due, today) -> OwedStand.OTHER_CURRENCY
+        askedForBy(due, owedUntil) -> OwedStand.ASKED
+        due.dueDate == null -> OwedStand.UNDATED
+        else -> OwedStand.AFTER
+    }
+
     companion object {
         /** A worked-out shortfall is trusted for this many days after its reference balance. */
         const val FRESH_REFERENCE_DAYS = 30L
@@ -267,6 +278,9 @@ enum class OwedGroup {
 
 /** Whether a due is still ahead or already late. */
 enum class DueState { UPCOMING, OVERDUE }
+
+/** Where a due stands under a figure of dues ([MoneyAtAGlance.standOf]), in the order a page shows them. Only [ASKED] is in the figure. */
+enum class OwedStand { ASKED, AFTER, UNDATED, OTHER_CURRENCY, UNSURE }
 
 /** How sure the date and amount are: a bank statement or balance says so, the app worked it out, or something conflicts. */
 enum class DueCertainty { CONFIRMED, EXPECTED, DOUBTFUL }

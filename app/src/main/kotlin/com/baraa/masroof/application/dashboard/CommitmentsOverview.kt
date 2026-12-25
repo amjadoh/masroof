@@ -446,7 +446,7 @@ object CommitmentsOverviewBuilder {
                 if (amount == null) total else total + amount
             }
         }
-        return paid.amount >= due.amount.amount
+        return paid.covers(due.amount)
     }
 
     private fun buildLoanRows(

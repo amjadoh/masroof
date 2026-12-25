@@ -152,6 +152,25 @@ class PaymentNotificationsTest {
         assertTrue(only().toString(), "موعده اليوم" in only().line("النادي") && !only().silent)
     }
 
+    /** The page a tap on what is on the screen opens. */
+    private fun page(): String? = shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent.getStringExtra(CommitmentPaymentAlerts.EXTRA_PAGE)
+
+    /** Regression: a card's alert opened the commitments when it was about the balance or a day that passed, not its reminder. */
+    @Test fun whateverItSaysAboutACardATapOpensTheCards() {
+        val statement = cases.cards("700", owed = "700")
+        morning(due.minusDays(5), cards = statement, held = "100")
+        assertEquals("the balance does not cover it: ${only()}", CommitmentPaymentAlerts.PAGE_CARDS, page())
+        morning(due.minusDays(1), cards = statement)
+        assertEquals("its reminder: ${only()}", CommitmentPaymentAlerts.PAGE_CARDS, page())
+        morning(due.plusDays(1), cards = statement)
+        assertTrue(only().toString(), "كان موعدها" in only().lines.single())
+        assertEquals("its day passed", CommitmentPaymentAlerts.PAGE_CARDS, page())
+
+        forget()
+        morning(due.minusDays(1), listOf(row("النادي")), statement)
+        assertEquals("a card and a commitment: ${only()}", CommitmentPaymentAlerts.PAGE_OWED, page())
+    }
+
     /* ---------- Several ---------- */
 
     @Test fun severalInOneMorningAreOneNotificationAndTheOneTheBalanceDoesNotCoverSaysSoInItsLine() {

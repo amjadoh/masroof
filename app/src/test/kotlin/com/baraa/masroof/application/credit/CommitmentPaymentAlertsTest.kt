@@ -96,6 +96,14 @@ class CommitmentPaymentAlertsTest {
         assertTrue(after.active.isEmpty())
     }
 
+    @Test
+    fun onlyPaymentsOfCardsOpenTheCards() {
+        val card = "credit:BANK_A:4321:$today"
+        assertEquals(CommitmentPaymentAlerts.PAGE_CARDS, CommitmentPaymentAlerts.pageOf(listOf(card, "credit:BANK_A:4321#$today:$today")))
+        assertEquals(CommitmentPaymentAlerts.PAGE_OWED, CommitmentPaymentAlerts.pageOf(listOf(card, "user:gym:$today")))
+        assertEquals("nothing is not a card", CommitmentPaymentAlerts.PAGE_OWED, CommitmentPaymentAlerts.pageOf(emptyList()))
+    }
+
     private fun row(key: String, date: LocalDate, source: CommitmentDashboardSource = CommitmentDashboardSource.USER,
         status: CommitmentPaymentStatus = CommitmentPaymentStatus.UNPAID, amount: String = "250", accountKey: String? = null) =
         CommitmentDashboardRow(key, source, "name-$key", Money.of(amount, Currency.SAR), date, status, accountKey = accountKey)

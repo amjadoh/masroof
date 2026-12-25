@@ -1243,6 +1243,28 @@ class CommitmentsOverviewBuilderTest {
         assertEquals(Money.zero(Currency.SAR), overview.remaining)
     }
 
+    /** Regression: the riyals paid were compared with the dollars asked for as one number, so 1,000 riyals settled 1,000 dollars. */
+    @Test
+    fun aCardStatementIsPaidOnlyByPaymentsThatCoverItInItsOwnCurrency() {
+        fun status(due: Money, paid: Money, inRiyals: String? = null): CommitmentPaymentStatus {
+            val payment = transaction("payment-card", "Card payment", "1", Instant.parse("2026-08-01T10:00:00Z"),
+                FinancialTransactionType.CREDIT_CARD_PAYMENT, "card:${Bank.BANK_ALJAZIRA.id}:1234").copy(amount = paid)
+            return CommitmentsOverviewBuilder.build(salaryPeriod = period, commitments = emptyList(),
+                creditFacilities = CreditFacilitiesOverview(listOf(creditFacility(due, "1234")), emptyList(), Currency.SAR),
+                loansOverview = LoansOverview(emptyList(), null, Currency.SAR), transactions = listOf(payment), primaryCurrency = Currency.SAR,
+                sarEquivalents = inRiyals?.let { mapOf(payment.id to Money.of(it, Currency.SAR)) }.orEmpty(), zoneId = zone).rows.single().status
+        }
+        val dollars = Money.of("1000", Currency.USD)
+        assertEquals(CommitmentPaymentStatus.UNPAID, status(dollars, Money.of("1000", Currency.SAR)))
+        assertEquals(CommitmentPaymentStatus.PAID, status(dollars, Money.of("3750", Currency.SAR)))
+        assertEquals("paid in dollars", CommitmentPaymentStatus.PAID, status(dollars, dollars, inRiyals = "3750"))
+        assertEquals("no fixed rate", CommitmentPaymentStatus.UNPAID, status(Money.of("1000", Currency.EUR), Money.of("9000", Currency.SAR)))
+        assertEquals(CommitmentPaymentStatus.UNPAID, status(Money.of("1000", Currency.SAR), Money.of("999.99", Currency.SAR)))
+        assertEquals(CommitmentPaymentStatus.PAID, status(Money.of("1000", Currency.SAR), Money.of("1000", Currency.SAR)))
+        // Money whose worth in riyals is not known is not added as if it were riyals.
+        assertEquals(CommitmentPaymentStatus.UNPAID, status(Money.of("1000", Currency.SAR), dollars))
+    }
+
     private fun buildWith(commitments: List<Commitment>, transactions: List<FinancialTransaction>,
         history: List<FinancialTransaction> = emptyList()) = CommitmentsOverviewBuilder.build(
         salaryPeriod = period,

@@ -3,7 +3,10 @@ package com.baraa.masroof.application.dashboard
 import com.baraa.masroof.application.credit.CardDueReminders
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
+import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
 import com.baraa.masroof.domain.model.Bank
+import com.baraa.masroof.domain.model.FinancialTransaction
+import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.domain.period.FinancialPeriod
 import org.junit.Assert.assertEquals
@@ -104,6 +107,50 @@ class CardStatementDueTest {
         assertEquals(listOf(BigDecimal("300.00") to true), CardDueReminders.due(card, payBy).map { it.amount.setScale(2) to it.statement })
         assertEquals(listOf(BigDecimal("1450.00") to false), CardDueReminders.due(card, close).map { it.amount.setScale(2) to it.statement })
         assertEquals(0, CardDueReminders.due(card, today).size)
+    }
+
+    /** A card with no limit saved whose statement asks for [asked]; [paid] is what went into each of its cards since then, in riyals. */
+    private fun noLimit(asked: Money, vararg paid: String): CreditFacilitiesOverview {
+        val zero = SignedMoneyAmount.zero(Currency.SAR)
+        val rows = paid.mapIndexed { index, amount -> CreditCardDashboardRow(bank, "432${index + 1}", zero, zero, null, null, paymentsSinceStatement = money(amount)) }
+        val facility = CreditFacilityOverview(bank, rows.first(), rows.drop(1), StatementDueSnapshot(asked, issued, payBy), zero, zero, null, null, Currency.SAR)
+        return CreditFacilitiesOverview(listOf(facility), emptyList(), Currency.SAR)
+    }
+
+    /** What is still asked for among the commitments, and what he is reminded of on its day. */
+    private fun asked(card: CreditFacilitiesOverview): Pair<List<Money>, List<Money>> = card.withCompanionDues(emptyMap(), now, today).let { known ->
+        dues(known, "2026-11-01", "2026-12-01").map { it.amount } to
+            CardDueReminders.due(known.facilities, payBy).map { Money.of(it.amount, Currency.valueOf(it.currency)) }
+    }
+
+    /** Regression: any payment after a statement in dollars, even 50 riyals of 1,000 dollars, showed it as paid and its reminder stopped. */
+    @Test fun aStatementInAnotherCurrencyIsAskedForUntilThePaymentsCoverIt() {
+        val dollars = Money.of("1000", Currency.USD)
+        val whole = listOf(dollars) to listOf(dollars)
+        val nothing = emptyList<Money>() to emptyList<Money>()
+        assertEquals("nothing paid", whole, asked(noLimit(dollars, "0")))
+        assertEquals("50 riyals", whole, asked(noLimit(dollars, "50")))
+        assertEquals("as many riyals as dollars", whole, asked(noLimit(dollars, "1000")))
+        assertEquals("one halala less", whole, asked(noLimit(dollars, "3749.99")))
+        assertEquals("all of it", nothing, asked(noLimit(dollars, "3750")))
+        assertEquals("all of it, into two cards", nothing, asked(noLimit(dollars, "3000", "750")))
+        // The euro has no fixed rate, so nothing says that it was paid.
+        val euros = Money.of("1000", Currency.EUR)
+        assertEquals("no rate", listOf(euros) to listOf(euros), asked(noLimit(euros, "9000")))
+        // In riyals as before: the rest of it, then nothing.
+        assertEquals(listOf(money("250")) to listOf(money("250")), asked(noLimit(money("300"), "50")))
+        assertEquals(nothing, asked(noLimit(money("300"), "300")))
+    }
+
+    /** What went into the other card before the statement does not pay it: the shared due is counted from its own day. */
+    @Test fun aPaymentBeforeTheStatementInAnotherCurrencyDoesNotPayIt() {
+        val dollars = Money.of("1000", Currency.USD)
+        fun payment(id: String, at: Instant) = FinancialTransaction(id = id, type = FinancialTransactionType.CREDIT_CARD_PAYMENT, amount = money("4000"), occurredAt = at,
+            sourceContainerId = null, destinationContainerId = FinancialContainerIdFactory.cardId(bank, "4322"), merchant = null, counterparty = null,
+            categoryId = null, linkedParsedEventIds = emptyList())
+        fun after(vararg payments: FinancialTransaction) = asked(noLimit(dollars, "0", "4000").sharedDuesFromTheirStatement(payments.toList(), emptyMap(), now)).first
+        assertEquals(listOf(dollars), after(payment("before", issued.minusSeconds(86_400))))
+        assertEquals(emptyList<Money>(), after(payment("since", issued.plusSeconds(86_400))))
     }
 
     @Test

@@ -78,6 +78,10 @@ object CommitmentPaymentAlerts {
 
     private fun paymentOf(key: String): String = key.substringAfter(':')
 
+    /** The page for a notification about [payments] ([Alert.payment]), whatever it says about each of them. */
+    internal fun pageOf(payments: List<String>): String =
+        if (payments.isNotEmpty() && payments.all { it.startsWith(CreditFacilityOverview.DUE_PREFIX) }) PAGE_CARDS else PAGE_OWED
+
     /**
      * The alerts that hold on [today]. Money is counted in riyals only. A payment is short when the payments due up
      * to its date add up to more than what is available: its own account's balance when the payment is tied to an
@@ -259,9 +263,8 @@ object CommitmentPaymentAlerts {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, words.getString(R.string.payment_alert_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val cards = lines.all { it.said.kind == Kind.CARD_STATEMENT || it.said.kind == Kind.CARD_CLOSES }
         val intent = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_PAGE, if (cards) PAGE_CARDS else PAGE_OWED)
+            .putExtra(EXTRA_PAGE, pageOf(lines.map { it.said.payment }))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_masroof)

@@ -136,14 +136,17 @@ class TransactionSarEquivalentResolver(
      * statement takes exactly this. Any other currency still needs the message's own rate.
      */
     private fun peggedTopUp(tx: FinancialTransaction, primaryCurrency: Currency): SarEquivalentResolution? {
-        if (tx.amount.currency != Currency.USD) return null
-        val sar = ForeignPurchaseSarConverter.foreignToSar(tx.amount, USD_PEG, null, primaryCurrency) ?: return null
+        val sar = atThePeg(tx.amount, primaryCurrency) ?: return null
         return SarEquivalentResolution(sarAmount = sar, exchangeRate = USD_PEG, source = ExchangeRateSource.MARKET)
     }
 
-    private companion object {
+    internal companion object {
         /** Saudi riyals per US dollar: the official peg. */
-        val USD_PEG: java.math.BigDecimal = java.math.BigDecimal("3.75")
+        private val USD_PEG: java.math.BigDecimal = java.math.BigDecimal("3.75")
+
+        /** Dollars in riyals at the official peg. Null for any other currency: its rate is not a fixed one. */
+        fun atThePeg(amount: Money, target: Currency): Money? =
+            if (amount.currency != Currency.USD) null else ForeignPurchaseSarConverter.foreignToSar(amount, USD_PEG, null, target)
     }
 
     private fun persistedZoneIdByEventId(transactions: List<FinancialTransaction>): Map<String, String> {

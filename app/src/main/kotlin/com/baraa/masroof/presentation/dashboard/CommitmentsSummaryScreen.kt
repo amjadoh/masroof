@@ -29,11 +29,11 @@ import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
 import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.CommitmentMatchIssue
 import com.baraa.masroof.application.dashboard.CommitmentPaymentStatus
-import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.application.dashboard.LoanEndReason
 import com.baraa.masroof.application.dashboard.LoanOverview
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
 import com.baraa.masroof.application.dashboard.OwedGroup
+import com.baraa.masroof.application.dashboard.OwedStand
 import com.baraa.masroof.application.dashboard.PaidInPeriod
 import com.baraa.masroof.application.dashboard.aggregateRemainingBalance
 import com.baraa.masroof.application.dashboard.installmentsLeft
@@ -132,25 +132,26 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
     }
 }
 
-/** The cards that make up the section's figure, then a line and the ones that come after its day, then a line and what the figure leaves out. */
+/** The cards that make up the section's figure, then each kind it leaves out under a line that says why ([OwedStand]). */
 @Composable
 private fun <T> OwedInTurn(glance: MoneyAtAGlance?, items: List<T>, due: (T) -> CommitmentDue?, tile: @Composable (T) -> Unit) {
-    val until = glance?.owedUntil
     val today = LocalDate.now()
-    val (unsure, sure) = items.partition { item -> until != null && due(item)?.let { MoneyAtAGlance.isUnsure(it, today) } == true }
-    val (now, after) = sure.partition { item ->
-        val asked = due(item)
-        until == null || asked != null && (asked.state == DueState.OVERDUE || asked.dueDate?.isAfter(until) == false)
+    val stands = items.groupBy { glance?.standOf(due(it), today) ?: OwedStand.ASKED }
+    OwedStand.entries.forEach { stand ->
+        val here = stands[stand] ?: return@forEach
+        owedStandLine(stand, glance?.owedUntil)?.let { Quiet(it, Modifier.testTag("owed-" + stand.name.lowercase())) }
+        Tiles(here, tile)
     }
-    Tiles(now, tile)
-    if (after.isNotEmpty()) {
-        until?.let { Quiet(AppDigits.display(stringResource(R.string.owed_after, dayAndMonth(it))), Modifier.testTag("owed-after")) }
-        Tiles(after, tile)
-    }
-    if (unsure.isNotEmpty()) {
-        Quiet(stringResource(R.string.owed_unsure), Modifier.testTag("owed-unsure"))
-        Tiles(unsure, tile)
-    }
+}
+
+/** The words over the dues that stand outside the figure; null over the ones that are in it. */
+@Composable
+internal fun owedStandLine(stand: OwedStand, until: LocalDate?): String? = when (stand) {
+    OwedStand.ASKED -> null
+    OwedStand.AFTER -> until?.let { AppDigits.display(stringResource(R.string.owed_after, dayAndMonth(it))) }
+    OwedStand.UNDATED -> stringResource(R.string.owed_undated)
+    OwedStand.OTHER_CURRENCY -> stringResource(R.string.owed_other_currency)
+    OwedStand.UNSURE -> stringResource(R.string.owed_unsure)
 }
 
 @Composable

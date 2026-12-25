@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -33,7 +35,10 @@ import com.baraa.masroof.R
 import com.baraa.masroof.application.commitment.OwedItemActions
 import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
 import com.baraa.masroof.application.dashboard.CommitmentDue
+import com.baraa.masroof.application.dashboard.CreditFacilitiesOverview
 import com.baraa.masroof.application.dashboard.LoanMarkStore
+import com.baraa.masroof.core.money.Currency
+import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.presentation.common.AmountPrivacyIconButton
 import com.baraa.masroof.presentation.common.MasroofAppBar
 import com.baraa.masroof.presentation.common.MasroofFrame
@@ -91,7 +96,13 @@ class SummaryPagesTest {
     private val visa = Page("visa", 1) { CardsSummaryScreen(state, {}, {}, {}, emptyMap(), showBack = false) }
     private val owed = Page("owed", 2) { CommitmentsSummaryScreen(state, {}, {}, actions = actions, showBack = false) }
     private val accounts = Page("accounts", 0) { AccountsSummaryScreen(state, {}, {}) }
-    private val pages = listOf(home, visa, owed, accounts,
+    /** The page of the cards at one of its other kinds: with cards of that kind only, it opens at it. */
+    private fun cardsOf(name: String, keep: (CreditFacilitiesOverview) -> CreditFacilitiesOverview) = Page(name, 1) {
+        CardsSummaryScreen(state.copy(creditFacilities = keep(state.creditFacilities!!)), {}, {}, {}, emptyMap(), showBack = false)
+    }
+    private val mada = cardsOf("mada") { it.copy(facilities = emptyList(), prepaidCards = emptyList()) }
+    private val prepaid = cardsOf("prepaid") { it.copy(facilities = emptyList(), debitCards = emptyList()) }
+    private val pages = listOf(home, visa, mada, prepaid, owed, accounts,
         Page("account", 0) { AccountDetailScreen(state.ownedAccounts.first(), state, {}, {}) },
         Page("card", 1) { CardDetailScreen(state.creditFacilities!!.facilities.first().primary, state, {}, {}) },
         Page("loan", 2) { LoanDetailScreen(state.loansOverview!!.loans.first(), state, {}, {}, actions) })
@@ -187,6 +198,53 @@ class SummaryPagesTest {
         }
         // Alone and inside the period it is the figure itself, so it is not said twice.
         show(folded, page(with(visaDues.first()))) { assertEquals(0, nodes("visa-payments").size) }
+    }
+
+    /**
+     * Regression: dollars stood among the cards of a figure in riyals that does not count them, and what has no date stood under
+     * «بعد 29 ديسمبر». Each stands under its own words, and the figure is still the sum of what comes before them.
+     */
+    @Test fun whatTheFigureDoesNotCountStandsUnderWordsThatSayWhy() {
+        val upcoming = state.glance!!.upcoming
+        val card = upcoming.first { it.source == CommitmentDashboardSource.CREDIT_CARD }
+        val club = upcoming.first { it.source == CommitmentDashboardSource.USER }
+        val dollars = Money.of("70", Currency.USD)
+        val with = state.copy(glance = state.glance!!.copy(upcoming = upcoming + listOf(
+            card.copy(key = "credit:BANK_SAB:7001", amount = dollars), card.copy(key = "credit:BANK_SAB:7002", dueDate = null, daysUntil = null),
+            club.copy(key = "u-dollars", amount = dollars), club.copy(key = "u-undated", dueDate = null, daysUntil = null))))
+        show(folded, Page("visa", 1) { CardsSummaryScreen(with, {}, {}, {}, emptyMap(), showBack = false) }) {
+            val said = texts(nodes("visa-payments").single())
+            val figure = figure(nodes("owed-visa").single())
+            val counted = nodes("visa-payments-now").single().let(::texts).filter { "ر.س" in it }.map { it.substringBefore(' ').replace(",", "").let(::BigDecimal) }
+            assertEquals("$said", figure.toDouble(), counted.sumOf { it }.toDouble(), 0.001)
+            assertEquals("$said", 1, said.count { it == "بعملة ثانية، ومو محسوب فوق" })
+            assertEquals("$said", 1, said.count { it == "ما له موعد، ومو محسوب فوق" })
+            assertEquals("$said", 0, nodes("visa-payments-now").single().let(::texts).count { it == "بدون موعد محدد" || "70" in it })
+        }
+        show(folded, Page("owed", 2) { CommitmentsSummaryScreen(with, {}, {}, actions = actions, showBack = false) }) {
+            // A line, and the tiles from it to the next one.
+            val lines = (nodes("owed-after") + nodes("owed-undated") + nodes("owed-other_currency") + nodes("owed-unsure")).map { rect(it).top }
+            val tiles = nodes("owed-tile").map { rect(it).top to texts(it) }
+            fun under(tag: String) = rect(nodes(tag).first()).top.let { top -> tiles.filter { (at, _) -> at > top && lines.none { it > top && it < at } }.map { it.second } }
+            assertEquals("${under("owed-undated")}", 1, under("owed-undated").size)
+            assertTrue("${under("owed-other_currency")}", under("owed-other_currency").single().any { "70" in it })
+            assertTrue("${under("owed-after")}", under("owed-after").none { tile -> tile.any { it == "بدون موعد محدد" || it == "70" } })
+            val top = rect(nodes("owed-commitments").single()).bottom
+            val counted = nodes("owed-tile").filter { tile -> rect(tile).top.let { it >= top && it < lines.filter { line -> line > top }.min() } }
+            assertEquals(figure(nodes("owed-commitments").single()).toDouble(), counted.sumOf { figure(it) }.toDouble(), 0.001)
+        }
+    }
+
+    /** Regression: with a large font what a face says at the end of its line took the line, and the words over the figure broke letter by letter. */
+    @Test fun theWordsOverAFigureStayOnOneLine() {
+        for (font in listOf(1f, 1.3f, 2f)) for ((page, face) in listOf(mada to "debit-face", prepaid to "prepaid-face", accounts to "account-face")) show(folded.copy(font = font), page) {
+            assertTrue(nodes(face).isNotEmpty())
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag(face)), useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+                val results = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+                results.forEach { assertEquals("${page.name} $font ${it.layoutInput.text}", 1, it.lineCount) }
+            }
+        }
     }
 
     /** Regression: a period that is over said what is owed by its last day and called paid things late. */

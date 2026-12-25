@@ -128,6 +128,8 @@
     <string name="owed_page_title">الالتزامات والقروض</string>
     <string name="owed_after">بعد %1$s</string>
     <string name="owed_unsure">مشكوك، ومو محسوب فوق</string>
+    <string name="owed_undated">ما له موعد، ومو محسوب فوق</string>
+    <string name="owed_other_currency">بعملة ثانية، ومو محسوب فوق</string>
     <string name="loan_inside_account">محسوب مع الحساب</string>
     <string name="loan_paid_seen">المدفوع المسجل</string>
     <string name="settings_with_waiting">الإعدادات، %1$d تنتظر موافقتك</string>

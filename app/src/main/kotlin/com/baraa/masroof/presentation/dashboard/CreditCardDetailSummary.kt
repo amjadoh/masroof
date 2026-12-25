@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.CreditFacilityOverview
+import com.baraa.masroof.application.dashboard.covers
 import com.baraa.masroof.application.dashboard.statementDueFor
 import com.baraa.masroof.ui.glance.GlanceCardFace
 import com.baraa.masroof.ui.glance.GlanceCardStat
@@ -44,7 +45,7 @@ internal fun CreditCardFace(
     val own = facility?.takeIf { it.primaryLast4 == row.last4 }
     // Its own statement stands on it only while it is recent and not paid: nothing takes a paid one off it.
     val statement = if (facility != null && own == null) row.statementDueFor(null)?.takeIf {
-        it.dueDate?.isBefore(LocalDate.now().minusDays(STATEMENT_ON_FACE_DAYS)) == false && row.paymentsSinceStatement.amount < it.amount.amount
+        it.dueDate?.isBefore(LocalDate.now().minusDays(STATEMENT_ON_FACE_DAYS)) == false && !row.paymentsSinceStatement.covers(it.amount)
     } else row.statementDueFor(own)
     val due = own?.nextDueShown?.let { formatLocalizedMoney(it) } ?: statement?.amount?.let { formatLocalizedMoney(it) }
     val estimate = statement != null && statement === own?.beforeClose

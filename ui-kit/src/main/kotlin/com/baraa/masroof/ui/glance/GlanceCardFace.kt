@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -99,10 +100,14 @@ fun GlanceFace(
                 verticalArrangement = Arrangement.spacedBy(MasroofGlance.faceGap)) {
                 FaceHead(colours, bankId, text, action)
                 Column {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        MasroofFitText(text.headlineLabel, MasroofGlance.caption, Modifier.weight(1f), colours.inkMuted)
-                        // Beside the label, not under the figures: a face with something to add is no taller than the others.
-                        text.footnote?.let { Text(it, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val most = maxWidth * FOOTNOTE_SHARE
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
+                            MasroofFitText(text.headlineLabel, MasroofGlance.caption, Modifier.weight(1f), colours.inkMuted)
+                            // Beside the label, not under the figures: a face with something to add is no taller than the others.
+                            // A long one gets smaller before it takes the room of the label.
+                            text.footnote?.let { MasroofFitText(it, MasroofGlance.caption, Modifier.widthIn(max = most), colours.inkMuted) }
+                        }
                     }
                     MasroofFitText(glanceMoney(text.headline, MasroofGlance.caption, colours.inkMuted), MasroofGlance.figureLarge, Modifier.fillMaxWidth(), colours.ink)
                 }
@@ -169,3 +174,6 @@ private fun FaceStats(colours: MasroofGlance.CardColours, stats: List<GlanceCard
 }
 
 private const val HINT_UNDER_FROM = 1.1f
+
+/** The most of its line that a face's footnote takes from the headline's label. */
+private const val FOOTNOTE_SHARE = 0.6f

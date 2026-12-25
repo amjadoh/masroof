@@ -111,6 +111,8 @@
     <string name="owed_page_title">Commitments and loans</string>
     <string name="owed_after">After %1$s</string>
     <string name="owed_unsure">Not certain, and not counted above</string>
+    <string name="owed_undated">No date, and not counted above</string>
+    <string name="owed_other_currency">In another currency, and not counted above</string>
     <string name="loan_inside_account">Counted with the account</string>
     <string name="loan_paid_seen">Paid on record</string>
     <string name="settings_with_waiting">Settings, %1$d waiting for your approval</string>

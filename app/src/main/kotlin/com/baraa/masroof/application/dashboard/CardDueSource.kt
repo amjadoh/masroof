@@ -33,10 +33,12 @@ internal fun CreditFacilitiesOverview.sharedDuesFromTheirStatement(
     sarEquivalents: Map<String, Money>,
     endExclusive: Instant,
 ): CreditFacilitiesOverview = copy(facilities = facilities.map { facility ->
-    val due = facility.facilityDue?.takeIf { facility.supplementaries.isNotEmpty() && it.amount.currency == facility.currency } ?: return@map facility
+    val due = facility.facilityDue?.takeIf { facility.supplementaries.isNotEmpty() } ?: return@map facility
     val paid = transactions.filter { facility.isPaymentToward(due, it) && it.occurredAt.isBefore(endExclusive) }
         .mapNotNull { if (it.amount.currency == facility.currency) it.amount else sarEquivalents[it.id] }
         .fold(Money.zero(facility.currency)) { total, amount -> total + amount }
+    // What is owed in all cannot be added up across two currencies; what was paid toward it is known.
+    if (due.amount.currency != facility.currency) return@map facility.copy(paidSinceDue = paid)
     val spent = facility.allCards.fold(BigDecimal.ZERO) { total, card ->
         total + CreditCardOverviewBuilder.netSpending(transactions, FinancialContainerIdFactory.cardId(card.bank, card.last4), due.updatedAt,
             endExclusive, facility.currency, sarEquivalents).amount
@@ -93,8 +95,8 @@ private fun CreditFacilityOverview.withItsStatementOnly(oldest: LocalDate, curre
     val passed = facilityDue?.dueDate?.isBefore(oldest) == true
     val unpaid = leftOfStatement() ?: return when {
         facilityDue == null -> this
-        // Asked for in another currency: what is left of it cannot be worked out, but a payment since then settled it.
-        allCards.any { it.paymentsSinceStatement.amount.signum() > 0 } -> copy(statementLeft = money(BigDecimal.ZERO))
+        // Asked for in another currency: it stands whole until what was paid since then covers all of it.
+        money(paidSinceStatement()).covers(facilityDue.amount) -> copy(statementLeft = money(BigDecimal.ZERO))
         passed && current -> copy(facilityDue = null, currentOwed = null)
         else -> this
     }
@@ -110,8 +112,20 @@ private fun CreditFacilityOverview.withItsStatementOnly(oldest: LocalDate, curre
 /** What the last statement asks for less every payment since it; null when none is known in the card's currency. */
 private fun CreditFacilityOverview.leftOfStatement(): BigDecimal? {
     val asked = facilityDue?.amount?.takeIf { it.currency == currency } ?: return null
-    val paid = paidSinceDue?.amount ?: allCards.fold(BigDecimal.ZERO) { total, card -> total + card.paymentsSinceStatement.amount }
-    return (asked.amount - paid).max(BigDecimal.ZERO)
+    return (asked.amount - paidSinceStatement()).max(BigDecimal.ZERO)
+}
+
+/** Every payment into any of its cards since the last statement, in the card's currency. */
+private fun CreditFacilityOverview.paidSinceStatement(): BigDecimal =
+    paidSinceDue?.amount ?: allCards.fold(BigDecimal.ZERO) { total, card -> total + card.paymentsSinceStatement.amount }
+
+/**
+ * Whether this much paid covers [asked]. Two currencies are compared only at a rate that is fixed
+ * ([TransactionSarEquivalentResolver.atThePeg]); with none, nothing says it was settled, so it is still asked for.
+ */
+internal fun Money.covers(asked: Money): Boolean {
+    val due = if (asked.currency == currency) asked else TransactionSarEquivalentResolver.atThePeg(asked, currency) ?: return false
+    return amount >= due.amount
 }
 
 private fun CreditFacilityOverview.money(value: BigDecimal) = Money(value.setScale(Money.SCALE), currency)

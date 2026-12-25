@@ -22,11 +22,11 @@ import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
 import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.DebitCardOverview
-import com.baraa.masroof.application.dashboard.DueState
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
 import com.baraa.masroof.application.dashboard.OwedGroup
+import com.baraa.masroof.application.dashboard.OwedStand
 import com.baraa.masroof.application.dashboard.paidInPeriod
-import com.baraa.masroof.application.locale.AppDigits
+import java.time.LocalDate
 import com.baraa.masroof.presentation.common.MasroofCard
 import com.baraa.masroof.ui.glance.GlanceDueTimeline
 import com.baraa.masroof.ui.theme.MasroofGlance
@@ -263,21 +263,21 @@ fun CardsSummaryScreen(
 }
 
 /**
- * Every payment the figure over them adds up, beside its day, then the ones after it, the rows of «مواعيد السداد» on the home page. One
- * payment alone is already that figure, and its day is on the card's own face; alone after that day, it is not in the figure, and that is said.
+ * Every payment the figure over them adds up, beside its day, then each kind it leaves out under a line that says why ([OwedStand]), the rows
+ * of «مواعيد السداد» on the home page. One payment alone in the figure is already that figure, and its day is on the card's own face.
  */
 @Composable
 private fun CardPayments(glance: MoneyAtAGlance, onOpen: (CommitmentDue) -> Unit) {
-    val until = glance.owedUntil ?: return
+    val today = LocalDate.now()
     val dues = glance.upcoming.filter { OwedGroup.of(it.source) == OwedGroup.VISA }
-    val (now, after) = dues.partition { it.state == DueState.OVERDUE || it.dueDate?.isAfter(until) == false }
-    if (now.size < 2 && after.isEmpty()) return
+    val stands = dues.groupBy { glance.standOf(it, today) ?: OwedStand.ASKED }
+    if (dues.size < 2 && stands.keys.all { it == OwedStand.ASKED }) return
     MasroofCard(Modifier.testTag("visa-payments")) {
-        if (now.isNotEmpty()) GlanceDueTimeline(now.map { dueShape(it) }, Modifier.testTag("visa-payments-now"),
-            onOpen = { row -> now.firstOrNull { it.key == row.key }?.let(onOpen) })
-        if (after.isNotEmpty()) {
-            Text(AppDigits.display(stringResource(R.string.owed_after, dayAndMonth(until))), style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            GlanceDueTimeline(after.map { dueShape(it) }, onOpen = { row -> after.firstOrNull { it.key == row.key }?.let(onOpen) })
+        OwedStand.entries.forEach { stand ->
+            val here = stands[stand] ?: return@forEach
+            owedStandLine(stand, glance.owedUntil)?.let { Text(it, style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            GlanceDueTimeline(here.map { dueShape(it) }, Modifier.testTag(if (stand == OwedStand.ASKED) "visa-payments-now" else "visa-payments-" + stand.name.lowercase()),
+                onOpen = { row -> here.firstOrNull { it.key == row.key }?.let(onOpen) })
         }
     }
 }

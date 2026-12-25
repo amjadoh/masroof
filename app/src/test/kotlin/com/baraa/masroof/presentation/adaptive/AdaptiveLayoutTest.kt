@@ -149,7 +149,11 @@ class AdaptiveLayoutTest {
 
     /** The owner's words: the most important on the home without scrolling a lot. */
     @Test fun theFoldedHomeIsAboutOneScreen() = show(folded) {
-        assertTrue("${bounds("home-owed")} ${bounds("page")}", bounds("home-owed").bottom <= bounds("page").bottom)
+        val page = bounds("page")
+        assertTrue("${bounds("home-owed")} $page", bounds("home-owed").bottom <= page.bottom)
+        // The nearest payment starts in sight, and a small pull shows the rest of it.
+        val nearest = bounds("home-upcoming-card")
+        assertTrue("$nearest $page", nearest.top < page.bottom && nearest.bottom <= page.bottom + 72 * DENSITY)
     }
 
     @Test fun theCountStandsBesideTheTabIconAndNeverOverIt() = windows.forEach { window ->
