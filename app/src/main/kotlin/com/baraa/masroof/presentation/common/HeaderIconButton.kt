@@ -10,12 +10,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.max
 import com.baraa.masroof.R
 import com.baraa.masroof.application.locale.AppDigits
@@ -29,16 +31,23 @@ import com.baraa.masroof.ui.theme.MasroofThemeExtras
 @Composable
 internal fun HeaderIconButton(icon: ImageVector, description: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MasroofThemeExtras.extendedColors
-    // As wide as its line is high, so one digit stays in a circle at any font size.
-    val badge = max(MasroofReference.notificationBadge, with(LocalDensity.current) { MasroofReference.notificationCount.lineHeight.toDp() })
     Box(modifier.size(MasroofReference.iconButton)) {
         Surface(onClick = onClick, modifier = Modifier.matchParentSize(),
             shape = MasroofShapes.small, border = BorderStroke(MasroofSpacing.borderWidth, colors.cardBorder)) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(MasroofReference.icon)) }
         }
-        if (count > 0) Surface(modifier = Modifier.align(Alignment.TopEnd)
-            .offset(x = MasroofReference.notificationOffsetX, y = MasroofReference.notificationOffsetY)
-            .defaultMinSize(badge, badge), shape = MasroofShapes.extraLarge,
+        if (count > 0) CountBadge(count, Modifier.align(Alignment.TopEnd).offset(x = MasroofReference.notificationOffsetX, y = MasroofReference.notificationOffsetY))
+    }
+}
+
+/** As wide as its line is high, so one digit stays in a circle. It grows with the owner's font only so far: the icon under it does not grow. */
+@Composable
+private fun CountBadge(count: Int, modifier: Modifier) {
+    val colors = MasroofThemeExtras.extendedColors
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(BADGE_FONT_SCALE_MAX))) {
+        val side = max(MasroofReference.notificationBadge, with(LocalDensity.current) { MasroofReference.notificationCount.lineHeight.toDp() })
+        Surface(modifier = modifier.defaultMinSize(side, side), shape = MasroofShapes.extraLarge,
             color = colors.liability, contentColor = if (MaterialTheme.colorScheme.background == MasroofDarkColors.Background)
                 colors.liabilitySoft else MaterialTheme.colorScheme.surface) {
             Box(contentAlignment = Alignment.Center) {
@@ -48,6 +57,8 @@ internal fun HeaderIconButton(icon: ImageVector, description: String, count: Int
         }
     }
 }
+
+private const val BADGE_FONT_SCALE_MAX = 1.3f
 
 /** Settings from any page. The count is what waits for approval there. */
 @Composable
