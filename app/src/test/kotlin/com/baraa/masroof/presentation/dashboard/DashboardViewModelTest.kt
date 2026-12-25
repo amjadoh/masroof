@@ -155,6 +155,31 @@ class DashboardViewModelTest {
         assertEquals(Money.of("140.00", Currency.SAR), vm.uiState.value.summary!!.spendingGross)
     }
 
+    /** Regression: a correction of last month did not reach the comparison on the home page until the app was opened again. */
+    @Test
+    fun lastMonthIsReadAgainAfterACorrectionAndOnlyOnceForEachLoad() = runTest {
+        val previous = previousPeriod
+        val loader = FakeLoader()
+        loader.put(currentPeriod, overview(currentPeriod, spending = "100.00"))
+        loader.put(previous, overview(previous, spending = "50.00"))
+        val signal = MaintenanceCompletionSignal()
+        val vm = viewModel(loader, maintenanceCompletions = signal.completions)
+        vm.refresh()
+        advanceUntilIdle()
+        vm.loadPreviousTotals()
+        advanceUntilIdle()
+        vm.loadPreviousTotals()
+        advanceUntilIdle()
+        assertEquals("asked again with nothing new", 1, loader.calls.count { it == previous })
+
+        signal.notifyCompleted()
+        advanceUntilIdle()
+        vm.loadPreviousTotals()
+        advanceUntilIdle()
+        assertEquals("last month was corrected too", 2, loader.calls.count { it == previous })
+        assertEquals(currentPeriod, vm.uiState.value.previousTotals?.forPeriod)
+    }
+
     @Test
     fun refreshCompletingAfterOpeningDetail_keepsTheUsersNewSelection() = runTest {
         val loader=FakeLoader()

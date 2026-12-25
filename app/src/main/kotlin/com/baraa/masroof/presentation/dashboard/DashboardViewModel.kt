@@ -661,6 +661,8 @@ class DashboardViewModel(
     }
 
     private var previousTotalsJob: Job? = null
+    /** The load whose data the comparison was last asked with: a newer one may have corrected last month too. */
+    private var previousTotalsLoad: Job? = null
 
     /**
      * Last month's in and out, for the comparison line on Home. Asked for by the Home screen once a period has loaded, so it never
@@ -668,7 +670,8 @@ class DashboardViewModel(
      */
     fun loadPreviousTotals() {
         val period = _uiState.value.period ?: return
-        if (_uiState.value.previousTotals?.forPeriod == period) return
+        if (_uiState.value.previousTotals?.forPeriod == period && previousTotalsLoad === loadJob) return
+        previousTotalsLoad = loadJob
         previousTotalsJob?.cancel()
         previousTotalsJob = viewModelScope.launch {
             try {
