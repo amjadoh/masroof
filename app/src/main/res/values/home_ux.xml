@@ -14,7 +14,7 @@
     <string name="home_due_today">اليوم</string>
     <string name="home_due_tomorrow">غداً</string>
     <string name="home_due_no_date">بدون موعد محدد</string>
-    <string name="home_card_spent_cycle">مصروف الكشف</string>
+    <string name="home_card_spent_cycle">مصروف الفترة</string>
     <string name="home_card_available">المتاح</string>
     <string name="home_card_due">السداد</string>
     <string name="home_card_no_data">ينتظر أول رسالة من البنك</string>
