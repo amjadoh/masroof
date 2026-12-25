@@ -227,6 +227,18 @@ class AutoReviewPolicyTest {
         assertEquals(false, (decide("شراء عبر الانترنت\nالمبلغ: 60 SAR\nالاسترداد خلال 7 ايام") as AutoReviewDecision.Quiet).returned)
     }
 
+    /** Regression: a salary or a transfer from someone called «الاسترجاع» was marked given back, so it lowered the spending and was no income. */
+    @Test fun whatCameInIsIncomeWhateverItsSenderIsCalled() {
+        for (family in listOf(null, MessageFamily.UNKNOWN, MessageFamily.REFUND)) for (title in listOf("تم إيداع راتب 9000 ريال من شركة الاسترجاع للخدمات",
+            "إيداع راتبك من شركة الاسترداد", "حوالة واردة من مؤسسة الاسترجاع", "حوالة محلية واردة من مؤسسة الاسترجاع", "Incoming transfer from TEST REFUND EST", "Salary from TEST REFUND EST")) {
+            val came = decide("$title\nالمبلغ: 9000 SAR", family = family, amount = Money.of("9000", Currency.SAR)) as AutoReviewDecision.Quiet
+            assertEquals("$title $family", true, came.incoming)
+            assertEquals("$title $family", false, came.returned)
+        }
+        for (title in listOf("استرجاع عملية انترنت", "عكس حوالة واردة", "استرجاع مراتب", "إيداع استرجاع مراتب"))
+            assertTrue(title, (decide("$title\nالمبلغ: 90 SAR") as AutoReviewDecision.Quiet).returned)
+    }
+
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
     @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
         assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)

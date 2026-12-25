@@ -204,8 +204,13 @@ object AutoReviewPolicy {
     private fun filledFromAccount(message: WaitingMessage, folded: String): Boolean = message.family.isUnread() &&
         fillsHisOwn(titleOf(folded)) && HIS_WALLET.none { titleOf(folded).contains(it) } && (message.accountPaid || FROM_ACCOUNT.any { folded.contains(it) })
 
-    private fun isReturned(family: MessageFamily?, folded: String): Boolean = family == MessageFamily.REFUND ||
-        (family == null || family !in MOVEMENT_FAMILIES) && titleOf(folded).let { title -> REFUND_WORDS.any { title.contains(it) } }
+    /** A salary or a transfer that came in is income (D-010): a refund's word after it is in the name of who sent it. */
+    private fun isReturned(family: MessageFamily?, folded: String): Boolean {
+        val title = titleOf(folded)
+        val back = title.findAnyOf(REFUND_WORDS)?.first
+        if (PAID_TO_HIM.find(title)?.let { back == null || it.range.first < back } == true) return false
+        return family == MessageFamily.REFUND || (family == null || family !in MOVEMENT_FAMILIES) && back != null
+    }
 
     private fun MessageFamily?.isUnread(): Boolean = this == null || this == MessageFamily.UNKNOWN
 
@@ -332,6 +337,8 @@ object AutoReviewPolicy {
     private val OWN_MOVE_WORDS = words("ايداع من بطاقة", "سحب من بطاقة ائتمانية", "بين حساباتك", "بين حساباتي", "between your accounts")
 
     private val REFUND_WORDS = words("استرداد", "استرجاع", "عكس", "refund", "reversal")
+    private val PAID_TO_HIM = Regex("(?<!\\p{L})(?:ال)?(?:راتب|رواتب)(?:ك|كم)?(?!\\p{L})|(?:حوال|تحويل)\\S* +(?:\\S+ +){0,2}وارد|\\b(?:salary|payroll)\\b|\\b(?:incoming|inward) +(?:\\S+ +)?transfer")
+
 
     /** "Receiving a payment" names a payment word too; receiving wins. */
     private val RECEIVED_WORDS = words("استلام", "received")
