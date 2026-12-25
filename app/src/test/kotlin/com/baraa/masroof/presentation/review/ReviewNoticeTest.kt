@@ -49,7 +49,7 @@ class ReviewNoticeTest {
 
     @Test fun whatDidNotGoThroughIsCounted() {
         list(ReviewNotice(ReviewOutcome.IGNORED, listOf(decided, decided.copy(id = "review:y")), failed = 1))
-        compose.onNodeWithText("تم تجاهل الرسايل (2)، وباقي 1 ما ضبطت").assertExists()
+        compose.onNodeWithText("تم تجاهل الرسايل (2). ما ضبطت: 1").assertExists()
     }
 
     @Test fun moneyThatCameInHasOneButtonThatSaysIncome() {

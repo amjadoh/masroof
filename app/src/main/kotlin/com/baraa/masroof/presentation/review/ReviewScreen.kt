@@ -151,7 +151,7 @@ internal fun ReviewListScreen(
     onNoticeShown: () -> Unit = {},
 ) {
     val snackbarHost = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
-    val said = state.notice?.let { reviewNoticeText(it) }.orEmpty()
+    val said = com.baraa.masroof.application.locale.AppDigits.display(state.notice?.let { reviewNoticeText(it) }.orEmpty())
     val undoLabel = stringResource(R.string.undo_action)
     LaunchedEffect(state.notice?.stamp) {
         val notice = state.notice ?: return@LaunchedEffect
