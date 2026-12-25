@@ -165,6 +165,19 @@ class OneFaceAndBankTapTest {
         assertEquals(listOf(InventedHome.glance().banks.first().bank.id), opened)
     }
 
+    /** Regression: «افتح الحسابات» under why a bank's balance is in doubt opened the accounts of every bank. */
+    @Test fun theDoubtOfABankOpensThatBank() {
+        val opened = mutableListOf<String>()
+        val bank = Bank("BANK_ALRAJHI")
+        val state = InventedHome.state()
+        assertEquals("the only bank in doubt", listOf(bank.id), state.glance!!.banks.filter { it.doubts.isNotEmpty() }.map { it.bank.id })
+        show { HomeCashCard(state, { opened += "all" }, { opened += it }, {}, {}, {}) }
+        compose.onAllNodesWithTag("home-doubt-mark", useUnmergedTree = true).onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("افتح الحسابات").onFirst().performClick()
+        assertEquals(listOf(bank.id), opened)
+    }
+
     @Test fun oneAccountOpensDirectly_severalAreListedAlone() {
         assertEquals("1002", openedAccount(accounts, sab.id, null)?.maskedNumber)
         assertNull(openedAccount(accounts, snb.id, null))
