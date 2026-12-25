@@ -59,6 +59,13 @@ fun MasroofItemMenu(name: String, items: List<MasroofMenuItem>, modifier: Modifi
 class UndoBar internal constructor(private val scope: CoroutineScope?, internal val host: SnackbarHostState, private val undoLabel: String) {
     private var shown: Job? = null
 
+    /** Says something is done where there is nothing to take back. */
+    fun say(message: String) {
+        val scope = scope ?: return
+        shown?.cancel()
+        shown = scope.launch { host.showSnackbar(com.baraa.masroof.application.locale.AppDigits.display(message)) }
+    }
+
     fun apply(message: String, choice: suspend () -> UndoChoice?) {
         val scope = scope ?: return
         scope.launch {

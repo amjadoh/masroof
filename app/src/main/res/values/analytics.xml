@@ -155,4 +155,5 @@
     <string name="lab_analysis_scope_short">يشمل المشتريات والسحب والحوالات الخارجية؛ الاستردادات مخصومة.</string>
     <string name="lab_analysis_quality_periods_reason">التوقع الخاص بك يحتاج 4 فترات راتب مكتملة.</string>
     <string name="lab_analysis_quality_purchase_days_reason">التوقع الخاص بك يحتاج 20 يومًا فيها مشتريات.</string>
+    <string name="lab_analysis_preferences_saved">انحفظ</string>
 </resources>

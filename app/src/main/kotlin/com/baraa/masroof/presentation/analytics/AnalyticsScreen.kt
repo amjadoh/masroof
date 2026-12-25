@@ -310,10 +310,18 @@ val LocalAnalyticsWorkflow = staticCompositionLocalOf<AnalyticsWorkflow?> { null
     }
 }
 
-@Composable private fun Preferences(workflow: AnalyticsWorkflow, state: AnalysisUiState, onBack: () -> Unit) {
+/** The switches not saved yet: folding the phone rebuilds the page, and what he turned must still be turned. */
+private fun switchesSaver(original: com.baraa.masroof.data.analytics.AnalysisPreferencesRow) = androidx.compose.runtime.saveable.listSaver(
+    save = { row: com.baraa.masroof.data.analytics.AnalysisPreferencesRow -> listOf(row.phone, row.budgetAlerts, row.paymentAlerts, row.dueAlerts) },
+    restore = { original.copy(phone = it[0], budgetAlerts = it[1], paymentAlerts = it[2], dueAlerts = it[3]) },
+)
+
+@Composable internal fun Preferences(workflow: AnalyticsWorkflow, state: AnalysisUiState, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val original = state.preferences
-    var draft by remember { mutableStateOf(original) }
+    var draft by rememberSaveable(stateSaver = switchesSaver(original)) { mutableStateOf(original) }
+    val bar = LocalUndoBar.current
+    val saved = stringResource(R.string.lab_analysis_preferences_saved)
     var budget by rememberSaveable { mutableStateOf(original.budget?.let { workflow.money(it).amount.toPlainString() }.orEmpty()) }
     var reminder by rememberSaveable { mutableStateOf(original.reminderDays.toString()) }
     var budgetInvalid by remember { mutableStateOf(false) }
@@ -363,7 +371,7 @@ val LocalAnalyticsWorkflow = staticCompositionLocalOf<AnalyticsWorkflow?> { null
                 if (!budgetInvalid && !daysInvalid) {
                     saving = true; failed = false
                     scope.launch {
-                        try { workflow.updatePreferences(draft.copy(budget = parsed.getOrNull(), reminderDays = requireNotNull(days))); onBack() }
+                        try { workflow.updatePreferences(draft.copy(budget = parsed.getOrNull(), reminderDays = requireNotNull(days))); bar.say(saved); onBack() }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (_: Exception) { failed = true } finally { saving = false }
                     }

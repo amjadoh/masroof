@@ -147,4 +147,5 @@
     <string name="lab_analysis_scope_short">Includes purchases, cash withdrawals and outgoing external transfers; refunds are deducted.</string>
     <string name="lab_analysis_quality_periods_reason">The personal model needs four complete salary periods before evaluation.</string>
     <string name="lab_analysis_quality_purchase_days_reason">The personal model needs 20 purchase days in the continuous history.</string>
+    <string name="lab_analysis_preferences_saved">Saved</string>
 </resources>
