@@ -239,6 +239,18 @@ class AutoReviewPolicyTest {
             assertTrue(title, (decide("$title\nالمبلغ: 90 SAR") as AutoReviewDecision.Quiet).returned)
     }
 
+    /** Regression: filling a shop's wallet, whose money buys from that shop only, left the spending. */
+    @Test fun fillingAShopsWalletIsStillSpending() {
+        for (title in listOf("شحن محفظة نون", "تم شحن محفظة نون بمبلغ 200 ريال", "شحن محفظة متجر تجريبي")) {
+            val shop = decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet
+            assertEquals(title, false, shop.incoming)
+            assertEquals(title, false, shop.ownMove)
+            assertEquals(title, false, shop.offAccount)
+        }
+        for (title in listOf("شحن محفظة", "شحن محفظة من حساب 1234", "شحن محفظة بمبلغ 200 ريال", "شحن محفظة مبلغ 200 ريال", "شحن محفظة عبر التطبيق", "شحن محفظة إلى 0000", "شحن محفظة برق"))
+            assertTrue(title, (decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).ownMove)
+    }
+
     /** Review finding: the largest number in the text was counted, so a balance line became the spending. */
     @Test fun aTitleWithoutADirectionIsMoneyInOnlyWhenTheTextSaysItArrived() {
         assertEquals(true, (decide("تحويل محلي\nالمبلغ: 300 SAR\nالى حسابك 1234") as AutoReviewDecision.Quiet).incoming)

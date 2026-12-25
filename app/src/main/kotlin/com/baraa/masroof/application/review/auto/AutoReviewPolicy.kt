@@ -184,13 +184,14 @@ object AutoReviewPolicy {
     /**
      * A card repayment or a financing installment the bank itself named settles a debt: the balance moves, but it is
      * not spending (the purchases on the card, and the installment due, already count). So does a bill to a finance company,
-     * whatever else could not be read. A wallet or a prepaid card that was filled still holds the owner's money.
+     * whatever else could not be read. A wallet or a prepaid card that was filled still holds the owner's money;
+     * a shop's own wallet does not, for what is in it buys from that shop only.
      */
     private fun isOwnMove(message: WaitingMessage, folded: String): Boolean {
         val title = titleOf(folded)
         return OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT || message.family == MessageFamily.CARD_TOP_UP ||
             message.family == MessageFamily.BILL_PAYMENT && FinanceCompanyPolicy.isFinanceCompany(title) ||
-            repaysACard(message, title) || message.family.isUnread() && fillsHisOwn(title)
+            repaysACard(message, title) || message.family.isUnread() && fills(title) && !FILLED_SHOP_WALLET.containsMatchIn(title)
     }
 
     /** «سداد بطاقة ائتمانية»: a title that settles the card itself, not a bill or a purchase paid with one. */
@@ -198,11 +199,11 @@ object AutoReviewPolicy {
         (message.family.isUnread() || message.family == MessageFamily.BILL_PAYMENT) && !message.debitCard &&
             CARD_REPAID.containsMatchIn(title) && NOT_A_CARD_REPAYMENT.none { title.contains(it) }
 
-    private fun fillsHisOwn(title: String): Boolean = FILLED.any { title.contains(it) } && HOLDS_MONEY.any { title.contains(it) }
+    private fun fills(title: String): Boolean = FILLED.any { title.contains(it) } && HOLDS_MONEY.any { title.contains(it) }
 
     /** Only the text says where the money of a filling came from; the wallet's own message of what arrived is not one. */
     private fun filledFromAccount(message: WaitingMessage, folded: String): Boolean = message.family.isUnread() &&
-        fillsHisOwn(titleOf(folded)) && HIS_WALLET.none { titleOf(folded).contains(it) } && (message.accountPaid || FROM_ACCOUNT.any { folded.contains(it) })
+        fills(titleOf(folded)) && HIS_WALLET.none { titleOf(folded).contains(it) } && (message.accountPaid || FROM_ACCOUNT.any { folded.contains(it) })
 
     /** A salary or a transfer that came in is income (D-010): a refund's word after it is in the name of who sent it. */
     private fun isReturned(family: MessageFamily?, folded: String): Boolean {
@@ -388,6 +389,13 @@ object AutoReviewPolicy {
     private val SHOP_WALLET by lazy {
         val own = words("الخاصة", "الخاص", "برق", "stc").joinToString("|") { Regex.escape(it) }
         Regex("(?<!\\p{L})" + Regex.escape(words("محفظة").single()) + " +(?!(?:$own)(?!\\p{L}))\\p{L}+")
+    }
+
+    /** The same in the title of a filling, where a word after «محفظة» may only say how much or from where. */
+    private val FILLED_SHOP_WALLET by lazy {
+        val notAShop = words("الخاصة", "الخاص", "برق", "stc", "من", "بمبلغ", "مبلغ", "بقيمة", "عبر", "الى", "في", "بنجاح", "الكترونية", "الالكترونية", "رقمية", "الرقمية", "ريال", "sar")
+            .joinToString("|") { Regex.escape(it) }
+        Regex("(?<!\\p{L})" + Regex.escape(words("محفظة").single()) + " +(?!(?:$notAShop)(?!\\p{L}))\\p{L}+")
     }
 
     private val MOVEMENT_WORDS = words("تحويل", "حوالة", "حواله", "شراء", "خصم", "سحب", "ايداع", "سداد", "دفع", "مدفوعات",
