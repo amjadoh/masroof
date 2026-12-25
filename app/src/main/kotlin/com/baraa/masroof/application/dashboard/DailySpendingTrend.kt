@@ -5,6 +5,7 @@ import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.domain.model.FinancialTransaction
 import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.period.FinancialPeriod
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import com.baraa.masroof.parsing.repository.ParsedEventRecord
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -156,7 +157,9 @@ object DailySpendingTrendBuilder {
             FinancialTransactionType.FEE ->
                 amount.amount.takeUnless { !includeFinancialOutflows && LoanRepaymentAttribution.isLoanRepayment(transaction, parsedRecordsById) }
 
-            FinancialTransactionType.LOAN_REPAYMENT,
+            // Paying a financing off is no spending, as on the home: the debt it closed was never income.
+            FinancialTransactionType.LOAN_REPAYMENT ->
+                amount.amount.takeIf { includeFinancialOutflows && !FinanceCompanyPolicy.isSettlement(transaction) }
             FinancialTransactionType.EXTERNAL_TRANSFER_OUT,
             FinancialTransactionType.CASH_WITHDRAWAL,
             -> amount.amount.takeIf { includeFinancialOutflows }

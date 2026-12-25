@@ -55,6 +55,23 @@ class DashboardSpendingTrendsTest {
         assertEquals(setOf("withdrawal", "installment"), selected.transactionIdsByDate[date])
     }
 
+    /** Regression: the home left a transfer that paid a financing off out of the month's spending, and «الصرف اليومي» counted it as an installment. */
+    @Test
+    fun payingAFinancingOffIsNoSpendingInTheOverallChartEither() {
+        val accountId = FinancialContainerIdFactory.accountId(bank, "1111")
+        val installment = transaction("installment", "1800", accountId).copy(type = FinancialTransactionType.LOAN_REPAYMENT)
+        val paidOff = transaction("paid-off", "9000", accountId).copy(type = FinancialTransactionType.LOAN_REPAYMENT,
+            categoryId = com.baraa.masroof.domain.rules.FinanceCompanyPolicy.SETTLEMENT)
+        val input = context(listOf(AccountRegistryEntry.forTest(bank, "1111")), listOf(installment, paidOff))
+        val result = DashboardSpendingTrendsBuilder.build(input, AccountsDashboardProjection.build(input),
+            CardsDashboardSection(CreditFacilitiesOverview(emptyList(), emptyList(), Currency.SAR), emptyMap(), emptyMap()))
+        assertEquals("1800.00", result.overall.totalSpending.amount.toPlainString())
+        assertEquals(setOf("installment"), result.overall.transactionIdsByDate[date])
+        // It left the account all the same, and the account's own chart says so.
+        assertEquals("10800.00", result.accounts.totalSpending.amount.toPlainString())
+        assertPartitions(result)
+    }
+
     @Test
     fun accountAndCardScopes_areBankQualified_andAggregateDistinctTransactions() {
         val accounts = listOf(AccountRegistryEntry.forTest(bank, "1111"), AccountRegistryEntry.forTest(otherBank, "1111"))
