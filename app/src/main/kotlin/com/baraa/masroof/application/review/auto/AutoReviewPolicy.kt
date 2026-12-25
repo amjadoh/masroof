@@ -192,7 +192,8 @@ object AutoReviewPolicy {
         val title = titleOf(folded)
         return OWN_MOVE_WORDS.any { title.contains(it) } || message.family in SETTLES_A_DEBT || message.family == MessageFamily.CARD_TOP_UP ||
             message.family == MessageFamily.BILL_PAYMENT && FinanceCompanyPolicy.isFinanceCompany(title) ||
-            repaysACard(message, title) || message.family.isUnread() && fills(title) && !FILLED_SHOP_WALLET.containsMatchIn(title)
+            repaysACard(message, title) || message.family.isUnread() && fills(title) &&
+            !FILLED_SHOP_WALLET.containsMatchIn(title) && !ENGLISH_SHOP_WALLET.containsMatchIn(title)
     }
 
     /** «سداد بطاقة ائتمانية»: a title that settles the card itself, not a bill or a purchase paid with one. */
@@ -400,6 +401,10 @@ object AutoReviewPolicy {
             .joinToString("|") { Regex.escape(it) }
         Regex("(?<!\\p{L})" + Regex.escape(words("محفظة").single()) + " +(?!(?:$notAShop)(?!\\p{L}))\\p{L}+")
     }
+
+    /** «Noon wallet top-up»: in English the shop comes before the wallet, and so may a word that names no shop. */
+    private val ENGLISH_SHOP_WALLET = Regex("\\b(?!(?:barq|stc|pay|your|my|the|a|an|to|of|for|from|into|in|up|topup|e|digital|electronic|mobile|online|" +
+        "successful|account|bank|card|prepaid|sar)\\b)[a-z]+(?: pay)? (?:e-)?wallet\\b")
 
     private val MOVEMENT_WORDS = words("تحويل", "حوالة", "حواله", "شراء", "خصم", "سحب", "ايداع", "سداد", "دفع", "مدفوعات",
         "استرداد", "استرجاع", "قسط", "راتب", "واردة", "صادرة", "purchase", "transfer", "debit", "credit", "deposit", "withdraw",

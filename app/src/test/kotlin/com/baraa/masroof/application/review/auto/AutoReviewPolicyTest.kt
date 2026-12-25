@@ -256,14 +256,16 @@ class AutoReviewPolicyTest {
 
     /** Regression: filling a shop's wallet, whose money buys from that shop only, left the spending. */
     @Test fun fillingAShopsWalletIsStillSpending() {
-        for (title in listOf("شحن محفظة نون", "تم شحن محفظة نون بمبلغ 200 ريال", "شحن محفظة متجر تجريبي")) {
+        for (title in listOf("شحن محفظة نون", "تم شحن محفظة نون بمبلغ 200 ريال", "شحن محفظة متجر تجريبي",
+            "Noon wallet top-up", "Top up Noon wallet", "Noon Pay wallet topup", "Noon e-wallet top-up")) {
             val shop = decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet
             assertEquals(title, false, shop.incoming)
             assertEquals(title, false, shop.ownMove)
             assertEquals(title, false, shop.offAccount)
         }
         for (title in listOf("شحن محفظة", "شحن محفظة من حساب 1234", "شحن محفظة بمبلغ 200 ريال", "شحن محفظة مبلغ 200 ريال", "شحن محفظة عبر التطبيق", "شحن محفظة إلى 0000", "شحن محفظة برق",
-            "شحن محفظة رقم 0000", "شحن محفظة لحساب 0000", "شحن محفظة اس تي سي", "شحن محفظة إس تي سي باي", "شحن محفظة barq"))
+            "شحن محفظة رقم 0000", "شحن محفظة لحساب 0000", "شحن محفظة اس تي سي", "شحن محفظة إس تي سي باي", "شحن محفظة barq",
+            "Wallet top-up", "Top up wallet", "Digital wallet top-up", "Your e-wallet top-up", "STC Pay wallet top-up", "Barq wallet topup"))
             assertTrue(title, (decide("$title\nالمبلغ: 200 SAR\nمن حساب 1234") as AutoReviewDecision.Quiet).ownMove)
     }
 
