@@ -134,7 +134,7 @@ fun SettingsDataBackupScreen(
             text = { Text(text) },
             confirmButton = {
                 TextButton(onClick = onClearBackupMessage) {
-                    Text(stringResource(R.string.settings_cancel))
+                    Text(stringResource(R.string.statement_close))
                 }
             },
         )
@@ -210,6 +210,10 @@ fun SettingsDataBackupScreen(
             OutlinedTextField(value = exportConfirmation, onValueChange = { exportConfirmation = it },
                 modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.reference_confirm_password)) },
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true)
+            if (exportConfirmation.isNotEmpty() && state.exportPassphrase != exportConfirmation) Text(stringResource(R.string.settings_passwords_differ),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.settings_password_forgotten_warning), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             com.baraa.masroof.presentation.common.MasroofButton(
                 onClick = { onRequestExport(); exportConfirmation = "" }, modifier = Modifier.fillMaxWidth(),
                 enabled = !state.exportingBackup && !state.importingBackup && !state.reparsingStored &&

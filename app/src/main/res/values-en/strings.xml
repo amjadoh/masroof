@@ -152,21 +152,21 @@
     <string name="settings_import_sms_title">Import bank SMS from phone</string>
     <string name="settings_import_sms_permission_denied">Enable SMS permission in system settings first</string>
     <string name="settings_export_subtitle">Save an encrypted copy to move to another phone</string>
-    <string name="settings_export_passphrase_label">Export passphrase</string>
+    <string name="settings_export_passphrase_label">Password</string>
     <string name="settings_export_passphrase_hint">Required to encrypt this backup. It is not stored in the file.</string>
     <string name="settings_import_subtitle">Replace current data with a saved copy</string>
-    <string name="settings_import_passphrase_label">Import passphrase</string>
-    <string name="settings_backup_passphrase_required">Enter a passphrase first</string>
+    <string name="settings_import_passphrase_label">Password</string>
+    <string name="settings_backup_passphrase_required">Enter the password first</string>
     <string name="settings_import_confirm_title">Import saved copy?</string>
     <string name="settings_import_confirm_body">This replaces all current app data. This cannot be undone.</string>
     <string name="settings_import_legacy_title">Older unencrypted backup</string>
-    <string name="settings_import_legacy_body">This file is an older unencrypted backup. Importing it replaces the current database. A passphrase is not required. Cancelling leaves your data unchanged.</string>
+    <string name="settings_import_legacy_body">This file is an older unencrypted backup. Importing it replaces the current database. A password is not required. Cancelling leaves your data unchanged.</string>
     <string name="settings_import_confirm_action">Import and replace</string>
     <string name="settings_export_success">Backup exported successfully</string>
     <string name="settings_export_failed">Could not export data</string>
     <string name="settings_import_failed">Could not import data</string>
     <string name="settings_import_invalid">Backup file is invalid or incompatible</string>
-    <string name="settings_import_auth_failed">The passphrase is wrong or the backup file is damaged</string>
+    <string name="settings_import_auth_failed">The password is wrong or the backup file is damaged</string>
     <string name="settings_updates_title">App update</string>
     <string name="settings_updates_hint">New versions come from your own server</string>
     <string name="settings_updates_source">A new version reaches you as a file in the deliveries. Tap it there: it installs over this one and your data stays as it is.</string>
@@ -555,7 +555,7 @@
     <string name="review_error_parsed_missing">Parsed data unavailable — try re-import</string>
     <string name="review_error_not_transfer">This transaction is not a transfer</string>
     <string name="startup_maintenance_blocked">Financial data could not be prepared safely. Retry before opening the financial summary.</string>
-    <string name="settings_export_reenter_passphrase">Export could not finish because the passphrase is no longer available. Enter it again and start a new export.</string>
+    <string name="settings_export_reenter_passphrase">Export could not finish because the password is no longer available. Enter it again and start a new export.</string>
     <string name="approved_daily_average">Average daily expenses</string>
     <string name="approved_available_balance">Recorded available balance</string>
     <string name="approved_due_amount">Amount due</string>
@@ -852,4 +852,6 @@
     <string name="settings_accounts_load_failed">Could not open your accounts and cards.</string>
     <string name="settings_load_failed">Could not read every setting, so something may be missing here.</string>
     <string name="settings_external_load_failed">Could not work out the amount. Close and try again.</string>
+    <string name="settings_passwords_differ">The two passwords are not the same</string>
+    <string name="settings_password_forgotten_warning">Keep this password: without it the backup cannot be opened, and nobody can recover it.</string>
 </resources>

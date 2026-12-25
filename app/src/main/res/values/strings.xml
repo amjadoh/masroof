@@ -157,21 +157,21 @@
     <string name="settings_import_sms_title">استيراد رسائل البنك من الهاتف</string>
     <string name="settings_import_sms_permission_denied">فعّل صلاحية الرسائل أولاً من الإعدادات</string>
     <string name="settings_export_subtitle">حفظ نسخة مشفرة لنقلها إلى جوال آخر</string>
-    <string name="settings_export_passphrase_label">عبارة مرور التصدير</string>
+    <string name="settings_export_passphrase_label">كلمة المرور</string>
     <string name="settings_export_passphrase_hint">مطلوبة لتشفير النسخة، ولا تُحفظ داخل الملف</string>
     <string name="settings_import_subtitle">استبدال البيانات الحالية بنسخة محفوظة</string>
-    <string name="settings_import_passphrase_label">عبارة مرور الاستيراد</string>
-    <string name="settings_backup_passphrase_required">أدخل عبارة المرور أولاً</string>
+    <string name="settings_import_passphrase_label">كلمة المرور</string>
+    <string name="settings_backup_passphrase_required">اكتب كلمة المرور أول</string>
     <string name="settings_import_confirm_title">استيراد نسخة محفوظة؟</string>
     <string name="settings_import_confirm_body">سيتم استبدال كل البيانات الحالية في التطبيق. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_import_legacy_title">نسخة قديمة غير مشفرة</string>
-    <string name="settings_import_legacy_body">هذا الملف نسخة احتياطية أقدم وغير مشفرة. استيراده يستبدل قاعدة البيانات الحالية. لا حاجة لعبارة مرور. الإلغاء يترك البيانات كما هي.</string>
+    <string name="settings_import_legacy_body">هذا الملف نسخة احتياطية أقدم وغير مشفرة. استيراده يستبدل قاعدة البيانات الحالية. لا حاجة لكلمة مرور. الإلغاء يترك البيانات كما هي.</string>
     <string name="settings_import_confirm_action">استيراد واستبدال</string>
     <string name="settings_export_success">تم تصدير النسخة بنجاح</string>
     <string name="settings_export_failed">تعذّر تصدير البيانات</string>
     <string name="settings_import_failed">تعذّر استيراد البيانات</string>
     <string name="settings_import_invalid">ملف النسخة غير صالح أو غير متوافق</string>
-    <string name="settings_import_auth_failed">عبارة المرور غير صحيحة أو ملف النسخة تالف</string>
+    <string name="settings_import_auth_failed">كلمة المرور غير صحيحة أو ملف النسخة تالف</string>
     <string name="settings_updates_title">تحديث التطبيق</string>
     <string name="settings_updates_hint">النسخ الجديدة توصلك من السيرفر</string>
     <string name="settings_updates_source">النسخة الجديدة توصلك ملف في «التسليمات». اضغط عليها هناك وتتركّب فوق هذي، وبياناتك تبقى مثل ما هي.</string>
@@ -567,7 +567,7 @@
     <string name="review_error_parsed_missing">بيانات التحليل غير متوفرة — جرّب إعادة الاستيراد</string>
     <string name="review_error_not_transfer">هذه الحركة ليست حوالة</string>
     <string name="startup_maintenance_blocked">تعذر تجهيز البيانات المالية بأمان. أعد المحاولة قبل عرض الملخص المالي.</string>
-    <string name="settings_export_reenter_passphrase">تعذّر إكمال التصدير لأن عبارة المرور لم تعد متاحة. أدخلها مجددًا وابدأ التصدير مرة أخرى.</string>
+    <string name="settings_export_reenter_passphrase">تعذّر إكمال التصدير لأن كلمة المرور لم تعد متاحة. أدخلها مجددًا وابدأ التصدير مرة أخرى.</string>
     <string name="approved_daily_average">متوسط المصاريف اليومية</string>
     <string name="approved_available_balance">الرصيد المتاح المسجل</string>
     <string name="approved_due_amount">المبلغ المستحق</string>
@@ -888,4 +888,6 @@
     <string name="settings_accounts_load_failed">ما قدرت أفتح حساباتك وبطاقاتك.</string>
     <string name="settings_load_failed">ما قدرت أقرا الإعدادات كلها، فممكن فيه شي ناقص هنا.</string>
     <string name="settings_external_load_failed">ما قدرت أحسب المبلغ. اقفل وجرّب مرة ثانية.</string>
+    <string name="settings_passwords_differ">الكلمتين مو نفس بعض</string>
+    <string name="settings_password_forgotten_warning">احفظ كلمة المرور عندك: لو نسيتها ما تنفتح النسخة، وما أحد يقدر يرجّعها.</string>
 </resources>
