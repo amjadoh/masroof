@@ -546,13 +546,25 @@
   - القاعدة: حوالة خارجية طرفها الثاني اسم المالك (اسم كتبه بنكين على تحويل بين حساباته) تحويل لنفسه، ولو جنبها مبلغ وصل حساب ثاني له خلال يوم وما يناسبها غيره فهم حركة وحدة. المبلغ المتساوي لحاله ما يثبت شي. وفي الكشف: الاسم بعد رمز بنك ثاني هو المرسل، وأي مكان ثاني ممكن يكون المستلم. و«إيداع من بطاقة ائتمان» دين مو دخل.
   - الاختبارات: `OwnAccountFromHolderTest.aTransferInTheOwnersNameAndTheMoneyThatArrivedAreOneMoveOfHisAndUndoPartsThem` و`aTransferInHisNameAloneIsHisButNotWhenSomeoneElseCarriesTheNameOrTwoFit`، و`StatementPlannerTest.cashFromHisCardIsOneMoveOfHisWithOrWithoutTheCardsStatement` و`moneyHeSentHimselfIsKnownByHisNameAfterTheSendingBanksCode`، و`StatementUploadsTest.cashFromHisCardAnOlderVersionWroteAsIncomeIsHisOwnMoneyAndTheUploadStillTakesItBack`.
 
+### نفس الرقم في كل مكان (0.5.1)
+
+- **المصروف برا رقم، وجوا رقم ثاني.**
+  - السبب: الرئيسية تاخذ من `MonthFlow`، والصفحة تجمع لحالها من حركات الحساب.
+  - القاعدة: `MonthFlow` يشيل بنوده والمجموع جمعها، وأي صفحة تعرض بنوده وما تجمع من عندها. واللي ما ينحسب سطره لحاله.
+  - الاختبارات: `MonthFlowTest` و`SummaryPagesTest`، ورسم الصرف: `DashboardSpendingTrendsTest.payingAFinancingOffIsNoSpendingInTheOverallChartEither`.
+- **المشكوك انحسب بعكس معناه: استرجاع صار دخل، وسداد بطاقة صار صرف مرتين.**
+  - القاعدة: المشكوك يمشي على نفس قاعدة الحركة لو انقرت: يرجع = ينقّص الصرف، وسداد البطاقة وشحن المحفظة = فلوسه تحركت بس، ورسوم الفيزا وكاشها على البطاقة.
+  - الاختبارات: `AutoReviewPolicyTest` و`AutoReviewWorkflowTest.aDoubtfulReturnAndACardRepaymentAreCountedAsWhatTheyAre`.
+- **رجع عن تصحيح، والنسخة الجاية سوّته من جديد.**
+  - القاعدة: كل تصحيح لحاله يحمل رقم `UPDATE_CHANGES_VERSION` اللي جابه، ويقارنه مع `update_went_back`. ونسخة الرجوع تنحفظ قبل أول كتابة في الدفتر.
+  - الاختبارات: `StatementUploadsTest.aCorrectionHeWentBackFromIsNotMadeAgainByALaterVersion` و`theLedgerIsKeptBeforeAnUploadThatWasCutIsFinished`.
+
 ## أغلاط معروفة وباقية (ما عليها إصلاح للحين)
 
 كل واحد منها يحتاج إصلاح واختبار رجوع قبل ما يتشال من هنا.
 
 - التراجع عن قراءة مشكوكة وحدة يرجّع كل الرسايل اللي بنفس صيغتها لقائمة التصحيح، ومبالغها تطلع من الأرقام لين تتصحح.
 - رسوم عادية من حساب في بنك التمويل خلال شهر من سداد زايد ممكن تنحسب «داخل التمويل» وما تدخل الخرج.
-- الرئيسية تطرح حوالة سداد التمويل من خرج الشهر، وشاشات ثانية (ملخص الحسابات، الرسوم) تحسبها قسط، فرقم «المصروف» ممكن يختلف بينها.
 
 - الحوالة اللي ما فيها حساب مصدر تنحط على الحساب الرئيسي، حتى لو طلعت من حساب ثاني للمالك في نفس البنك (الرسالة ما تقول، فما فيه دليل يفرّق).
 - الحوالة الواردة الداخلية من الأهلي تنحط على حساب المرسل.
