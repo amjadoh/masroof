@@ -123,6 +123,7 @@ fun SettingsRoute(
     CompositionLocalProvider(LocalSettingsBankNames provides state.bankCatalog?.banks.orEmpty().mapNotNull { bank ->
         bank.displayName?.let { bank.bankId to it }
     }.toMap()) {
+    if (destination == SettingsDestination.Hub) androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.loadActiveSchedules() }
     when (val current = destination) {
         SettingsDestination.Hub -> SettingsHubScreen(
             state = state,
@@ -199,7 +200,7 @@ fun SettingsRoute(
             onListTabChange = viewModel::setCommitmentsListTab,
             onToggle = { viewModel.toggleCommitmentActive(it.id) },
             onDelete = { viewModel.deleteCommitment(it.id) },
-            schedules = { SettingsPaymentSchedulesSection(state.followedAccounts) },
+            schedules = { SettingsPaymentSchedulesSection(state.followedAccounts, onChanged = viewModel::loadActiveSchedules) },
         )
 
         is SettingsDestination.CommitmentDetail -> {

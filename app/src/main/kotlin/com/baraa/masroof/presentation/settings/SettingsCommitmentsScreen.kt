@@ -73,6 +73,8 @@ fun SettingsCommitmentsScreen(
                         CommitmentsListTab.DISABLED -> state.disabledCommitments
                         CommitmentsListTab.RECORD -> emptyList()
                     }
+                    // The payment schedules above are active commitments: "none" under them would be wrong.
+                    if (commitments.isEmpty() && state.commitmentsListTab == CommitmentsListTab.ACTIVE && state.activeSchedules > 0) return@Column
                     if (commitments.isEmpty()) {
                         Text(
                             when (state.commitmentsListTab) {

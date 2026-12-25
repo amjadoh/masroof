@@ -62,6 +62,7 @@ fun AccountDetailScreen(
                 chartKey = "account:${account.bank.id}:${account.maskedNumber}",
                 balance = account.balance,
                 bankId = account.bank.id,
+                canSetBalance = balanceCheck != null,
             )
         }
 
@@ -70,7 +71,8 @@ fun AccountDetailScreen(
             com.baraa.masroof.presentation.common.MasroofOutlinedButton(
                 onClick = { open = true },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth().testTag("account-balance-check"),
-            ) { com.baraa.masroof.presentation.common.MasroofText(androidx.compose.ui.res.stringResource(com.baraa.masroof.R.string.balance_check_action)) }
+            ) { com.baraa.masroof.presentation.common.MasroofText(androidx.compose.ui.res.stringResource(
+                if (account.balance == null) com.baraa.masroof.R.string.balance_set_action else com.baraa.masroof.R.string.balance_check_action)) }
             if (open) {
                 AccountBalanceCheckDialog(
                     accountLabel = title,

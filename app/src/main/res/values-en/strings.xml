@@ -853,4 +853,6 @@
     <string name="settings_passwords_differ">The two passwords are not the same</string>
     <string name="settings_password_forgotten_warning">Keep this password: without it the backup cannot be opened, and nobody can recover it.</string>
     <string name="settings_nothing_here">Nothing here</string>
+    <string name="dashboard_account_balance_unset_here">This account has no balance yet. Type it with the "Set the balance" button below, and it goes on from there.</string>
+    <string name="balance_set_action">Set the balance</string>
 </resources>

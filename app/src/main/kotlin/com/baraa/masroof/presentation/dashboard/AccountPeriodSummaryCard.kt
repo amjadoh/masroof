@@ -19,12 +19,18 @@ import com.baraa.masroof.ui.theme.*
 @Composable
 fun AccountPeriodSummaryCard(summary: CurrentAccountSummary, modifier: Modifier = Modifier, title: String = "",
     trend: DailySpendingTrend? = null, chartKey: String = "account",
-    balance: com.baraa.masroof.application.dashboard.AccountBalance? = null, bankId: String? = null) {
+    balance: com.baraa.masroof.application.dashboard.AccountBalance? = null, bankId: String? = null,
+    /** The page has the button that sets a missing balance, so the card points at it. */
+    canSetBalance: Boolean = false) {
     val colors = MasroofThemeExtras.extendedColors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         MasroofCard {
             MasroofGuidanceLabel(stringResource(R.string.account_balance_how), stringResource(
-                if (balance != null) R.string.dashboard_account_balance_live_hint else R.string.dashboard_account_balance_unset_hint))
+                when {
+                    balance != null -> R.string.dashboard_account_balance_live_hint
+                    canSetBalance -> R.string.dashboard_account_balance_unset_here
+                    else -> R.string.dashboard_account_balance_unset_hint
+                }))
             MasroofDetailRow(stringResource(R.string.dashboard_remaining_title), formatLocalizedMoney(summary.cashPosition().remaining),
                 guidance = stringResource(R.string.dashboard_account_remaining_calculated_hint))
         }

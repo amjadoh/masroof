@@ -15,6 +15,7 @@ fun settingsViewModelFactory(
         SettingsViewModel(
             messagePatternsWorkflow = container.messagePatternsWorkflow,
             askingPatterns = { container.autoReviewReader.needsYou().askingFormats },
+            activeSchedules = { container.paymentScheduleBook.activeCount(java.time.LocalDate.now()) },
             autoReview = container.autoReviewReader,
             olderLedger = { container.olderLedger()?.let { OlderLedgerUi(it.keptAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate(), it.movementsSince) } },
             returnToOldLedger = container::returnToLedgerBeforeCorrection,

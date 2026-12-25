@@ -103,7 +103,7 @@ internal fun SettingsHubScreen(
             HubEntry(0, stringResource(R.string.settings_banks_title), stringResource(R.string.settings_banks_subtitle), MasroofIcons.moneyMovement,
                 "bank account card loan حساب بطاقة بنك قرض تمويل رصيد مدى فيزا " + bankNames, onOpenBanks),
             HubEntry(0, stringResource(R.string.settings_commitments_section),
-                stringResource(R.string.settings_commitments_hub_subtitle, state.activeCommitments.size, state.disabledCommitments.size),
+                stringResource(R.string.settings_commitments_hub_subtitle, state.activeCommitments.size + state.activeSchedules, state.disabledCommitments.size),
                 MasroofIcons.calendar, "commitment installment tamara tabby التزام قسط أقساط موعد دفعات اشتراك تمارا تابي", onOpenCommitments),
             HubEntry(0, stringResource(R.string.settings_purchase_limit_title), stringResource(R.string.settings_purchase_limit_subtitle),
                 MasroofIcons.analysis, "limit alert budget حد تنبيه شراء ميزانية صرف", onOpenPurchaseLimit),

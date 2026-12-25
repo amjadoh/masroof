@@ -42,6 +42,9 @@ class PaymentScheduleBook(
         return PaymentSchedules.states(live, movements, zoneId, since, today)
     }
 
+    /** How many schedules still have something to pay, as the commitments page lists them. */
+    suspend fun activeCount(today: LocalDate): Int = states(today).filter { !it.paid && !it.unseen }.distinctBy { it.schedule.id }.size
+
     /**
      * Schedules whose every payment is proven paid (a recorded movement, or the user's «انخصمت») and that ended before
      * [before], newest first. A payment only taken as settled because it is old proves nothing, so it keeps its schedule out.

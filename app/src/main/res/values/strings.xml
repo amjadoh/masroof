@@ -889,4 +889,6 @@
     <string name="settings_passwords_differ">الكلمتين مو نفس بعض</string>
     <string name="settings_password_forgotten_warning">احفظ كلمة المرور عندك: لو نسيتها ما تنفتح النسخة، وما أحد يقدر يرجّعها.</string>
     <string name="settings_nothing_here">ما فيه شي هنا</string>
+    <string name="dashboard_account_balance_unset_here">ما عندي رصيد هالحساب. اكتبه من زر «حط رصيد الحساب» تحت، ويمشي منه.</string>
+    <string name="balance_set_action">حط رصيد الحساب</string>
 </resources>

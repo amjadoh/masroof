@@ -138,6 +138,7 @@ fun SettingsCommitmentEditorScreen(
                         value = amountText,
                         onValueChange = { amountText = it },
                         label = { Text(stringResource(R.string.settings_commitment_amount)) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )

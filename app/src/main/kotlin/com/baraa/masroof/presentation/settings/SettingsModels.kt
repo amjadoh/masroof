@@ -173,6 +173,8 @@ data class SettingsUiState(
     val stoppedAccounts: List<ManagedAccountUi> = emptyList(),
     val loans: List<ManagedLoanUi> = emptyList(),
     val activeCommitments: List<ManagedCommitmentUi> = emptyList(),
+    /** Payment schedules with something left to pay; they are commitments too. */
+    val activeSchedules: Int = 0,
     val disabledCommitments: List<ManagedCommitmentUi> = emptyList(),
     val commitmentRecordEntries: List<CommitmentRecordEntryUi> = emptyList(),
     val commitmentsListTab: CommitmentsListTab = CommitmentsListTab.ACTIVE,

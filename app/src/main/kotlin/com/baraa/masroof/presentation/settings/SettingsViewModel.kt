@@ -65,6 +65,7 @@ class SettingsViewModel(
     private val confirmedLoanPaymentsWorkflow: com.baraa.masroof.application.transaction.ConfirmedLoanPaymentsWorkflow? = null,
     private val accountBalanceSettingsWorkflow: com.baraa.masroof.application.settings.AccountBalanceSettingsWorkflow? = null,
     private val askingPatterns: suspend () -> Set<String> = { emptySet() },
+    private val activeSchedules: suspend () -> Int = { 0 },
     private val autoReview: com.baraa.masroof.application.review.auto.AutoReviewReader? = null,
     /** Whether the ledger as it was before the correction after an update is still kept, and the way back to it. */
     private val olderLedger: suspend () -> OlderLedgerUi? = { null },
@@ -226,6 +227,16 @@ class SettingsViewModel(
             externalSpendingLoading = false, externalSpendingFailed = false) }
     }
     /** Bank display names for home screens; only the pattern catalog, not the full settings refresh. */
+    /** Counts the payment schedules still running, for the settings list and the commitments page. */
+    fun loadActiveSchedules() {
+        viewModelScope.launch {
+            try {
+                val count = activeSchedules()
+                _uiState.update { it.copy(activeSchedules = count) }
+            } catch (ce: CancellationException) { throw ce } catch (caught: Exception) { appLogService.failure(com.baraa.masroof.application.logging.AppLogCategories.SETTINGS, "Settings loadActiveSchedules", caught) }
+        }
+    }
+
     fun loadBankCatalog() {
         if (_uiState.value.bankCatalog != null) return
         viewModelScope.launch {

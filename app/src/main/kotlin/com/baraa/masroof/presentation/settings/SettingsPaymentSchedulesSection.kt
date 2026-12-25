@@ -62,14 +62,15 @@ import java.time.LocalDate
  * financing whose bank sends no messages (amount, first date, number of payments, the account it is taken from).
  */
 @Composable
-internal fun SettingsPaymentSchedulesSection(accounts: List<ManagedAccountUi>) {
+internal fun SettingsPaymentSchedulesSection(accounts: List<ManagedAccountUi>, onChanged: () -> Unit = {}) {
     val book = (LocalContext.current.applicationContext as? MasroofApplication)?.container?.paymentScheduleBook ?: return
-    PaymentSchedulesSection(book, accounts, LocalDate.now())
+    PaymentSchedulesSection(book, accounts, LocalDate.now(), onChanged)
 }
 
 @Composable
-private fun PaymentSchedulesSection(book: PaymentScheduleBook, accounts: List<ManagedAccountUi>, today: LocalDate) {
+private fun PaymentSchedulesSection(book: PaymentScheduleBook, accounts: List<ManagedAccountUi>, today: LocalDate, onChanged: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(version) { onChanged() }
     var adding by rememberSaveable { mutableStateOf(false) }
     val states by produceState(emptyList<ScheduledPaymentState>(), version) {
         value = runCatching { book.states(today) }
