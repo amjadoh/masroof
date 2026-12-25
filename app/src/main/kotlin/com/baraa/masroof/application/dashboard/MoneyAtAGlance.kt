@@ -173,8 +173,11 @@ data class MoneyAtAGlance(
         }
 
         /** The one rule for what enters a total of dues: SAR, and a worked-out shortfall only while its reference is recent. */
-        fun countsAsOwed(due: CommitmentDue, today: LocalDate): Boolean = due.amount.currency == Currency.SAR &&
-            (due.source != CommitmentDashboardSource.ACCOUNT_OVERDRAFT || CommitmentDues.freshReference(due.referenceAsOf, today))
+        fun countsAsOwed(due: CommitmentDue, today: LocalDate): Boolean = due.amount.currency == Currency.SAR && !isUnsure(due, today)
+
+        /** A worked-out shortfall whose reference balance is old: it is shown apart, and stands in no total. */
+        fun isUnsure(due: CommitmentDue, today: LocalDate): Boolean =
+            due.source == CommitmentDashboardSource.ACCOUNT_OVERDRAFT && !CommitmentDues.freshReference(due.referenceAsOf, today)
 
         private fun askedForBy(due: CommitmentDue, until: LocalDate?): Boolean =
             due.state == DueState.OVERDUE || due.dueDate != null && until != null && !due.dueDate.isAfter(until)

@@ -14,7 +14,7 @@
     <string name="home_due_today">اليوم</string>
     <string name="home_due_tomorrow">غداً</string>
     <string name="home_due_no_date">بدون موعد محدد</string>
-    <string name="home_card_spent_cycle">مصروف الفترة</string>
+    <string name="home_card_spent_cycle">مصروف الكشف</string>
     <string name="home_card_available">المتاح</string>
     <string name="home_card_due">السداد</string>
     <string name="home_card_no_data">ينتظر أول رسالة من البنك</string>
@@ -68,7 +68,7 @@
         <item quantity="many">%d شيء ينتظرك</item>
         <item quantity="other">%d شيء ينتظرك</item>
     </plurals>
-    <string name="home_balance_unknown">الرصيد غير محدد</string>
+    <string name="home_balance_unknown">غير محدد</string>
     <plurals name="home_balance_age">
         <item quantity="zero">اليوم</item>
         <item quantity="one">قبل يوم</item>
@@ -84,7 +84,6 @@
     <string name="data_state_confirmed">مؤكد</string>
     <string name="data_state_expected">متوقع</string>
     <string name="data_state_doubtful">مشكوك</string>
-    <string name="home_owed_this_month">المستحق هالشهر</string>
     <string name="settings_chip_lock">بصمة</string>
     <string name="settings_chip_update">تحديث</string>
     <string name="settings_chip_backup">نسخ احتياطي</string>
@@ -128,6 +127,17 @@
     </plurals>
     <string name="owed_page_title">الالتزامات والقروض</string>
     <string name="owed_after">بعد %1$s</string>
+    <string name="owed_unsure">مشكوك، ومو محسوب فوق</string>
+    <string name="loan_inside_account">محسوب مع الحساب</string>
+    <string name="loan_paid_seen">المدفوع المسجل</string>
+    <string name="settings_with_waiting">الإعدادات، %1$d تنتظر موافقتك</string>
+    <plurals name="prepaid_face_more">
+        <item quantity="one">ومعها عملة ثانية</item>
+        <item quantity="two">ومعها عملتين</item>
+        <item quantity="few">ومعها %1$d عملات</item>
+        <item quantity="many">ومعها %1$d عملة</item>
+        <item quantity="other">ومعها %1$d عملة</item>
+    </plurals>
     <string name="owed_on">%1$s · %2$s</string>
     <string name="owed_left">يبقى %1$s</string>
     <string name="owed_payment_of">%1$d من %2$d</string>

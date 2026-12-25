@@ -3,6 +3,7 @@ package com.baraa.masroof.presentation.dashboard
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.DailySpendingTrend
@@ -41,7 +42,8 @@ internal fun AccountFace(account: OwnedAccountUi, autoAdded: Boolean, onClick: (
             GlanceCardStat(stringResource(R.string.dashboard_total_inflow), movement?.inflow?.let { AppDigits.display(formatLocalizedMoney(it)) } ?: unavailable),
             GlanceCardStat(stringResource(R.string.dashboard_total_spent), movement?.outflow?.let { AppDigits.display(formatLocalizedMoney(it)) } ?: unavailable),
         ),
-        footnote = stringResource(R.string.auto_review_added_automatically).takeIf { autoAdded },
+        footnote = if (autoAdded) stringResource(R.string.auto_review_added_automatically) else account.balance?.let { balanceAge(it.lastMovement, it.asOfDate) },
+        namedByOwner = DashboardRegistryLabels.customName(account.displayName) != null,
     ), modifier.testTag("account-face"), onClick)
 }
 
@@ -60,6 +62,8 @@ internal fun DebitFace(debit: DebitCardOverview, trend: DailySpendingTrend?, own
             GlanceCardStat(stringResource(R.string.dashboard_expenses_before_refunds), trend?.let { AppDigits.display(formatLocalizedMoney(it.totalBeforeRefunds)) } ?: unavailable),
             GlanceCardStat(stringResource(R.string.reference_refunds), trend?.let { AppDigits.display(formatLocalizedMoney(it.totalRefunds)) } ?: unavailable),
         ),
+        // Its number is in its name and nowhere else, so the name is never left out.
+        namedByOwner = true,
         footnote = (debit.linkedAccountLabel ?: debit.linkedAccountMaskedNumber?.let { com.baraa.masroof.presentation.common.formatCardLast4(it) })
             ?.let { AppDigits.display(stringResource(R.string.dashboard_debit_card_linked_account) + " " + it) },
     ), modifier.testTag("debit-face"), onClick)
@@ -81,7 +85,11 @@ internal fun PrepaidFace(card: PrepaidCardOverview, onClick: () -> Unit, modifie
             GlanceCardStat(stringResource(R.string.prepaid_card_top_ups), first?.topUps?.let { AppDigits.display(formatLocalizedMoney(it)) } ?: unavailable),
             GlanceCardStat(stringResource(R.string.prepaid_card_spending), first?.spending?.let { AppDigits.display(formatLocalizedMoney(it)) } ?: unavailable),
         ),
-        footnote = first?.balanceReceivedAt?.let {
-            AppDigits.display(formatLocalizedTransactionDate(it.atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "d MMMM")) },
+        namedByOwner = true,
+        footnote = listOfNotNull(
+            first?.balanceReceivedAt?.let { formatLocalizedTransactionDate(it.atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "d MMMM") },
+            // The face has room for one currency, so it says that there are others; a tap shows them all.
+            (card.currencies.size - 1).takeIf { it > 0 }?.let { pluralStringResource(R.plurals.prepaid_face_more, it, it) },
+        ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let(AppDigits::display),
     ), modifier.testTag("prepaid-face"), onClick)
 }

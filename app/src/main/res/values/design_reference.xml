@@ -26,7 +26,7 @@
     <string name="reference_card_movements">الحركات المالية للبطاقة</string>
     <string name="reference_loan_movements">حركات سداد القرض</string>
     <string name="reference_salary_spending">مصاريف فترة الراتب</string>
-    <string name="reference_statement_spending">مصاريف فترة كشف الحساب</string>
+    <string name="reference_statement_spending">مصروف الكشف</string>
     <string name="reference_daily_title">المصاريف اليومية</string>
     <string name="reference_daily_net">صافي المصاريف %1$s</string>
     <string name="reference_before_refunds">مصاريف اليوم قبل الاسترداد</string>

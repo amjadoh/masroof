@@ -32,7 +32,7 @@ fun CardDetailScreen(
         onBack = onBack,
         showPeriod = false,
     ) {
-        CreditCardFace(row = row, facility = facility, modifier = Modifier.fillMaxWidth())
+        CreditCardFace(row = row, facility = facility, modifier = Modifier.fillMaxWidth(), ownName = state.ownNameOf(row))
         // A shared due stands on its primary card only. In a month that ended, a card with no limit has only that month's
         // payments, so nothing on it can be called late or still owed.
         val owing = facility?.takeIf { it.bank == row.bank && it.primaryLast4 == row.last4 && (state.isCurrentPeriod || it.companionDue != null) }
@@ -42,7 +42,7 @@ fun CardDetailScreen(
             row = row,
             facility = facility,
             position = companionPosition(row),
-            owedSaidAbove = owing != null && (owing.everythingOwedHasADay || owing.dueParts.isEmpty()),
+            owedSaidAbove = owing != null,
             zoneId = ZoneId.systemDefault(),
             ownedCards = state.ownedCards,
             modifier = Modifier.fillMaxWidth().testTag("card-data"),

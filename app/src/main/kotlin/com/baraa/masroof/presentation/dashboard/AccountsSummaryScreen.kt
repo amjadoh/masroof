@@ -101,6 +101,10 @@ fun AccountsSummaryScreen(
     ) {
         com.baraa.masroof.ui.components.MasroofColumns {
         com.baraa.masroof.presentation.common.MasroofColumnPart {
+        // The figure that was tapped on the home page: all the cash, or one bank's.
+        (if (bankId == null) state.glance?.cashTotal else state.glance?.banks?.firstOrNull { it.bank.id == bankId }?.total)?.let { cash ->
+            com.baraa.masroof.ui.glance.GlanceSumLine(stringResource(R.string.home_cash_title), Modifier.testTag("accounts-cash"), amount = tileMoney(cash))
+        }
         MasroofSectionHeader(title = stringResource(R.string.reference_followed_accounts))
 
         val hierarchy = state.bankHierarchy

@@ -44,9 +44,10 @@ internal fun CardDueCard(facility: CreditFacilityOverview, modifier: Modifier = 
         owed == null || owed.amount.signum() == 0 -> stringResource(R.string.card_due_nothing)
         else -> null
     }
-    // Bought after a statement that is paid, on a card with no limit saved: an amount, and no day to put beside it.
-    val estimate = if (parts.isEmpty()) " · " + stringResource(R.string.home_card_estimate) else ""
-    val total = owed?.takeIf { parts.size != 1 && it.amount.signum() > 0 }?.let {
+    // Bought after the statement on a card with no limit saved: an amount, and no day to put beside it. It is in the total all the same.
+    val partial = !facility.everythingOwedHasADay
+    val estimate = if (parts.isEmpty() || partial) " · " + stringResource(R.string.home_card_estimate) else ""
+    val total = owed?.takeIf { (parts.size != 1 || partial) && it.amount.signum() > 0 }?.let {
         stringResource(R.string.card_due_now) + estimate to AppDigits.display(formatLocalizedMoney(it))
     }
     MasroofCard(modifier.testTag("card-due")) {

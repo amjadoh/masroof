@@ -214,6 +214,7 @@ private fun MasroofContent(
         if (top.destination != HomeDestination.Settings) pendingSettingsLaunch = null
     }
     var pendingAccountsBankId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingOwedGroup by rememberSaveable { mutableStateOf<com.baraa.masroof.application.dashboard.OwedGroup?>(null) }
     var pendingLoansSummaryLoanKey by rememberSaveable { mutableStateOf<String?>(null) }
     var loansSummaryDetailExitsSummary by rememberSaveable { mutableStateOf(false) }
     var pendingCardsSummaryCardKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -365,7 +366,7 @@ private fun MasroofContent(
                 onImportSms = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
                 onOpenAnalysis = { push(HomeDestination.Analysis) },
                 onOpenDue = openDue,
-                onOpenCommitments = { push(HomeDestination.CommitmentsSummary) },
+                onOpenCommitments = { group -> pendingOwedGroup = group; push(HomeDestination.CommitmentsSummary) },
                 onManageCardsInSettings = {
                     openSettings(
                         launch = resolveManageSettingsLaunch(
@@ -400,7 +401,8 @@ private fun MasroofContent(
                     onOpenReview = { push(HomeDestination.Review) },
                     onRequestSmsPermission = onRequestPermissions,
                     onRescan = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.SmsImport())) },
-                    daily = { dashboardState.spendingTrends?.let { com.baraa.masroof.presentation.dashboard.HomeSpendingTrendSection(it) } },
+                    // The page is about the current period; the days of the one the home page was turned back to are not its days.
+                    daily = { dashboardState.takeIf { it.isCurrentPeriod }?.spendingTrends?.let { com.baraa.masroof.presentation.dashboard.HomeSpendingTrendSection(it) } },
                     showBack = false,
                 )
                 if (detailOnTop) Box(Modifier.fillMaxSize().testTag("lab-analytics-transaction-detail")) {
@@ -449,7 +451,8 @@ private fun MasroofContent(
             )
             HomeDestination.CommitmentsSummary -> com.baraa.masroof.presentation.dashboard.CommitmentsSummaryScreen(
                 dashboardState, ::pop, openDue, onOpenPayment = ::openTransaction, actions = dashboardViewModel.owedActions,
-                onOpenLoan = { loan -> openLoans(loan = LoanOwnershipKey.of(loan), exitsSummary = true) }, showBack = false)
+                onOpenLoan = { loan -> openLoans(loan = LoanOwnershipKey.of(loan), exitsSummary = true) }, showBack = false,
+                openAt = pendingOwedGroup, onOpenedAt = { pendingOwedGroup = null })
             HomeDestination.DailyExpenses -> com.baraa.masroof.presentation.dashboard.DailyExpensesScreen(
                 state = dashboardState, onBack = ::pop,
                 onOpenTransaction = ::openTransaction)

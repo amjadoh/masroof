@@ -26,7 +26,7 @@
     <string name="reference_card_movements">Card transactions</string>
     <string name="reference_loan_movements">Loan repayment transactions</string>
     <string name="reference_salary_spending">Salary-period expenses</string>
-    <string name="reference_statement_spending">Statement-period expenses</string>
+    <string name="reference_statement_spending">Statement spending</string>
     <string name="reference_daily_title">Daily expenses</string>
     <string name="reference_daily_net">Net expenses %1$s</string>
     <string name="reference_before_refunds">Expenses before refunds</string>

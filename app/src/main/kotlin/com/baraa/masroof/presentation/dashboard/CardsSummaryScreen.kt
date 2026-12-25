@@ -15,11 +15,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.baraa.masroof.R
+import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
+import com.baraa.masroof.application.dashboard.CommitmentDue
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.DebitCardOverview
+import com.baraa.masroof.application.dashboard.DueState
+import com.baraa.masroof.application.dashboard.MoneyAtAGlance
 import com.baraa.masroof.application.dashboard.OwedGroup
+import com.baraa.masroof.application.dashboard.paidInPeriod
+import com.baraa.masroof.application.locale.AppDigits
+import com.baraa.masroof.presentation.common.MasroofCard
+import com.baraa.masroof.ui.glance.GlanceDueTimeline
+import com.baraa.masroof.ui.theme.MasroofGlance
 import com.baraa.masroof.application.dashboard.aggregateDebitSalaryPeriodSpending
 import androidx.compose.foundation.layout.Row
 import com.baraa.masroof.application.dashboard.aggregateCreditSalaryPeriodSpending
@@ -166,7 +176,7 @@ fun CardsSummaryScreen(
         title = stringResource(R.string.nav_visa),
         state = state,
         onBack = onBack.takeIf { showBack },
-        showPeriod = false,
+        showPeriod = !state.isCurrentPeriod,
         columns = true,
     ) {
         if (followedFacilities == null || !followedFacilities.hasContent) {
@@ -192,11 +202,19 @@ fun CardsSummaryScreen(
             }
             when (selectedTab) {
                 "credit" -> {
-                    // What the faces under it ask for by that day.
-                    if (state.glance?.owedUntil != null) OwedHeader(OwedGroup.VISA, state.glance)
-                    followedFacilities.facilities.forEach { facility ->
-                        facility.allCards.forEach { card -> CreditCardFace(card, facility, Modifier.fillMaxWidth()) { onOpenCard(card) } }
+                    val facilities = followedFacilities.facilities
+                    val glance = state.glance
+                    fun openCardOf(key: String) { facilities.firstOrNull { key == it.dueKey() || key.startsWith(it.dueKey() + "#") }?.let { onOpenCard(it.primary) } }
+                    // What the cards ask for by that day, and each payment of it beside its own.
+                    if (glance?.owedUntil != null) {
+                        OwedHeader(OwedGroup.VISA, glance)
+                        CardPayments(glance) { openCardOf(it.key) }
                     }
+                    facilities.forEach { facility ->
+                        facility.allCards.forEach { card -> CreditCardFace(card, facility, Modifier.fillMaxWidth(), state.ownNameOf(card)) { onOpenCard(card) } }
+                    }
+                    PaidSection(paidInPeriod(state.commitmentsOverview.rows.filter { it.source == CommitmentDashboardSource.CREDIT_CARD }), startExpanded = false,
+                        onOpenCommitment = { openCardOf(it.key) }, onOpenPayment = null)
                 }
                 "debit" -> followedFacilities.debitCards.forEach { debit ->
                     DebitFace(debit, state.spendingTrends?.byCard?.get(CardOwnershipKey.of(debit)), state.ownedCards, { onOpenDebit(debit) }, Modifier.fillMaxWidth())
@@ -213,16 +231,17 @@ fun CardsSummaryScreen(
         if (selectedTab != "prepaid") com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
             com.baraa.masroof.presentation.common.MasroofPeriodDisplay(state.period?.let {
                 FinancialPeriodUiFormatter.formatRange(androidx.compose.ui.platform.LocalContext.current, it) } ?: state.periodLabel, guidance = state.periodAdjustmentHint)
+            // One card's own face already says what these would say again.
             if (selectedTab == "credit" && followedFacilities.facilities.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(com.baraa.masroof.ui.theme.MasroofReference.metricGap)) {
                     com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.reference_salary_spending),
                         formatLocalizedMoney(followedFacilities.aggregateCreditSalaryPeriodSpending()), extended.card, Modifier.weight(1f))
-                    com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.reference_statement_spending),
+                    if (followedFacilities.facilities.sumOf { it.allCards.size } > 1) com.baraa.masroof.presentation.common.MasroofMetric(stringResource(R.string.reference_statement_spending),
                         formatLocalizedMoney(followedFacilities.aggregateCreditStatementSpending()), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
                 }
                 SpendingTrendSection(state.spendingTrends?.creditCards, stringResource(R.string.approved_credit_daily), role = com.baraa.masroof.ui.theme.MasroofHeroRole.Card,
                     showAverage = true, chartKey = "credit")
-            } else if (selectedTab == "debit") {
+            } else if (selectedTab == "debit" && followedFacilities.debitCards.size > 1) {
                 com.baraa.masroof.presentation.common.MasroofHeroCard(
                     stringResource(R.string.approved_total_expenses),
                     formatLocalizedMoney(followedFacilities.aggregateDebitSalaryPeriodSpending()),
@@ -239,6 +258,26 @@ fun CardsSummaryScreen(
             }
         }
         }
+        }
+    }
+}
+
+/**
+ * Every payment the figure over them adds up, beside its day, then the ones after it, the rows of «مواعيد السداد» on the home page. One
+ * payment alone is already that figure, and its day is on the card's own face.
+ */
+@Composable
+private fun CardPayments(glance: MoneyAtAGlance, onOpen: (CommitmentDue) -> Unit) {
+    val until = glance.owedUntil ?: return
+    val dues = glance.upcoming.filter { OwedGroup.of(it.source) == OwedGroup.VISA }
+    if (dues.size < 2) return
+    val (now, after) = dues.partition { it.state == DueState.OVERDUE || it.dueDate?.isAfter(until) == false }
+    MasroofCard(Modifier.testTag("visa-payments")) {
+        if (now.isNotEmpty()) GlanceDueTimeline(now.map { dueShape(it) }, Modifier.testTag("visa-payments-now"),
+            onOpen = { row -> now.firstOrNull { it.key == row.key }?.let(onOpen) })
+        if (after.isNotEmpty()) {
+            Text(AppDigits.display(stringResource(R.string.owed_after, dayAndMonth(until))), style = MasroofGlance.eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            GlanceDueTimeline(after.map { dueShape(it) }, onOpen = { row -> after.firstOrNull { it.key == row.key }?.let(onOpen) })
         }
     }
 }

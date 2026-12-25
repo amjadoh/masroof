@@ -55,7 +55,8 @@ fun DashboardRoute(
     onOpenAllTransactions: () -> Unit = {},
     onOpenTransaction: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenCommitments: () -> Unit = onOpenSettings,
+    /** The half of the page to start at. */
+    onOpenCommitments: (com.baraa.masroof.application.dashboard.OwedGroup) -> Unit = { onOpenSettings() },
     onManageCardsInSettings: () -> Unit = onOpenSettings,
     onOpenAccountsSummary: () -> Unit = onOpenSettings,
     onOpenBankAccounts: (String) -> Unit = { onOpenAccountsSummary() },
@@ -127,7 +128,7 @@ internal fun DashboardScreen(
     onRescan: () -> Unit,
     onOpenAllTransactions: () -> Unit,
     onOpenTransaction: (String) -> Unit,
-    onOpenCommitments: () -> Unit,
+    onOpenCommitments: (com.baraa.masroof.application.dashboard.OwedGroup) -> Unit,
     onManageCardsInSettings: () -> Unit,
     onOpenAccountsSummary: () -> Unit,
     onOpenBankAccounts: (String) -> Unit,
@@ -268,7 +269,7 @@ internal fun DashboardScreen(
                                 onOpenAllTransactions = onOpenAllTransactions,
                                 onOpenTransaction = onOpenTransaction,
                                 onOpenDoubtful = onOpenAllTransactions,
-                                onOpenDue = onOpenDue ?: { onOpenCommitments() },
+                                onOpenDue = onOpenDue ?: { row -> onOpenCommitments(com.baraa.masroof.application.dashboard.OwedGroup.of(row.source)) },
                             ) }
                             HomeNotices(state, summary, onManageCardsInSettings, onRescan)
 
@@ -294,7 +295,7 @@ private fun DashboardCustomizableSections(
     editing: Boolean,
     onOpenExpenseDetails: () -> Unit,
     onOpenIncomeDetails: () -> Unit,
-    onOpenCommitments: () -> Unit,
+    onOpenCommitments: (com.baraa.masroof.application.dashboard.OwedGroup) -> Unit,
     onOpenAccountsSummary: () -> Unit,
     onOpenBankAccounts: (String) -> Unit,
     onOpenCardsSummary: () -> Unit,
@@ -321,10 +322,10 @@ private fun DashboardCustomizableSections(
                     com.baraa.masroof.presentation.statement.PrepaidMoneyLine(Modifier.padding(top = MasroofGlance.tightGap))
                 }
 
-                // What the vault's «المستحق» is made of, and the nearest payment.
+                // What is owed by the end of the period and what it is made of, and the nearest payment.
                 DashboardSectionId.ACCOUNTS -> Column(verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
                     HomeOwed(state.glance, onOpenCardsSummary, onOpenCommitments)
-                    HomeUpcoming(state.glance, { due -> state.commitmentRow(due.key)?.let(onOpenDue) ?: onOpenCommitments() })
+                    HomeUpcoming(state.glance, { due -> state.commitmentRow(due.key)?.let(onOpenDue) ?: onOpenCommitments(com.baraa.masroof.application.dashboard.OwedGroup.of(due.source)) })
                 }
 
                 // Everything else has a page of its own.

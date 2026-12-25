@@ -15,8 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
 import com.baraa.masroof.R
 import com.baraa.masroof.application.locale.AppDigits
 import com.baraa.masroof.ui.theme.MasroofDarkColors
@@ -25,12 +23,12 @@ import com.baraa.masroof.ui.theme.MasroofShapes
 import com.baraa.masroof.ui.theme.MasroofSpacing
 import com.baraa.masroof.ui.theme.MasroofThemeExtras
 
-/** A square button of the header with a count on its corner; 0 shows no count. */
+/** A square button of the header with a count on its corner; 0 shows no count. [description] says the count in words, since it is all a screen reader reads. */
 @Composable
 internal fun HeaderIconButton(icon: ImageVector, description: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MasroofThemeExtras.extendedColors
     Box(modifier.size(MasroofReference.iconButton)) {
-        Surface(onClick = onClick, modifier = Modifier.matchParentSize().semantics { if (count > 0) stateDescription = AppDigits.display(count.toString()) },
+        Surface(onClick = onClick, modifier = Modifier.matchParentSize(),
             shape = MasroofShapes.small, border = BorderStroke(MasroofSpacing.borderWidth, colors.cardBorder)) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(MasroofReference.icon)) }
         }
@@ -50,4 +48,5 @@ internal fun HeaderIconButton(icon: ImageVector, description: String, count: Int
 /** Settings from any page. The count is what waits for approval there. */
 @Composable
 fun SettingsIconButton(pendingApprovals: Int, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    HeaderIconButton(MasroofIcons.settings, stringResource(R.string.dashboard_open_settings), pendingApprovals, onClick, modifier.testTag("header-settings"))
+    HeaderIconButton(MasroofIcons.settings, if (pendingApprovals > 0) AppDigits.display(stringResource(R.string.settings_with_waiting, pendingApprovals))
+        else stringResource(R.string.dashboard_open_settings), pendingApprovals, onClick, modifier.testTag("header-settings"))

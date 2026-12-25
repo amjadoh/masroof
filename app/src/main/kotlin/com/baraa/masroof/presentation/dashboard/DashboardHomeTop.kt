@@ -138,16 +138,12 @@ internal fun HomeDoubtLine(amount: Money?, onOpen: () -> Unit, modifier: Modifie
         stringResource(R.string.home_doubt_open), onOpen, modifier)
 }
 
-/**
- * All the cash in one number with what is owed beside it (never subtracted); swipe it sideways for the month's in and
- * out. Under both, a small card per bank.
- */
+/** All the cash in one number and nothing else; swipe it sideways for the month's in and out. Under both, a small card per bank. */
 @Composable
 internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, onOpenBank: (String) -> Unit, onOpenDoubtful: () -> Unit,
     onOpenExpense: () -> Unit, onOpenIncome: () -> Unit, modifier: Modifier = Modifier) {
     val glance = state.glance
     val total = glance?.cashTotal
-    val owed = glance?.owedThisMonth?.takeIf { total != null && it.amount.signum() > 0 }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MasroofSpacing.sectionGap)) {
         GlanceSwipePages(
             firstDescription = stringResource(R.string.home_cash_title),
@@ -157,11 +153,6 @@ internal fun HomeCashCard(state: DashboardUiState, onOpenAccounts: () -> Unit, o
                     label = stringResource(R.string.home_cash_title),
                     amount = total?.let { AppDigits.display(formatLocalizedMoney(it)) },
                     emptyText = stringResource(R.string.home_cash_unset),
-                    owedLabel = owed?.let {
-                        // The day it covers, not "this month": the period ends on the salary day, so a week can hold more than it.
-                        glance.owedUntil?.let { day -> owedUntilLabel(day) } ?: stringResource(R.string.home_owed_this_month)
-                    },
-                    owedAmount = owed?.let { AppDigits.display(formatLocalizedMoney(it)) },
                     detail = cashDetail(glance?.banks.orEmpty()),
                     onClick = onOpenAccounts,
                 )
@@ -222,19 +213,19 @@ private fun cashDetail(banks: List<BankCash>): String? {
 }
 
 @Composable
-private fun bankTile(bank: BankCash): GlanceBank {
-    val label = AppDigits.display(settingsBankLabel(bank.bank))
-    // The last movement. When nothing moved since the reference balance, it is the balance's own day, never "updated then".
-    val moved = bank.lastMovement
-    val age = (moved ?: bank.referenceAsOf)?.let { java.time.temporal.ChronoUnit.DAYS.between(it, LocalDate.now()).toInt() }
-    val day = age?.let { if (it <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, it, it) }
-    return GlanceBank(
-        bankId = bank.bank.id,
-        name = label,
-        amount = bank.total?.let { tileMoney(it) },
-        note = day?.let { AppDigits.display(if (moved != null) it else stringResource(R.string.home_bank_balance_of, it)) }.orEmpty(),
-        doubtful = bank.doubts.isNotEmpty(),
-    )
+private fun bankTile(bank: BankCash): GlanceBank = GlanceBank(
+    bankId = bank.bank.id,
+    name = AppDigits.display(settingsBankLabel(bank.bank)),
+    amount = bank.total?.let { tileMoney(it) },
+    doubtful = bank.doubts.isNotEmpty(),
+)
+
+/** How old an account's figure is: its last movement, or, when nothing moved since the reference balance, that balance's own day. */
+@Composable
+internal fun balanceAge(moved: LocalDate?, reference: LocalDate): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(moved ?: reference, LocalDate.now()).toInt()
+    val age = if (days <= 0) stringResource(R.string.home_due_today) else pluralStringResource(R.plurals.home_balance_age, days, days)
+    return AppDigits.display(if (moved != null) age else stringResource(R.string.home_bank_balance_of, age))
 }
 
 /** In against out this month on one scale, last month marked on each bar, then the net and one comparing sentence. */
@@ -259,9 +250,9 @@ internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, o
     val comparison = beforeOut?.takeUnless { state.period?.startDate?.plusDays(COMPARED_AFTER_DAYS)?.let(today::isBefore) == true }?.let { previous ->
         val diff = month.outflow.amount - previous.amount
         when {
-            diff.signum() == 0 -> stringResource(R.string.home_vs_last_same) to null
-            diff.signum() < 0 -> stringResource(R.string.home_vs_last_less, formatLocalizedMoney(Money(diff.negate(), month.outflow.currency))) to true
-            else -> stringResource(R.string.home_vs_last_more, formatLocalizedMoney(Money(diff, month.outflow.currency))) to false
+            diff.signum() == 0 -> stringResource(R.string.home_vs_last_same)
+            diff.signum() < 0 -> stringResource(R.string.home_vs_last_less, formatLocalizedMoney(Money(diff.negate(), month.outflow.currency)))
+            else -> stringResource(R.string.home_vs_last_more, formatLocalizedMoney(Money(diff, month.outflow.currency)))
         }
     }
     GlanceFlowCard(
@@ -273,10 +264,7 @@ internal fun HomeInOutCard(state: DashboardUiState, onOpenExpense: () -> Unit, o
         netAmount = AppDigits.display(formatLocalizedMoney(month.net)),
         modifier = modifier,
         previousLegend = stringResource(R.string.home_flow_last_month),
-        comparison = comparison?.first?.let(AppDigits::display),
-        comparisonDown = comparison?.second,
-        compact = true,
-        title = stringResource(R.string.home_month_flow_title),
+        comparison = comparison?.let(AppDigits::display),
     )
 }
 

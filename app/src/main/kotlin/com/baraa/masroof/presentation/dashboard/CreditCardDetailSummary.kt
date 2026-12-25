@@ -34,13 +34,18 @@ internal fun CreditCardFace(
     row: CreditCardDashboardRow,
     facility: CreditFacilityOverview?,
     modifier: Modifier = Modifier,
+    /** What the owner called the card ([ownNameOf]). */
+    ownName: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val unavailable = stringResource(R.string.dashboard_value_unavailable)
     val bankName = AppDigits.display(com.baraa.masroof.presentation.settings.settingsBankLabel(row.bank))
     // A supplementary card shows only a due of its own: the shared one on two cards would read as two debts.
     val own = facility?.takeIf { it.primaryLast4 == row.last4 }
-    val statement = row.statementDueFor(own)
+    // Its own statement stands on it only while it is recent and not paid: nothing takes a paid one off it.
+    val statement = if (facility != null && own == null) row.statementDueFor(null)?.takeIf {
+        it.dueDate?.isBefore(LocalDate.now().minusDays(STATEMENT_ON_FACE_DAYS)) == false && row.paymentsSinceStatement.amount < it.amount.amount
+    } else row.statementDueFor(own)
     val due = own?.nextDueShown?.let { formatLocalizedMoney(it) } ?: statement?.amount?.let { formatLocalizedMoney(it) }
     val estimate = statement != null && statement === own?.beforeClose
     // A day stands only beside an amount that is still asked for, never beside a zero or a credit.
@@ -67,9 +72,17 @@ internal fun CreditCardFace(
             row.snapshot == null -> stringResource(R.string.home_card_no_data)
             else -> null
         },
+        ownName = ownName,
         onClick = onClick,
     )
 }
+
+/** As long as a late statement stands on a primary card. */
+private const val STATEMENT_ON_FACE_DAYS = 31L
+
+/** The name the owner gave the card; null when he gave none, and the bank's name stands there. */
+internal fun DashboardUiState.ownNameOf(card: CreditCardDashboardRow): String? =
+    DashboardRegistryLabels.customName(ownedCards.firstOrNull { it.bank == card.bank && it.last4 == card.last4 }?.displayName)?.let(AppDigits::display)
 
 @Composable
 fun CreditCardDetailSummaryCard(
@@ -91,6 +104,8 @@ fun CreditCardDetailSummaryCard(
     MasroofCard(modifier) {
         MasroofText(stringResource(R.string.reference_card_data), style = MaterialTheme.typography.titleMedium)
         val shared = facility != null && facility.primaryLast4 != row.last4
+        // The face counts from the statement; what was spent with it since the salary has no other place.
+        MasroofDetailRow(stringResource(R.string.reference_salary_spending), formatLocalizedMoney(row.salaryPeriodSpendingNet))
         MasroofDetailRow(stringResource(if (shared) R.string.reference_shared_due_amount else R.string.approved_due_amount),
             facility?.nextDueShown?.let { formatLocalizedMoney(it) } ?: due?.let { formatLocalizedMoney(it) } ?: unavailable,
             guidance = if (facility != null && facility.primaryLast4 != row.last4) stringResource(R.string.approved_shared_due) else null,

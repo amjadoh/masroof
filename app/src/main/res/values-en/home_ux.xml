@@ -11,7 +11,7 @@
     <string name="home_due_today">Today</string>
     <string name="home_due_tomorrow">Tomorrow</string>
     <string name="home_due_no_date">No fixed date</string>
-    <string name="home_card_spent_cycle">Period spending</string>
+    <string name="home_card_spent_cycle">Statement spending</string>
     <string name="home_card_available">Available</string>
     <string name="home_card_due">Pay by</string>
     <string name="home_card_no_data">Waiting for the first bank message</string>
@@ -58,7 +58,7 @@
         <item quantity="one">%d thing waits for you</item>
         <item quantity="other">%d things wait for you</item>
     </plurals>
-    <string name="home_balance_unknown">Balance not set</string>
+    <string name="home_balance_unknown">Not set</string>
     <plurals name="home_balance_age">
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
@@ -70,7 +70,6 @@
     <string name="data_state_confirmed">Confirmed</string>
     <string name="data_state_expected">Expected</string>
     <string name="data_state_doubtful">Doubtful</string>
-    <string name="home_owed_this_month">Due this month</string>
     <string name="settings_chip_lock">Lock</string>
     <string name="settings_chip_update">Update</string>
     <string name="settings_chip_backup">Backup</string>
@@ -111,6 +110,14 @@
     </plurals>
     <string name="owed_page_title">Commitments and loans</string>
     <string name="owed_after">After %1$s</string>
+    <string name="owed_unsure">Not certain, and not counted above</string>
+    <string name="loan_inside_account">Counted with the account</string>
+    <string name="loan_paid_seen">Paid on record</string>
+    <string name="settings_with_waiting">Settings, %1$d waiting for your approval</string>
+    <plurals name="prepaid_face_more">
+        <item quantity="one">and another currency</item>
+        <item quantity="other">and %1$d other currencies</item>
+    </plurals>
     <string name="owed_on">%1$s · %2$s</string>
     <string name="owed_left">%1$s left</string>
     <string name="owed_payment_of">%1$d of %2$d</string>
