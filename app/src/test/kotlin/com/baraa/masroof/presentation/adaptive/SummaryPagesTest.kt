@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.Insets
@@ -35,8 +36,12 @@ import com.baraa.masroof.R
 import com.baraa.masroof.application.commitment.OwedItemActions
 import com.baraa.masroof.application.dashboard.CommitmentDashboardSource
 import com.baraa.masroof.application.dashboard.CommitmentDue
+import com.baraa.masroof.application.dashboard.CommitmentDues
 import com.baraa.masroof.application.dashboard.CreditFacilitiesOverview
+import com.baraa.masroof.application.dashboard.LoanEnd
+import com.baraa.masroof.application.dashboard.LoanEndReason
 import com.baraa.masroof.application.dashboard.LoanMarkStore
+import com.baraa.masroof.application.dashboard.LoanOverview
 import com.baraa.masroof.core.money.Currency
 import com.baraa.masroof.core.money.Money
 import com.baraa.masroof.presentation.common.AmountPrivacyIconButton
@@ -62,6 +67,8 @@ import com.baraa.masroof.presentation.settings.LocalSettingsBankNames
 import com.baraa.masroof.ui.theme.MasroofTheme
 import java.io.File
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -254,6 +261,41 @@ class SummaryPagesTest {
         }
     }
 
+    /**
+     * Regression: a loan whose installment is inside its overdrawn account stood under «ما له موعد», and one that ended this month stood
+     * after the last line and read as part of it. Each has words of its own, right after the ones in the figure.
+     */
+    @Test fun aLoanInsideAnAccountAndOneThatEndedStandUnderTheirOwnWords() {
+        val today = LocalDate.now()
+        val loans = state.loansOverview!!
+        val snb = loans.loans.single { it.bank.id == "BANK_SNB" }
+        val car = loans.loans.single { it.bank.id == "BANK_ALRAJHI" }
+        val ended = loans.finished.single().copy(end = LoanEnd(Instant.now(), today, LoanEndReason.PAID_DOWN))
+        val (its, rest) = state.commitmentsOverview.rows.partition { it.key.startsWith("loan-BANK_SNB") }
+        val rows = rest + its.first().copy(key = "loan:BANK_SNB:PERSONAL", expectedDate = today.minusDays(2)) +
+            its.first().copy(key = "overdraft:BANK_SNB:1009", source = CommitmentDashboardSource.ACCOUNT_OVERDRAFT, displayName = "حساب", loanKey = null,
+                expectedDate = null, accountKey = "BANK_SNB:1009", referenceAsOf = today.minusDays(3))
+        val with = state.copy(glance = state.glance!!.copy(upcoming = CommitmentDues.unique(rows, today)), loansOverview = loans.copy(loans = loans.loans + ended, finished = emptyList()),
+            commitmentsOverview = state.commitmentsOverview.copy(rows = rows))
+        val page = Page("owed-inside", 2) { CommitmentsSummaryScreen(with, {}, {}, actions = actions, showBack = false) }
+        show(folded, page) {
+            val from = rect(nodes("owed-loans").single()).bottom
+            val lines = listOf("owed-inside", "owed-over", "owed-after", "owed-undated").flatMap { tag -> nodes(tag).map { tag to rect(it).top } }
+                .filter { it.second > from }.sortedBy { it.second }
+            fun placeOf(loan: LoanOverview): String {
+                val tile = nodes("loan-tile").single { tile -> texts(tile).any { loan.displayLabel in it } }
+                return lines.lastOrNull { it.second < rect(tile).top }?.first ?: "asked"
+            }
+            assertEquals("$lines", listOf("owed-inside", "owed-over", "asked"), listOf(snb, ended, car).map(::placeOf))
+            assertEquals(listOf("owed-inside", "owed-over"), lines.map { it.first }.take(2))
+        }
+        for (window in listOf(folded, folded.copy(dark = false), folded.copy(font = 2f), Window(784, 724), Window(784, 724, dark = false))) show(window, page) { scenario ->
+            compose.onAllNodesWithTag("owed-inside", useUnmergedTree = true)[0].performScrollTo()
+            compose.waitForIdle()
+            picture(scenario, page, window, 1)
+        }
+    }
+
     /** Regression: with a large font what a face says at the end of its line took the line, and the words over the figure broke letter by letter. */
     @Test fun theWordsOverAFigureStayOnOneLine() {
         for (font in listOf(1f, 1.3f, 2f)) for ((page, face) in listOf(mada to "debit-face", prepaid to "prepaid-face", accounts to "account-face")) show(folded.copy(font = font), page) {
@@ -311,18 +353,9 @@ class SummaryPagesTest {
 
     /** Pictures of every page for a person to look at, in the test reports. Invented data only. */
     @Test fun picturesForReview() {
-        val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
         val windows = listOf(folded, folded.copy(dark = false), folded.copy(font = 1.3f), folded.copy(font = 2f), Window(784, 724), Window(784, 724, dark = false))
         for (window in windows) for (page in pages) show(window, page) { scenario ->
-            fun picture(part: Int) = scenario.onActivity { activity ->
-                val view = activity.window.decorView
-                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-                view.draw(Canvas(bitmap))
-                File(folder, "page-${page.name}-${window.width}-${window.font}-${if (window.dark) "dark" else "light"}-$part.png").outputStream()
-                    .use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
-            }
-            picture(1)
+            picture(scenario, page, window, 1)
             val scroll = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             for (part in 2..3) {
                 val last = scroll.fetchSemanticsNodes().lastIndex
@@ -330,8 +363,20 @@ class SummaryPagesTest {
                 if (range.value() >= range.maxValue()) break
                 scroll[last].performSemanticsAction(SemanticsActions.ScrollBy) { by -> by(0f, (window.height - 220f) * DENSITY) }
                 compose.waitForIdle()
-                picture(part)
+                picture(scenario, page, window, part)
             }
+        }
+    }
+
+    private fun picture(scenario: ActivityScenario<ComponentActivity>, page: Page, window: Window, part: Int) {
+        val folder = File("build/reports/tests/adaptive").apply { mkdirs() }
+        scenario.onActivity { activity ->
+            val view = activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            File(folder, "page-${page.name}-${window.width}-${window.font}-${if (window.dark) "dark" else "light"}-$part.png").outputStream()
+                .use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
         }
     }
 

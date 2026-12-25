@@ -101,7 +101,7 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                 val paid = paidInPeriod(rows.filter { it.source != CommitmentDashboardSource.CREDIT_CARD })
                 OwedHeader(OwedGroup.COMMITMENTS, glance)
                 if (dues.isEmpty() && paid.rows.isEmpty()) Quiet(stringResource(R.string.reference_no_commitments))
-                OwedInTurn(glance, dues, { it }, dueTile)
+                OwedInTurn(glance, dues, { it }, tile = dueTile)
                 val unseen = rows.filter { it.status == CommitmentPaymentStatus.UNSEEN && it.source != CommitmentDashboardSource.LOAN }
                 if (unseen.isNotEmpty()) {
                     Quiet(stringResource(R.string.schedule_unseen))
@@ -118,10 +118,22 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
                 val listed = running.map { LoanOwnershipKey.of(it) }.toSet()
                 OwedHeader(OwedGroup.LOANS, glance, Modifier.bringIntoViewRequester(loansHead))
                 if (running.isEmpty()) Quiet(stringResource(R.string.loans_none_running))
-                OwedInTurn(glance, inTurn, { loan -> state.duesOf(loan).firstOrNull() }) { loan -> LoanTile(loan, state.duesOf(loan), glance, today, { onOpenLoan(loan) }, actions) }
+                // Asked for with the overdrawn account it is part of: that is no loan without a date.
+                val (inside, apart) = inTurn.partition { loan -> state.duesOf(loan).let { it.isEmpty() && loanAsk(glance, it, LoanOwnershipKey.of(loan), today).insideAccount } }
+                val loanTile: @Composable (LoanOverview) -> Unit = { loan -> LoanTile(loan, state.duesOf(loan), glance, today, { onOpenLoan(loan) }, actions) }
                 // An installment whose loan is not on the page still counts in the figure above, so it is still shown.
-                OwedInTurn(glance, dues.filter { state.commitmentRow(it.key)?.loanKey !in listed }, { it }, dueTile)
-                Tiles(over) { loan -> LoanTile(loan, emptyList(), glance, today, { onOpenLoan(loan) }, actions) }
+                val alone = dues.filter { state.commitmentRow(it.key)?.loanKey !in listed }
+                OwedInTurn(glance, apart.map { LoanOrDue(it, state.duesOf(it).firstOrNull()) } + alone.map { LoanOrDue(null, it) }, { it.due },
+                    afterAsked = {
+                        if (inside.isNotEmpty()) {
+                            Quiet(stringResource(R.string.loan_inside_account), Modifier.testTag("owed-inside"))
+                            Tiles(inside, loanTile)
+                        }
+                        if (over.isNotEmpty()) {
+                            Quiet(stringResource(R.string.schedule_done), Modifier.testTag("owed-over"))
+                            Tiles(over, loanTile)
+                        }
+                    }) { one -> if (one.loan != null) loanTile(one.loan) else if (one.due != null) dueTile(one.due) }
                 // Every one of them has a figure, or their sum says nothing.
                 if (running.size > 1) loans?.copy(loans = running)?.aggregateRemainingBalance()?.let { left ->
                     GlanceSumLine(stringResource(R.string.loans_left_in_all), Modifier.testTag("loans-left-in-all"), amount = tileMoney(left))
@@ -132,15 +144,23 @@ fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
     }
 }
 
-/** The cards that make up the section's figure, then each kind it leaves out under a line that says why ([OwedStand]). */
+/** A running loan with its nearest installment, or an installment whose loan is not on the page. */
+private class LoanOrDue(val loan: LoanOverview?, val due: CommitmentDue?)
+
+/**
+ * The cards that make up the section's figure, then each kind it leaves out under a line that says why ([OwedStand]).
+ * [afterAsked] stands right after the ones in the figure, so nothing of it falls under a line that is not about it.
+ */
 @Composable
-private fun <T> OwedInTurn(glance: MoneyAtAGlance?, items: List<T>, due: (T) -> CommitmentDue?, tile: @Composable (T) -> Unit) {
+private fun <T> OwedInTurn(glance: MoneyAtAGlance?, items: List<T>, due: (T) -> CommitmentDue?, afterAsked: @Composable () -> Unit = {}, tile: @Composable (T) -> Unit) {
     val today = LocalDate.now()
     val stands = items.groupBy { glance?.standOf(due(it), today) ?: OwedStand.ASKED }
     OwedStand.entries.forEach { stand ->
-        val here = stands[stand] ?: return@forEach
-        owedStandLine(stand, glance?.owedUntil)?.let { Quiet(it, Modifier.testTag("owed-" + stand.name.lowercase())) }
-        Tiles(here, tile)
+        stands[stand]?.let { here ->
+            owedStandLine(stand, glance?.owedUntil)?.let { Quiet(it, Modifier.testTag("owed-" + stand.name.lowercase())) }
+            Tiles(here, tile)
+        }
+        if (stand == OwedStand.ASKED) afterAsked()
     }
 }
 

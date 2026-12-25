@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -143,6 +144,19 @@ class OneFaceAndBankTapTest {
         // The second card agrees with the bank, so it has no such line.
         compose.onAllNodesWithText("متاح من", substring = true, useUnmergedTree = true).assertCountEquals(1)
         compose.onAllNodesWithText("5,000", substring = true, useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    /** Its own statement is in dollars: it stands on the face until what was paid into it since then covers it at the fixed rate. */
+    @Test fun aSupplementaryCardsDollarStatementLeavesItsFaceOnlyWhenItIsPaid() {
+        val dollars = CreditCardBalanceSnapshot(null, Money.of("80", Currency.USD), LocalDate.now().plusDays(5), Instant.EPOCH, Instant.EPOCH)
+        val facility = CreditFacilityOverview(sab, card.copy(last4 = "0099"), emptyList(), null, spent, spent, null, null, Currency.SAR)
+        val paid = listOf("0", "299.99", "300")
+        show { Column { paid.forEachIndexed { index, amount -> Column(Modifier.testTag("paid-$index")) {
+            CreditCardFace(card.copy(last4 = "000$index", snapshot = dollars, paymentsSinceStatement = money(amount)), facility)
+        } } } }
+        val asks = paid.indices.map { index -> compose.onAllNodes(hasAnyAncestor(hasTestTag("paid-$index")), useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.any { "80" in it.text } }
+        assertEquals(listOf(true, true, false), asks)
     }
 
     @Test fun aSupplementaryCardDoesNotRepeatTheSharedDue() {

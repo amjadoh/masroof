@@ -43,6 +43,8 @@ data class CreditFacilityOverview(
     val statementLeft: Money? = null,
     /** Paid into any of its cards since the statement in [facilityDue]; null while each card counts from the same statement. */
     val paidSinceDue: Money? = null,
+    /** The same payments in the currency of [facilityDue], when that is not the card's; null when the movements were not read for it. */
+    val paidInDueCurrency: Money? = null,
 ) {
     /** What is to be paid next: the statement while something of it is left, then what came after it. */
     val nextDue: StatementDueSnapshot?

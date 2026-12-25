@@ -123,18 +123,40 @@ class CardStatementDueTest {
             CardDueReminders.due(known.facilities, payBy).map { Money.of(it.amount, Currency.valueOf(it.currency)) }
     }
 
-    /** Regression: any payment after a statement in dollars, even 50 riyals of 1,000 dollars, showed it as paid and its reminder stopped. */
+    private fun payment(id: String, amount: Money, at: Instant = issued.plusSeconds(86_400), last4: String = "4321") = FinancialTransaction(id = id,
+        type = FinancialTransactionType.CREDIT_CARD_PAYMENT, amount = amount, occurredAt = at, sourceContainerId = null,
+        destinationContainerId = FinancialContainerIdFactory.cardId(bank, last4), merchant = null, counterparty = null, categoryId = null, linkedParsedEventIds = emptyList())
+
+    /** Regression: a statement in euros paid in euros stayed owed for good. Dollars and riyals into one statement each count at what they are. */
+    @Test fun whatWasPaidInTheStatementsOwnCurrencyComesOffAsItIs() {
+        fun after(asked: Money, equivalents: Map<String, Money>, vararg payments: FinancialTransaction) =
+            asked(noLimit(asked, "0").sharedDuesFromTheirStatement(payments.toList(), equivalents, now)).first
+        val euros = Money.of("1000", Currency.EUR)
+        assertEquals("part of it", listOf(Money.of("600", Currency.EUR)), after(euros, emptyMap(), payment("a", Money.of("400", Currency.EUR))))
+        assertEquals("all of it", emptyList<Money>(), after(euros, emptyMap(), payment("a", Money.of("400", Currency.EUR)), payment("b", Money.of("600", Currency.EUR))))
+        // 400 dollars, though their message put them at a dearer rate, and 1,125 riyals that are 300 more.
+        val dollars = Money.of("1000", Currency.USD)
+        val dearer = mapOf("d" to money("1600"))
+        val mixed = arrayOf(payment("d", Money.of("400", Currency.USD)), payment("r", money("1125")))
+        assertEquals("mixed, part", listOf(Money.of("300", Currency.USD)), after(dollars, dearer, *mixed))
+        assertEquals("mixed, all", emptyList<Money>(), after(dollars, dearer, *mixed, payment("r2", money("1125"))))
+    }
+
+    /**
+     * Regression: any payment after a statement in dollars, even 50 riyals of 1,000 dollars, showed it as paid and its reminder
+     * stopped. A part of it lowers what is written, and one halala less than all of it is still asked for.
+     */
     @Test fun aStatementInAnotherCurrencyIsAskedForUntilThePaymentsCoverIt() {
         val dollars = Money.of("1000", Currency.USD)
-        val whole = listOf(dollars) to listOf(dollars)
+        fun left(amount: String) = Money.of(amount, Currency.USD).let { listOf(it) to listOf(it) }
         val nothing = emptyList<Money>() to emptyList<Money>()
-        assertEquals("nothing paid", whole, asked(noLimit(dollars, "0")))
-        assertEquals("50 riyals", whole, asked(noLimit(dollars, "50")))
-        assertEquals("as many riyals as dollars", whole, asked(noLimit(dollars, "1000")))
-        assertEquals("one halala less", whole, asked(noLimit(dollars, "3749.99")))
+        assertEquals("nothing paid", left("1000"), asked(noLimit(dollars, "0")))
+        assertEquals("50 riyals", left("986.67"), asked(noLimit(dollars, "50")))
+        assertEquals("as many riyals as dollars", left("733.34"), asked(noLimit(dollars, "1000")))
+        assertEquals("one halala less", left("0.01"), asked(noLimit(dollars, "3749.99")))
         assertEquals("all of it", nothing, asked(noLimit(dollars, "3750")))
         assertEquals("all of it, into two cards", nothing, asked(noLimit(dollars, "3000", "750")))
-        // The euro has no fixed rate, so nothing says that it was paid.
+        // The euro has no fixed rate, so nothing says that riyals paid it.
         val euros = Money.of("1000", Currency.EUR)
         assertEquals("no rate", listOf(euros) to listOf(euros), asked(noLimit(euros, "9000")))
         // In riyals as before: the rest of it, then nothing.

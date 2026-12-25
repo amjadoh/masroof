@@ -147,6 +147,11 @@ class TransactionSarEquivalentResolver(
         /** Dollars in riyals at the official peg. Null for any other currency: its rate is not a fixed one. */
         fun atThePeg(amount: Money, target: Currency): Money? =
             if (amount.currency != Currency.USD) null else ForeignPurchaseSarConverter.foreignToSar(amount, USD_PEG, null, target)
+
+        /** Riyals in dollars at the same peg, never rounded up: one halala short is not all of it. Null for any other pair. */
+        fun riyalsAtThePeg(amount: Money, target: Currency): Money? =
+            if (amount.currency != Currency.SAR || target != Currency.USD) null
+            else Money(amount.amount.divide(USD_PEG, Money.SCALE, java.math.RoundingMode.DOWN), target)
     }
 
     private fun persistedZoneIdByEventId(transactions: List<FinancialTransaction>): Map<String, String> {

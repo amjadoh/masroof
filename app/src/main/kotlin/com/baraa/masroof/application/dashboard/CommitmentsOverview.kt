@@ -383,7 +383,9 @@ object CommitmentsOverviewBuilder {
         } + creditFacilities.facilities.mapNotNull { facility ->
             val due = facility.facilityDue ?: return@mapNotNull null
             if (!isAskedForIn(facility, salaryPeriod, zoneId, today)) return@mapNotNull null
-            val paid = facility.statementLeft?.amount?.signum() == 0 || hasSatisfiedFacilityDue(
+            // What is left of a statement in another currency was worked out in that currency; a rate of the day must not call it paid.
+            val left = facility.statementLeft
+            val paid = left?.amount?.signum() == 0 || (left == null || left.currency == primaryCurrency) && hasSatisfiedFacilityDue(
                 facility = facility,
                 due = due,
                 transactions = transactions,
