@@ -41,6 +41,8 @@ data class CreditFacilityOverview(
     val beforeClose: StatementDueSnapshot? = null,
     /** What is still to pay of the bank's statement in [facilityDue]; null when that due is not a standing statement. */
     val statementLeft: Money? = null,
+    /** Paid into any of its cards since the statement in [facilityDue]; null while each card counts from the same statement. */
+    val paidSinceDue: Money? = null,
 ) {
     /** What is to be paid next: the statement while something of it is left, then what came after it. */
     val nextDue: StatementDueSnapshot?

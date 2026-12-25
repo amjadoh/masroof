@@ -29,17 +29,32 @@ object CreditCardOverviewBuilder {
     private fun dayMonthFormatter(locale: Locale): DateTimeFormatter =
         DateTimeFormatter.ofPattern("d MMMM", locale)
 
+    /**
+     * The day from which card movements must be read: the oldest among the last statement of each card. Read from the newest
+     * of them, a payment into one card made before another card's statement was never seen, and a paid statement stayed owed.
+     * [build] still counts each card from its own statement.
+     */
     fun resolveStatementSpendingStart(
         parsedRecords: List<ParsedEventRecord>,
         rawSmsById: Map<String, RawSms>,
         zoneId: ZoneId,
         periodEndExclusive: Instant,
-    ): Instant = resolveGlobalStatementStart(
-        parsedRecords = parsedRecords,
-        rawSmsById = rawSmsById,
-        zoneId = zoneId,
-        periodEndExclusive = periodEndExclusive,
-    )
+    ): Instant {
+        val floor = staleStatementFloor(zoneId, periodEndExclusive)
+        val lastOfEachCard = parsedRecords.mapNotNull { record ->
+            if (!record.details.isStatementSms()) return@mapNotNull null
+            val card = record.event.cardRef?.let { FinancialContainerIdFactory.cardId(it) } ?: return@mapNotNull null
+            val raw = rawSmsById[record.event.rawSmsId] ?: return@mapNotNull null
+            val at = record.event.occurredAt ?: raw.receivedAt
+            if (!at.isBefore(periodEndExclusive) || at.isBefore(floor)) null else card to at
+        }.groupBy({ it.first }, { it.second }).values.map { it.max() }
+        return lastOfEachCard.minOrNull() ?: resolveGlobalStatementStart(
+            parsedRecords = parsedRecords,
+            rawSmsById = rawSmsById,
+            zoneId = zoneId,
+            periodEndExclusive = periodEndExclusive,
+        )
+    }
 
     fun build(
         salaryPeriod: FinancialPeriod,
@@ -205,7 +220,7 @@ object CreditCardOverviewBuilder {
         return cycleStart.atStartOfDay(zoneId).toInstant()
     }
 
-    private fun netSpending(
+    internal fun netSpending(
         transactions: List<FinancialTransaction>,
         cardId: String,
         startInclusive: Instant,

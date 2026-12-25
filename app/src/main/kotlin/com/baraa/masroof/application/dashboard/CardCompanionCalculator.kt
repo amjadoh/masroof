@@ -156,7 +156,8 @@ object CardCompanionCalculator {
         } else {
             // Every billed installment stays due until a later card payment covers it, oldest first.
             installmentDue = unpaidBilledInstallments(progress, input, today)
-            installmentBy = input.smsDueDate?.takeIf { installmentDue > 0 }
+            // A date from before the last closing belongs to a statement this installment was not in.
+            installmentBy = input.smsDueDate?.takeIf { installmentDue > 0 && it.isAfter(previousClose(today, input.closeDay)) }
             unbilled = progress.sumOf { it.remainingPrincipal }
         }
 
