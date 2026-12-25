@@ -423,6 +423,7 @@ private fun MasroofContent(
                     openSettings(launch = SettingsLaunchRequest(com.baraa.masroof.presentation.navigation.SettingsDestination.BankCards(bank.id)))
                 },
                 showBack = false,
+                onUploadStatement = { openSettings(launch = SettingsLaunchRequest(SettingsDestination.StatementReconciliation)) },
             )
             HomeDestination.LoansSummary -> LoansSummaryRoute(
                 viewModel = dashboardViewModel,

@@ -752,8 +752,8 @@
     <string name="cc_statement_due">Due date</string>
     <string name="cc_statement_issued">Statement date</string>
     <string name="cc_verified">Verified</string>
-    <string name="cc_soon">Soon</string>
-    <string name="cc_statement_invite">Soon: add the card statement PDF and the app matches the figures with the bank, then deletes the file.</string>
+    <string name="cc_statement_invite">Upload the card statement PDF and Masroof checks its movements and figures against the bank, on your phone.</string>
+    <string name="cc_statement_upload">Upload the card statement</string>
     <string name="cc_limit_title">Credit limit</string>
     <string name="cc_limit_hint">Enter the card limit once so the app can show what you owe and what is available.</string>
     <string name="cc_limit_save">Save</string>

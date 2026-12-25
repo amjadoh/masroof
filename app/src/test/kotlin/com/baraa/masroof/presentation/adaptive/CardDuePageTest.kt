@@ -27,6 +27,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
@@ -158,6 +161,14 @@ class CardDuePageTest {
         once("قسط مستحق · فات موعده")
     }
 
+    /** Regression: the card's page said «قريبًا» about uploading its statement, which the app already does. */
+    @Test fun theCardsPageUploadsItsStatementInsteadOfSayingSoon() = window { page ->
+        page.open(cases.all.first())
+        compose.onAllNodesWithText("قريبًا", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithText("ارفع كشف البطاقة").performScrollTo().performClick()
+        assertEquals(1, page.uploads)
+    }
+
     @Test fun aSupplementaryCardKeepsTheSharedDueInItsDataOnly() = window { page ->
         val case = cases.all.first()
         val second = case.card.primary.copy(last4 = "8765")
@@ -270,6 +281,7 @@ class CardDuePageTest {
 
     private inner class Page(private val scenario: ActivityScenario<ComponentActivity>, dark: Boolean) {
         private var shown by mutableStateOf(Shown(0) {})
+        var uploads = 0
 
         init {
             scenario.onActivity { activity ->
@@ -303,7 +315,7 @@ class CardDuePageTest {
                 CompositionLocalProvider(LocalCardCompanionViewModel provides model) {
                     Column {
                         if (home) HomeUpcoming(state.glance, {}, open = true)
-                        CardDetailScreen(case.card.primary, state, {}, {})
+                        CardDetailScreen(case.card.primary, state, {}, {}, onUploadStatement = { uploads++ })
                     }
                 }
             }

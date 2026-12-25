@@ -74,7 +74,7 @@ internal fun companionPosition(row: CreditCardDashboardRow): CompanionPosition? 
  * statement. Every number comes from [CompanionPosition]; nothing is summed here.
  */
 @Composable
-fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modifier) {
+fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modifier, onUploadStatement: (() -> Unit)? = null) {
     val viewModel = LocalCardCompanionViewModel.current ?: return
     LaunchedEffect(row.bank, row.last4, row.snapshot) { viewModel.load(row) }
     val state by viewModel.uiState.collectAsState()
@@ -105,7 +105,7 @@ fun CardCompanionSection(row: CreditCardDashboardRow, modifier: Modifier = Modif
             )
             active.forEach { PlanMonths(it, onDismiss = { viewModel.dismissPlan(it.plan.id) }) }
         }
-        StatementCard(position.latestBill)
+        StatementCard(position.latestBill, onUploadStatement)
         CompanionSettings(
             closeDay = snapshot.profile.closeDay,
             hasLimit = position.limit != null,
@@ -221,14 +221,11 @@ private fun RowScope.PlanStat(value: String, label: String) {
 /* ---------- Statement ---------- */
 
 @Composable
-private fun StatementCard(bill: CompanionBill?) {
+private fun StatementCard(bill: CompanionBill?, onUpload: (() -> Unit)?) {
     MasroofCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             MasroofText(stringResource(R.string.cc_statement_title), style = MaterialTheme.typography.titleMedium)
-            MasroofBadge(
-                stringResource(if (bill != null) R.string.cc_verified else R.string.cc_soon),
-                if (bill != null) MasroofCardAccent.Inflow else MasroofCardAccent.Account,
-            )
+            if (bill != null) MasroofBadge(stringResource(R.string.cc_verified), MasroofCardAccent.Inflow)
         }
         if (bill == null) {
             MasroofText(
@@ -237,6 +234,9 @@ private fun StatementCard(bill: CompanionBill?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = MasroofSpacing.sectionHeaderGap),
             )
+            onUpload?.let { upload ->
+                com.baraa.masroof.presentation.common.MasroofOutlinedButton(upload, Modifier.fillMaxWidth()) { MasroofText(stringResource(R.string.cc_statement_upload)) }
+            }
         } else {
             Explain(stringResource(R.string.cc_statement_total), money(bill.totalDue))
             Explain(stringResource(R.string.cc_statement_minimum), money(bill.minimumDue))

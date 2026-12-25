@@ -768,8 +768,8 @@
     <string name="cc_statement_due">تاريخ الاستحقاق</string>
     <string name="cc_statement_issued">تاريخ الكشف</string>
     <string name="cc_verified">مطابق</string>
-    <string name="cc_soon">قريبًا</string>
-    <string name="cc_statement_invite">قريبًا: ترفع كشف البطاقة PDF فيطابق التطبيق الأرقام مع البنك ثم يحذف الملف.</string>
+    <string name="cc_statement_invite">ارفع كشف البطاقة PDF، ومصروف يطابق حركاتها وأرقامها مع البنك على جوالك.</string>
+    <string name="cc_statement_upload">ارفع كشف البطاقة</string>
     <string name="cc_limit_title">الحد الائتماني</string>
     <string name="cc_limit_hint">أدخل حد البطاقة مرة واحدة ليحسب التطبيق المستحق والمتاح.</string>
     <string name="cc_limit_save">حفظ</string>

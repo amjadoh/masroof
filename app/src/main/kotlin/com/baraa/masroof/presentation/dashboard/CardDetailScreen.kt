@@ -16,6 +16,7 @@ fun CardDetailScreen(
     onOpenTransaction: (String) -> Unit,
     /** Opens this bank's card settings (network, type, account, role). */
     onManageCard: (() -> Unit)? = null,
+    onUploadStatement: (() -> Unit)? = null,
 ) {
     val cardTransactions = DashboardSummaryTransactionFilter.forCard(
         transactions = state.allTransactions,
@@ -37,7 +38,7 @@ fun CardDetailScreen(
         // payments, so nothing on it can be called late or still owed.
         val owing = facility?.takeIf { it.bank == row.bank && it.primaryLast4 == row.last4 && (state.isCurrentPeriod || it.companionDue != null) }
         owing?.let { CardDueCard(it, Modifier.fillMaxWidth()) }
-        CardCompanionSection(row = row, modifier = Modifier.fillMaxWidth())
+        CardCompanionSection(row = row, modifier = Modifier.fillMaxWidth(), onUploadStatement = onUploadStatement)
         CreditCardDetailSummaryCard(
             row = row,
             facility = facility,

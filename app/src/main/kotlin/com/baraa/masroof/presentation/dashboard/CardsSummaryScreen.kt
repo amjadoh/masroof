@@ -46,10 +46,11 @@ fun CardsSummaryRoute(
     onOpenTransaction: (String) -> Unit,
     onManageCard: (com.baraa.masroof.domain.model.Bank) -> Unit = {},
     showBack: Boolean = true,
+    onUploadStatement: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     CardsSummaryPages(state, initialSelectedCardKey, initialSelectedDebitKey, detailBackExitsSummary, onInitialSelectionConsumed,
-        onBack, onOpenTransaction, onManageCard, showBack)
+        onBack, onOpenTransaction, onManageCard, showBack, onUploadStatement)
 }
 
 @Composable
@@ -63,6 +64,7 @@ internal fun CardsSummaryPages(
     onOpenTransaction: (String) -> Unit,
     onManageCard: (com.baraa.masroof.domain.model.Bank) -> Unit,
     showBack: Boolean = true,
+    onUploadStatement: (() -> Unit)? = null,
 ) {
     // The card that was tapped is chosen from the first frame: choosing it in an effect showed the list for a moment first.
     var selectedCardKey by rememberSaveable { mutableStateOf(initialSelectedCardKey) }
@@ -131,6 +133,7 @@ internal fun CardsSummaryPages(
                 onBack = { clearDetailSelection() },
                 onOpenTransaction = onOpenTransaction,
                 onManageCard = { onManageCard(selectedCard.bank) },
+                onUploadStatement = onUploadStatement,
             )
         }
 
