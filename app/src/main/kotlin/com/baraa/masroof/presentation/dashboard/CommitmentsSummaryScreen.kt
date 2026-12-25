@@ -65,6 +65,7 @@ import kotlinx.coroutines.delay
  * own line, and so does what the figure leaves out because the app is not sure of it. What was paid is folded away.
  */
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CommitmentsSummaryScreen(state: DashboardUiState, onBack: () -> Unit,
     onOpenCommitment: (CommitmentDashboardRow) -> Unit, onOpenPayment: ((String) -> Unit)? = null,
@@ -265,13 +266,13 @@ internal fun LoanTile(loan: LoanOverview, dues: List<CommitmentDue>, glance: Mon
             // That no message comes is no word that it was paid.
             end?.reason == LoanEndReason.WENT_SILENT -> AppDigits.display(stringResource(R.string.loan_ended_silent, dayAndMonth(end.on)))
             end != null -> stringResource(R.string.schedule_done)
+            // A period that is not the current one asks for nothing: that it holds no day says nothing about the loan.
+            glance != null && glance.owedUntil == null -> ""
             ask.insideAccount -> stringResource(R.string.loan_inside_account)
             // The figure is the sum of them all, so no one day or lateness stands beside it as if it were that one's.
             days.size > 1 -> AppDigits.display(listOfNotNull(pluralStringResource(R.plurals.owed_payments, days.size, days.size),
                 stringResource(R.string.owed_has_late).takeIf { ask.late > 0 }).joinToString(" · "))
             ask.late > 1 -> AppDigits.display(pluralStringResource(R.plurals.loan_late_installments, ask.late, ask.late))
-            // A period that is not the current one asks for nothing: that it holds no day says nothing about the loan.
-            glance?.owedUntil == null -> ""
             first != null -> dueShape(first).meta
             else -> stringResource(R.string.home_due_no_date)
         },
@@ -283,7 +284,7 @@ internal fun LoanTile(loan: LoanOverview, dues: List<CommitmentDue>, glance: Mon
             days.size > 1 -> days.joinToString(" · ")
             else -> first?.dueDate?.let { AppDigits.display(stringResource(R.string.loan_installment_on, dayAndMonth(it))) }
         },
-        end = payments?.let { AnnotatedString(AppDigits.display(pluralStringResource(R.plurals.loan_installments_left, it, it))) },
+        end = payments?.takeIf { days.size < 2 }?.let { AnnotatedString(AppDigits.display(pluralStringResource(R.plurals.loan_installments_left, it, it))) },
         onClick = onOpen,
         action = actions?.let { offered -> @Composable { ink: Color -> LoanMenu(loan, offered, tint = ink) } },
         middle = {

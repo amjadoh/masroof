@@ -347,6 +347,39 @@ class CreditCardOverviewBuilderTest {
         assertEquals(0, overview.cards.size)
     }
 
+    /** Regression: movements were read from the newest statement of any card, so a card paid before another card's statement stayed owed. */
+    @Test
+    fun aPaymentIntoOneCardBeforeAnotherCardsStatementIsRead() {
+        val period = FinancialPeriod(LocalDate.parse("2026-12-27"), LocalDate.parse("2027-01-27"))
+        val end = FinancialPeriodPolicy.toExclusiveEndInstant(period.endDateExclusive, zone)
+        fun statement(id: String, card: CardReference, day: String, amount: String, due: String): Pair<RawSms, ParsedEventRecord> {
+            val at = Instant.parse("${day}T09:00:00Z")
+            val raw = rawSms(id, "Synthetic statement", at)
+            return raw to ParsedEventRecord(parsedEvent("$id-event", raw, card, at, MessageFamily.NON_FINANCIAL),
+                statementDetails(Money.of(amount, Currency.SAR), LocalDate.parse(due)))
+        }
+        val all = listOf(
+            statement("a-before", card7271, "2026-11-10", "1500", "2026-12-04"),
+            statement("a", card7271, "2026-12-10", "3000", "2027-01-04"),
+            statement("b", card3478, "2026-12-20", "900", "2027-01-14"),
+        )
+        val records = all.map { it.second }
+        val raws = all.associate { it.first.id to it.first }
+        val start = CreditCardOverviewBuilder.resolveStatementSpendingStart(records, raws, zone, end)
+        assertEquals(Instant.parse("2026-12-10T09:00:00Z"), start)
+        val payment = cardExpense("paid-a", "account:bank_aljazira:3001", "3000", Instant.parse("2026-12-12T09:00:00Z"))
+            .copy(type = FinancialTransactionType.CREDIT_CARD_PAYMENT, destinationContainerId = cardId7271, merchant = null)
+        val overview = CreditCardOverviewBuilder.build(
+            salaryPeriod = period,
+            cardTransactions = listOf(payment).filterNot { it.occurredAt.isBefore(start) },
+            parsedRecords = records,
+            rawSmsById = raws,
+            zoneId = zone,
+        )
+        assertEquals("3000.00", overview.cards.single { it.last4 == "7271" }.paymentsSinceStatement.amount.toPlainString())
+        assertEquals("0.00", overview.cards.single { it.last4 == "3478" }.paymentsSinceStatement.amount.toPlainString())
+    }
+
     private fun rawSms(id: String, body: String, at: Instant) = RawSms(
         id = id,
         sender = "AlJazira",

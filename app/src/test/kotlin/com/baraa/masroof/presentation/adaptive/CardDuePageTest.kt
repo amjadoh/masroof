@@ -253,9 +253,11 @@ class CardDuePageTest {
     private fun face(): String {
         val texts = texts("credit-card-face")
         val at = texts.indexOf("المستحق")
-        val day = texts.getOrNull(at + 2)?.substringBefore(" · ")
-        val nothing = texts[at + 1].startsWith("0 ") || texts[at + 1].any { it in "-\u2212" }
-        return if (nothing) day?.let { "nothing, by $it" } ?: "nothing" else "$day ${texts[at + 1]}"
+        // The day stands beside the word, so it comes before the amount.
+        val amount = texts.drop(at + 1).first { "ر.س" in it }
+        val day = texts[at + 1].takeIf { it != amount }?.substringBefore(" · ")
+        val nothing = amount.startsWith("0 ") || amount.any { it in "-\u2212" }
+        return if (nothing) day?.let { "nothing, by $it" } ?: "nothing" else "$day $amount"
     }
 
     /* ---------- The page ---------- */

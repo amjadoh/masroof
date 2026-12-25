@@ -73,6 +73,8 @@ internal class CardDueCases(val today: LocalDate) {
         Case("a credit", cards("700", paidSince = "750", owed = "-50"), emptyList(), BigDecimal("-50")),
         Case("no limit, statement partly paid", cards("700", paidSince = "300", owed = null), listOf(statementDate to money("400")), BigDecimal("400")),
         Case("no limit, statement paid whole", cards("700", paidSince = "700", owed = null), emptyList(), BigDecimal("0")),
+        // Money that came back after the statement lowers what is asked for, with no limit saved as with one.
+        Case("no limit, money back after the statement", cards("700", boughtAfter = "-200", owed = null), listOf(statementDate to money("500")), BigDecimal("500")),
         Case("no limit, statement past its date", cards("700", dated = lateDate, paidSince = "300", owed = null), listOf(lateDate to money("400")), BigDecimal("400")),
     )
 

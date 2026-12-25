@@ -150,15 +150,38 @@ class SummaryPagesTest {
         assertTrue("$outside", outside.values.all { it.signum() > 0 })
     }
 
-    /** Under each heading the cards that make up its figure come first, and they add up to it. */
+    /** Under each heading the cards that make up its figure come first, and they add up to it. What it leaves out stands under words that say so. */
     @Test fun theCardsUnderAHeadingAddUpToIt() = show(folded, owed) {
-        val after = nodes("owed-after").map { rect(it).top }
+        assertEquals(1, nodes("owed-unsure").size)
+        val after = (nodes("owed-after") + nodes("owed-unsure")).map { rect(it).top }
         for ((heading, tag) in listOf("owed-commitments" to "owed-tile", "owed-loans" to "loan-tile")) {
             val top = rect(nodes(heading).single()).bottom
             val tiles = nodes(tag).map { rect(it).top to figure(it) }.filter { it.first >= top }.sortedBy { it.first }
             val line = after.filter { it > top }.minOrNull() ?: Float.MAX_VALUE
             assertEquals(heading, figure(nodes(heading).single()).toDouble(), tiles.filter { it.first < line }.sumOf { it.second }.toDouble(), 0.001)
         }
+    }
+
+    /** Regression: a card with a statement and purchases after it showed the first amount alone, so the cards were less than the figure over them. */
+    @Test fun thePaymentsUnderTheVisaFigureAddUpToIt() = show(folded, visa) {
+        fun amounts(tag: String) = nodes(tag).single().let(::texts).filter { "ر.س" in it }.map { it.substringBefore(' ').replace(",", "").let(::BigDecimal) }
+        val figure = figure(nodes("owed-visa").single())
+        assertEquals("${texts(nodes("visa-payments").single())}", figure.toDouble(), amounts("visa-payments-now").sumOf { it }.toDouble(), 0.001)
+        assertTrue("the ones after it are not in it", amounts("visa-payments").sumOf { it } > figure)
+        // What was paid stays in sight after the card asks for nothing.
+        assertEquals(1, nodes("commitments-paid").size)
+    }
+
+    /** Regression: a period that is over said what is owed by its last day and called paid things late. */
+    @Test fun aPeriodThatIsOverAsksForNothing() {
+        val over = state.copy(isCurrentPeriod = false, glance = state.glance!!.copy(owedUntil = null))
+        val pages = listOf(Page("visa", 1) { CardsSummaryScreen(over, {}, {}, {}, emptyMap(), showBack = false) },
+            Page("owed", 2) { CommitmentsSummaryScreen(over, {}, {}, actions = actions, showBack = false) })
+        for (page in pages) show(folded, page) {
+            val said = texts(nodes("page").single())
+            assertEquals("${page.name} $said", 0, said.count { "متأخر" in it || "المستحق لين" in it || it == "بدون موعد محدد" })
+        }
+        show(folded, Page("home", 0) { com.baraa.masroof.presentation.dashboard.HomeOwed(over.glance, {}, {}) }) { assertEquals(0, nodes("home-owed").size) }
     }
 
     /** Regression (the owner, 2026-12-24): cards of one size, on a page and from page to page. */
@@ -185,7 +208,7 @@ class SummaryPagesTest {
                 results.forEach { text ->
                     val written = text.layoutInput.text.text
                     if (text.didOverflowHeight) problems += "${page.name} $window cut in height: $written"
-                    if (written.any(Char::isDigit) && (0 until text.lineCount).any(text::isLineEllipsized)) problems += "${page.name} $window shortened: $written"
+                    if (written.any(Char::isDigit) && ((0 until text.lineCount).any(text::isLineEllipsized) || text.didOverflowWidth)) problems += "${page.name} $window shortened: $written"
                 }
             }
         }

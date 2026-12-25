@@ -28,9 +28,11 @@ import com.baraa.masroof.domain.model.Bank
 import com.baraa.masroof.domain.model.CardNetwork
 import com.baraa.masroof.domain.model.LoanType
 import com.baraa.masroof.domain.period.FinancialPeriod
+import com.baraa.masroof.presentation.dashboard.CardOwnershipKey
 import com.baraa.masroof.presentation.dashboard.DashboardUiState
 import com.baraa.masroof.presentation.dashboard.LoanOwnershipKey
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
+import com.baraa.masroof.presentation.dashboard.OwnedCardUi
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -88,29 +90,41 @@ internal object InventedHome {
             return CreditFacilityOverview(Bank(bank), row, emptyList(), StatementDueSnapshot(money(due), said, today.plusDays(inDays)),
                 signed(spent), signed(spent), null, null, Currency.SAR)
         }
-        CreditFacilitiesOverview(listOf(facility("BANK_SNB", "4417", "1186.40", "12573.60", "1240", 3), facility("BANK_ALINMA", "2093", "364.25", "7225.25", "410.50", 4),
+        // The first has a statement and purchases after it: two payments on two days.
+        val first = facility("BANK_SNB", "4417", "1186.40", "12573.60", "1240", 3).let {
+            it.copy(statementLeft = money("1240"), beforeClose = StatementDueSnapshot(money("300"), it.facilityDue!!.updatedAt, today.plusDays(4)), currentOwed = signed("1540")) }
+        CreditFacilitiesOverview(listOf(first, facility("BANK_ALINMA", "2093", "364.25", "7225.25", "410.50", 4),
             facility("BANK_SAB", "8820", "759.35", "3540.65", "700", 26)),
             listOf(DebitCardOverview(Bank("BANK_SNB"), "5530", "•• 5530", "الجاري •• 1006", "1006", CardNetwork.MADA, signed("940.15"), null)), Currency.SAR,
-            listOf(PrepaidCardOverview("p", Bank("BANK_ALINMA"), "6671", "بطاقة السفر", emptyList(), emptySet())))
+            listOf(PrepaidCardOverview(CardOwnershipKey.of(Bank("BANK_ALINMA"), "6671"), Bank("BANK_ALINMA"), "6671", "بطاقة السفر", emptyList(), emptySet())))
     }
 
     private val loans = LoansOverview(listOf(
         loan("BANK_ALRAJHI", LoanType.AUTO, "تمويل السيارة", "55100", "1450"), loan("BANK_SNB", LoanType.PERSONAL, "التمويل الشخصي", "98900", "2150"),
-        loan("BANK_D360", LoanType.PERSONAL, "تمويل نقدي", "3420", "380")), null, Currency.SAR,
+        // Its bank says what was granted and never what is left.
+        loan("BANK_D360", LoanType.PERSONAL, "تمويل نقدي", "3420", "380").copy(remainingBalance = null, principalLeft = money("128450.75"))), null, Currency.SAR,
         finished = listOf(loan("BANK_STC", LoanType.PERSONAL, "تمويل قديم", "0", "500").copy(recordedPaid = money("6000"),
             end = LoanEnd(today.minusDays(70).atStartOfDay(ZoneId.systemDefault()).toInstant(), today.minusDays(70), LoanEndReason.PAID_DOWN))))
 
     private fun loan(bank: String, type: LoanType, name: String, left: String, installment: String) = LoanOverview(Bank(bank), type, name, money(left),
         today.minusDays(20).atStartOfDay(ZoneId.systemDefault()).toInstant(), money(installment), today.minusDays(20).atStartOfDay(ZoneId.systemDefault()).toInstant(), signed("0"), null, asOf = today)
 
-    /** Three credit cards, three loans (one of them late) and pay-later orders beside the rest, so every page has what a real one has. */
+    /**
+     * Three credit cards (one with two payments), three loans (one with a late installment and another before the period ends), pay-later
+     * orders and an account whose worked-out shortfall is too old to count, beside the rest: every page has what a real one has.
+     */
     fun full(): DashboardUiState {
-        fun card(key: String, last4: String, amount: String, inDays: Long) = due(key, "سداد البطاقة •• $last4", amount, inDays, CommitmentDashboardSource.CREDIT_CARD)
+        fun card(bank: String, last4: String, amount: String, inDays: Long, closing: Boolean = false) =
+            due("credit:$bank:$last4" + if (closing) "#${today.plusDays(inDays)}" else "", "سداد البطاقة •• $last4", amount, inDays, CommitmentDashboardSource.CREDIT_CARD)
         fun installment(bank: String, type: LoanType, name: String, amount: String, inDays: Long) =
             due("loan-$bank", name, amount, inDays, CommitmentDashboardSource.LOAN).copy(loanKey = LoanOwnershipKey.of(Bank(bank), type))
         fun order(id: String, name: String, amount: String, inDays: Long, number: Int, left: String) = due("schedule:$id", name, amount, inDays, CommitmentDashboardSource.SCHEDULE)
             .copy(scheduleId = id, installmentNumber = number, installmentCount = 4, scheduleRemaining = money(left))
-        val rows = listOf(card("c1", "4417", "1240", 3), card("c2", "2093", "410.50", 4), card("c3", "8820", "700", 26),
+        val rows = listOf(card("BANK_SNB", "4417", "1240", 3), card("BANK_SNB", "4417", "300", 4, closing = true), card("BANK_ALINMA", "2093", "410.50", 4),
+            card("BANK_SAB", "8820", "700", 26), card("BANK_ALINMA", "2093", "615.25", -20).copy(key = "credit:BANK_ALINMA:2093:paid", status = CommitmentPaymentStatus.PAID),
+            due("overdraft:BANK_STC:1008", "حساب STC Bank •• 1008", "250", 0, CommitmentDashboardSource.ACCOUNT_OVERDRAFT)
+                .copy(expectedDate = null, accountKey = "BANK_STC:1008", referenceAsOf = today.minusDays(45)),
+            installment("BANK_SNB", LoanType.PERSONAL, "التمويل الشخصي", "2150", -33).copy(key = "loan-BANK_SNB-before"),
             installment("BANK_SNB", LoanType.PERSONAL, "التمويل الشخصي", "2150", -2), installment("BANK_ALRAJHI", LoanType.AUTO, "تمويل السيارة", "1450", 4),
             installment("BANK_D360", LoanType.PERSONAL, "تمويل نقدي", "380", 9),
             order("tamara:1", "متجر الأثاث المنزلي", "300", 4, 2, "900"), order("tabby:1", "متجر الجوالات", "250", 6, 1, "1000"), order("tamara:2", "متجر الرياضة", "145", 10, 3, "290"),
@@ -124,7 +138,9 @@ internal object InventedHome {
             balances = accounts.map { (bank, cash) -> AccountBalance(bank, cash.maskedNumber, cash.balance, cash.asOf, signed("0"), lastMovement = cash.lastMovement) },
             owned = accounts.map { (bank, cash) -> bank to cash.maskedNumber } + (Bank("BANK_ALRAJHI") to "1007"),
             month = MonthFlow(money("9100"), money("7654.30")), commitments = rows, today = today, monthEnd = period.endDateExclusive.minusDays(1), cards = MoneyAtAGlance.cards(facilities))
-        return base.copy(glance = glance, creditFacilities = facilities, loansOverview = loans, commitmentsOverview = CommitmentsOverview(rows, zero, zero, zero, Currency.SAR),
+        val owned = facilities.facilities.map { OwnedCardUi(it.bank, it.primaryLast4) } + facilities.debitCards.map { OwnedCardUi(it.bank, it.last4) } +
+            facilities.prepaidCards.map { OwnedCardUi(it.bank, it.last4) }
+        return base.copy(glance = glance, ownedCards = owned, creditFacilities = facilities, loansOverview = loans, commitmentsOverview = CommitmentsOverview(rows, zero, zero, zero, Currency.SAR),
             ownedAccounts = accounts.map { (bank, cash) -> OwnedAccountUi(bank, cash.maskedNumber, periodSummary = base.currentAccount,
                 balance = AccountBalance(bank, cash.maskedNumber, cash.balance, cash.asOf, signed("0"), lastMovement = cash.lastMovement)) })
     }

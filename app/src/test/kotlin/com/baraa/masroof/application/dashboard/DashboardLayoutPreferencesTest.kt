@@ -39,6 +39,16 @@ class DashboardLayoutPreferencesTest {
         )
     }
 
+    /** Regression: what was the row of shortcuts is now what he owes, so a layout that hid the shortcuts hid that too. */
+    @Test
+    fun aLayoutThatHidTheShortcutsStillShowsWhatIsOwed_once() {
+        val old = DashboardLayoutSnapshot(sections = listOf(entry(DashboardSectionId.HERO), entry(DashboardSectionId.ACCOUNTS).copy(visible = false)))
+        val merged = old.withMergedSections()
+        assertTrue(merged.entry(DashboardSectionId.ACCOUNTS)!!.visible)
+        val hiddenAgain = merged.copy(sections = merged.sections.map { if (it.id == DashboardSectionId.ACCOUNTS) it.copy(visible = false) else it })
+        assertEquals(hiddenAgain, hiddenAgain.withMergedSections())
+    }
+
     @Test
     fun withMergedSections_insertsLoansWithoutReorderingExistingSections() {
         val legacy = DashboardLayoutSnapshot(

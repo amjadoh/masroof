@@ -136,7 +136,7 @@ class AdaptiveLayoutTest {
         }
     }
 
-    /** The banks, what is owed and the nearest payment are one family: the same width of card on one set of columns. */
+    /** The banks, what is owed and the nearest payment are one family: the same card on one set of columns, and a row of them that also says when. */
     @Test fun whatIsOwedStandsOnTheSameColumnsAsTheBanks() = show(folded) {
         val banks = all("home-bank-tile")
         val owed = listOf("visa", "commitments", "loans").map { bounds("home-owed-$it") }
@@ -144,12 +144,12 @@ class AdaptiveLayoutTest {
         assertEquals(banks.first().height, owed.first().height)
         val nearest = bounds("home-upcoming-card")
         assertEquals(banks.minOf { it.left } to banks.maxOf { it.right }, nearest.left to nearest.right)
-        assertEquals(banks.first().height, nearest.height)
+        assertTrue("$nearest", nearest.height > banks.first().height)
     }
 
     /** The owner's words: the most important on the home without scrolling a lot. */
     @Test fun theFoldedHomeIsAboutOneScreen() = show(folded) {
-        assertTrue("${bounds("home-upcoming-card")}", bounds("home-upcoming-card").bottom <= bounds("page").bottom + 40 * DENSITY)
+        assertTrue("${bounds("home-owed")} ${bounds("page")}", bounds("home-owed").bottom <= bounds("page").bottom)
     }
 
     @Test fun theCountStandsBesideTheTabIconAndNeverOverIt() = windows.forEach { window ->
