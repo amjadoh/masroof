@@ -98,20 +98,21 @@ internal fun SettingsHubScreen(
         }
         var query by rememberSaveable { mutableStateOf("") }
         val pending = PendingApprovals.count(state.bankCatalog, state.askingPatterns)
+        val bankNames = state.bankCatalog?.banks.orEmpty().map { settingsBankLabel(com.baraa.masroof.domain.model.Bank(it.bankId)) }.joinToString(" ")
         val entries = listOf(
             HubEntry(0, stringResource(R.string.settings_banks_title), stringResource(R.string.settings_banks_subtitle), MasroofIcons.moneyMovement,
-                "bank account card حساب بطاقة بنك قرض", onOpenBanks),
+                "bank account card loan حساب بطاقة بنك قرض تمويل رصيد مدى فيزا " + bankNames, onOpenBanks),
             HubEntry(0, stringResource(R.string.settings_commitments_section),
                 stringResource(R.string.settings_commitments_hub_subtitle, state.activeCommitments.size, state.disabledCommitments.size),
-                MasroofIcons.calendar, "commitment التزام قسط موعد", onOpenCommitments),
+                MasroofIcons.calendar, "commitment installment tamara tabby التزام قسط أقساط موعد دفعات اشتراك تمارا تابي", onOpenCommitments),
             HubEntry(0, stringResource(R.string.settings_purchase_limit_title), stringResource(R.string.settings_purchase_limit_subtitle),
-                MasroofIcons.analysis, "limit alert budget حد تنبيه", onOpenPurchaseLimit),
+                MasroofIcons.analysis, "limit alert budget حد تنبيه شراء ميزانية صرف", onOpenPurchaseLimit),
             HubEntry(0, stringResource(R.string.analysis_learning_settings), stringResource(R.string.analysis_learning_settings_hint),
-                MasroofIcons.analysis, "learning teach تعليم رسائل", onOpenLearning),
+                MasroofIcons.analysis, "learning teach messages sms تعليم رسائل", onOpenLearning),
             HubEntry(0, stringResource(R.string.settings_send_expenses_title), stringResource(R.string.settings_send_expenses_subtitle),
                 MasroofIcons.export, "send sync export إرسال مصاريف", onOpenSendExpenses, tag = "settings-send-expenses"),
             HubEntry(1, stringResource(R.string.reference_preferences_title), appHubSubtitle(state.languageTag, state.themeMode),
-                MasroofIcons.palette, "theme language dark light مظهر لغة ثيم قفل بصمة", onOpenApp),
+                MasroofIcons.palette, "theme language dark light lock fingerprint hide amounts مظهر لغة ثيم قفل بصمة إخفاء المبالغ داكن فاتح ليلي ألوان عربي إنجليزي", onOpenApp),
             HubEntry(1, stringResource(R.string.settings_updates_title), stringResource(R.string.settings_updates_hint),
                 MasroofIcons.importBackup, "update version تحديث نسخة", onOpenUpdates),
             HubEntry(1, stringResource(R.string.settings_show_guide_title), stringResource(R.string.settings_show_guide_subtitle),
@@ -123,14 +124,15 @@ internal fun SettingsHubScreen(
             HubEntry(2, stringResource(R.string.statement_upload_title), stringResource(R.string.statement_upload_subtitle),
                 MasroofIcons.export, "statement upload pdf كشف حساب مطابقة رفع", onOpenStatement, tag = "settings-upload-statement"),
             HubEntry(2, stringResource(R.string.settings_data_backup_section), stringResource(R.string.settings_data_backup_hub_subtitle),
-                MasroofIcons.backup, "backup restore export نسخة احتياطية استرجاع", onOpenDataBackup),
+                MasroofIcons.backup, "backup restore export password نسخة احتياطية استرجاع استعادة كلمة المرور", onOpenDataBackup),
             HubEntry(2, stringResource(R.string.settings_about_section), stringResource(R.string.settings_about_subtitle, state.appVersion),
                 MasroofIcons.periodHint, "about version privacy حول خصوصية", onOpenAbout),
         )
         val groupTitles = listOf(R.string.settings_my_money_title, R.string.settings_group_app, R.string.settings_group_data)
-        val needle = query.trim().lowercase()
-        val shown = if (needle.isEmpty()) entries.filterNot { it.searchOnly } else entries.filter {
-            (it.title + " " + it.subtitle + " " + it.keywords).lowercase().contains(needle)
+        val words = settingsSearchWords(query)
+        val shown = if (words.isEmpty()) entries.filterNot { it.searchOnly } else entries.filter { entry ->
+            val text = settingsSearchFold(entry.title + " " + entry.subtitle + " " + entry.keywords)
+            words.all { it in text }
         }
         Column(contentModifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(SettingsSpacing.sectionGap)) {
@@ -140,7 +142,7 @@ internal fun SettingsHubScreen(
             MasroofFormField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(MasroofOutlineIcons.Search, null, Modifier.size(MasroofReference.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 placeholder = { Text(stringResource(R.string.settings_search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant) })
-            if (needle.isEmpty()) {
+            if (words.isEmpty()) {
                 MasroofChipRow {
                     listOf(R.string.settings_chip_lock, R.string.settings_chip_theme, R.string.settings_chip_backup,
                         R.string.settings_chip_update, R.string.settings_chip_limit).forEach { label ->
@@ -148,8 +150,8 @@ internal fun SettingsHubScreen(
                         MasroofChoice(text, false, { query = text })
                     }
                 }
-                QuickTiles(state, onSelectTheme, onSelectLanguage)
             }
+            QuickTiles(state, onSelectTheme, onSelectLanguage)
         }
         com.baraa.masroof.presentation.common.MasroofColumnPart(second = true) {
             if (shown.isEmpty()) Text(stringResource(R.string.settings_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -171,6 +173,14 @@ internal fun SettingsHubScreen(
         }
     }
 }
+
+/** Spelling a person does not think about while searching: the hamza, ة and ه, ى and ي, and "رسايل" for "رسائل". */
+internal fun settingsSearchFold(text: String): String =
+    com.baraa.masroof.core.text.ArabicTextFolding.foldForComparison(text).replace('ة', 'ه').replace('ئ', 'ي').replace('ؤ', 'و')
+
+/** The words of a search, each looked for by itself and without its "ال". */
+internal fun settingsSearchWords(query: String): List<String> = settingsSearchFold(query).split(' ', '،', ',').filter { it.isNotBlank() }
+    .map { if (it.length > 4 && it.startsWith("ال")) it.drop(2) else it }
 
 /** First thing in Settings when something waits: amber, with the count, one tap to the list. */
 @Composable

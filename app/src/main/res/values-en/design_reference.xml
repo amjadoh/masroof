@@ -11,7 +11,7 @@
     <string name="reference_outflow_external">External outflows</string>
     <string name="reference_credit_tab">Credit cards</string>
     <string name="reference_mada_tab">Mada cards</string>
-    <string name="reference_preferences_title">Appearance and language</string>
+    <string name="reference_preferences_title">Lock, appearance and language</string>
     <string name="reference_manage_title">Manage your accounts</string>
     <string name="reference_period_average">Through %1$s · %2$d days</string>
     <string name="reference_accounts_scope">Includes outgoing external transfers, bills, loan installments, credit card settlements, non-credit purchases, cash withdrawals and fees attributed to your accounts, less account refunds. Excludes transfers between your own accounts, credit purchases and refunds, and incoming movements.</string>
