@@ -29,9 +29,10 @@ data class DailySpendingTrend(
         else SpendingAmounts.sum(points.map { it.beforeRefunds })
     val totalRefunds: SignedMoneyAmount get() = if (points.isEmpty()) SignedMoneyAmount.zero(averageDailySpending.currency)
         else SpendingAmounts.sum(points.map { it.refunds })
+    /** Never below zero, as on the home ([MonthFlow.spending]): what was given back beyond the spending is left out. A day keeps its own sign. */
     val totalSpending: SignedMoneyAmount
         get() = if (points.isEmpty()) SignedMoneyAmount.zero(averageDailySpending.currency)
-            else SpendingAmounts.sum(points.map { it.spending })
+            else SpendingAmounts.sum(points.map { it.spending }).let { if (it.isNegative) SignedMoneyAmount.zero(it.currency) else it }
     init {
         require(points.isNotEmpty() || averageDailySpending.amount.signum() == 0)
         require(points.all { it.spending.currency == averageDailySpending.currency })
@@ -123,7 +124,7 @@ object DailySpendingTrendBuilder {
                 refunds = SignedMoneyAmount((refundsByDay[date] ?: BigDecimal.ZERO).setScale(Money.SCALE), primaryCurrency),
             )
         }.toList()
-        val total = points.fold(BigDecimal.ZERO) { sum, point -> sum.add(point.spending.amount) }
+        val total = points.fold(BigDecimal.ZERO) { sum, point -> sum.add(point.spending.amount) }.max(BigDecimal.ZERO)
             .setScale(Money.SCALE, RoundingMode.HALF_EVEN)
 
         return DailySpendingTrend(

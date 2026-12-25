@@ -72,6 +72,24 @@ class DashboardSpendingTrendsTest {
         assertPartitions(result)
     }
 
+    /** Regression: a month that got back more than it spent is zero on the home, and the chart said a spending below zero. */
+    @Test
+    fun aPeriodThatGotBackMoreThanItSpentIsZeroInTheChartAsOnTheHome() {
+        val accountId = FinancialContainerIdFactory.accountId(bank, "1111")
+        val purchase = transaction("purchase", "100", accountId)
+        val refund = transaction("refund", "400", null).copy(type = FinancialTransactionType.REFUND, destinationContainerId = accountId)
+        val input = context(listOf(AccountRegistryEntry.forTest(bank, "1111")), listOf(purchase, refund))
+        val trend = DashboardSpendingTrendsBuilder.build(input, AccountsDashboardProjection.build(input),
+            CardsDashboardSection(CreditFacilitiesOverview(emptyList(), emptyList(), Currency.SAR), emptyMap(), emptyMap())).overall
+        assertEquals("0.00", trend.totalSpending.amount.toPlainString())
+        assertEquals("0.00", trend.averageDailySpending.amount.toPlainString())
+        val chosen = ChartDataWorkflow.select(trend, trend.categoryTrends.keys - ChartDataCategory.BILLS)
+        assertEquals("0.00", chosen.averageDailySpending.amount.toPlainString())
+        // The day itself and what was given back stay as they happened.
+        assertEquals("-300.00", trend.points.first().spending.amount.toPlainString())
+        assertEquals("400.00", trend.totalRefunds.amount.toPlainString())
+    }
+
     @Test
     fun accountAndCardScopes_areBankQualified_andAggregateDistinctTransactions() {
         val accounts = listOf(AccountRegistryEntry.forTest(bank, "1111"), AccountRegistryEntry.forTest(otherBank, "1111"))

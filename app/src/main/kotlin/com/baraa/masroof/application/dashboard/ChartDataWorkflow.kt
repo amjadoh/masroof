@@ -75,7 +75,7 @@ class ChartDataWorkflow(private val repository: ChartDataPreferencesRepository) 
                     rows.fold(BigDecimal.ZERO) { sum, row -> sum + value(row).amount }.setScale(2), currency)
                 DailySpendingPoint(original.date, amount { it.spending }, amount { it.beforeRefunds }, amount { it.refunds })
             }
-            val total = points.fold(BigDecimal.ZERO) { sum, point -> sum + point.spending.amount }
+            val total = points.fold(BigDecimal.ZERO) { sum, point -> sum + point.spending.amount }.max(BigDecimal.ZERO)
             val average = if (points.isEmpty()) BigDecimal.ZERO.setScale(2)
                 else total.divide(points.size.toBigDecimal(), 2, RoundingMode.HALF_EVEN)
             return trend.copy(points = points, averageDailySpending = SignedMoneyAmount(average, currency),
