@@ -195,6 +195,11 @@ class StatementPlanner(private val zone: ZoneId) {
                     changed[line.id] = fact.transaction.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = his.from)
                     reasons.getOrPut(line.id) { linkedSetOf() } += CorrectionReason.TYPE
                 }
+                // So does a financing an older version took for income, in the statement's own row or in the message it settled.
+                if (!fact.decided && fact.transaction.id !in changed && financing(fact.transaction, line)) {
+                    changed[fact.transaction.id] = funded(fact.transaction)
+                    reasons.getOrPut(fact.transaction.id) { linkedSetOf() } += CorrectionReason.TYPE
+                }
                 // One end of a move between two accounts is taken; the other end still meets its own line.
                 free.firstOrNull { it.tx.id == fact.transaction.id && (it.container == line.account.containerId || it.container == null) }?.let(free::remove)
             }
@@ -579,7 +584,16 @@ class StatementPlanner(private val zone: ZoneId) {
 
         /** Money in that its line words as a plain transfer, or as nothing at all, from a finance company: the financing itself. */
         private fun fromALender(line: StatementLine): Boolean = line.signed.signum() > 0 && !line.account.card &&
-            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isLender(StatementLineReading.name(line.entry))
+            (line.kind == StatementLineKind.TRANSFER || line.kind == StatementLineKind.OTHER) && FinanceCompanyPolicy.isLender(StatementLineReading.wholeName(line.entry))
+
+        /** Income by its row, and by its line money from a finance company. A salary is not: he may work for one. */
+        private fun financing(tx: FinancialTransaction, line: StatementLine): Boolean =
+            (tx.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN || tx.type == FinancialTransactionType.INCOME && tx.id == line.id && line.kind == StatementLineKind.OTHER) &&
+                tx.sourceContainerId == null && !salary(tx) && (tx.id == line.id || namesNoOther(tx, facts.ownerNames)) && fromALender(line)
+
+        private fun salary(tx: FinancialTransaction): Boolean = byId[tx.id]?.salary == true
+
+        private fun funded(tx: FinancialTransaction) = tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
 
         private fun onAccount(tx: FinancialTransaction, line: StatementLine): FinancialTransaction =
             if (line.signed.signum() < 0) tx.copy(sourceContainerId = line.account.containerId) else tx.copy(destinationContainerId = line.account.containerId)
@@ -600,9 +614,8 @@ class StatementPlanner(private val zone: ZoneId) {
                     tx.copy(type = FinancialTransactionType.SELF_TRANSFER, sourceContainerId = sentByHim(line)?.from, categoryId = null)
                 // Its message could only say it came in: cash of his own, or a financing paid out to him, is no income.
                 !out && line.kind == StatementLineKind.CASH_DEPOSIT && otherEnd == null && unnamed -> tx.copy(type = FinancialTransactionType.SELF_TRANSFER, categoryId = null)
-                !out && line.kind == StatementLineKind.LOAN && unnamed -> tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
-                tx.type == FinancialTransactionType.EXTERNAL_TRANSFER_IN && otherEnd == null && unnamed && fromALender(line) ->
-                    tx.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = FUNDED_CATEGORY)
+                !out && line.kind == StatementLineKind.LOAN && unnamed && !salary(tx) -> funded(tx)
+                financing(tx, line) -> funded(tx)
                 line.kind == StatementLineKind.CARD_PAYMENT && out && named != null ->
                     tx.copy(type = FinancialTransactionType.CREDIT_CARD_PAYMENT, destinationContainerId = named.account.containerId, categoryId = null)
                 line.kind == StatementLineKind.CASH_WITHDRAWAL && out -> tx.copy(type = FinancialTransactionType.CASH_WITHDRAWAL, destinationContainerId = null)

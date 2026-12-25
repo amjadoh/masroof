@@ -88,9 +88,9 @@ class FinanceCompanyPolicyTest {
     fun aPersonWhoseNameOrNoteSoundsLikeALenderStillSendsIncome() {
         fun from(name: String) = tx(FinancialTransactionType.EXTERNAL_TRANSFER_IN, counterparty = name, source = null)
             .copy(destinationContainerId = "account:BANK_SNB:1111")
-        for (name in listOf("تمارا سالم التجربة", "حوالة واردة محمد التجربة سلفة", "TAMARA TEST PERSON", "محمد التجربة قسط إمكان"))
+        for (name in listOf("تمارا سالم التجربة", "حوالة واردة محمد التجربة سلفة", "TAMARA TEST PERSON", "محمد التجربة قسط إمكان", "محمد التجربة تابي", "TEST PERSON TABBY"))
             assertEquals(from(name), FinanceCompanyPolicy.classify(from(name)), name)
-        for (name in listOf("تمارا", "شركة تمارا", "TAMARA FINANCE", "EMKAN FINANCE", "شركة إمكان للتمويل", "تمويل الأولى", "TABBY"))
+        for (name in listOf("تمارا", "شركة تمارا", "TAMARA FINANCE", "EMKAN FINANCE", "شركة إمكان للتمويل", "تمويل الأولى", "TABBY", "شركة تابي", "TABBY FZ LLC"))
             assertEquals(FinanceCompanyPolicy.FUNDED, FinanceCompanyPolicy.classify(from(name)).categoryId, name)
     }
 

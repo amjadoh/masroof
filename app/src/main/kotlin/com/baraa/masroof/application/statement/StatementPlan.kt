@@ -30,6 +30,8 @@ data class LedgerFact(
     val decided: Boolean,
     /** Worked out or expected, not reported: the statement's own lines take its place. */
     val inferred: Boolean = false,
+    /** Its own message or name says it is a salary. */
+    val salary: Boolean = false,
 )
 
 /** A message that is no movement: the owner ignored it, or it was set aside as doubtful. */

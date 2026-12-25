@@ -176,12 +176,18 @@ object StatementLineReading {
     private val CODE = Regex("(?<!\\p{L})(?=\\S*\\d)\\S{5,}")
 
     /** A name fit to show: the wording without its references, codes, dates and amounts. */
-    fun name(entry: BankStatementEntry): String? {
+    fun name(entry: BankStatementEntry): String? =
+        said(entry).take(NAME_WORDS).joinToString(" ").take(NAME_LENGTH).trim().takeIf { name -> name.count(Char::isLetter) >= 2 }
+
+    /** The [name] with the few words after it, so one that a long line cut in its middle is still whole. Never shown. */
+    fun wholeName(entry: BankStatementEntry): String = said(entry).take(NAME_WORDS + CUT_WORDS).joinToString(" ")
+
+    private fun said(entry: BankStatementEntry): List<String> {
         val text = Normalizer.normalize(entry.description, Normalizer.Form.NFKC)
-        val plain = NOISE.replace(CODE.replace(text, " "), " ").replace(Regex("[*<>|_،,:()\\-]+"), " ").replace(Regex("\\s+"), " ").trim()
-        return plain.split(' ').take(NAME_WORDS).joinToString(" ").take(NAME_LENGTH).trim().takeIf { name -> name.count(Char::isLetter) >= 2 }
+        return NOISE.replace(CODE.replace(text, " "), " ").replace(Regex("[*<>|_،,:()\\-]+"), " ").replace(Regex("\\s+"), " ").trim().split(' ')
     }
 
     private const val NAME_WORDS = 6
+    private const val CUT_WORDS = 3
     private const val NAME_LENGTH = 48
 }

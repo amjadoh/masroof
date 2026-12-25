@@ -1,10 +1,12 @@
 package com.baraa.masroof.application.statement
 
 import com.baraa.masroof.application.transaction.OwnAccountFromHolder
+import com.baraa.masroof.application.dashboard.SalaryIncomeHeuristics
 import com.baraa.masroof.application.dashboard.TransactionSarEquivalentResolver
 import com.baraa.masroof.data.autoreview.AutoDecisionStore
 import com.baraa.masroof.domain.ids.FinancialContainerIdFactory
 import com.baraa.masroof.domain.model.CardType
+import com.baraa.masroof.domain.model.FinancialTransactionType
 import com.baraa.masroof.domain.model.MoneyDirection
 import com.baraa.masroof.domain.model.OwnershipStatus
 import com.baraa.masroof.domain.model.ReviewResolutionKind
@@ -48,7 +50,8 @@ class StatementFacts(
         val ledger = rows.map { tx ->
             val events = tx.linkedParsedEventIds.mapNotNull(byEvent::get)
             LedgerFact(tx, inRiyals[tx.id]?.sarAmount?.amount, events.firstOrNull()?.event?.bank?.id, decided = events.any { it.event.rawSmsId in decided },
-                inferred = tx.categoryId == CardBalanceGaps.CATEGORY || tx.categoryId == ExpectedMovements.CATEGORY)
+                inferred = tx.categoryId == CardBalanceGaps.CATEGORY || tx.categoryId == ExpectedMovements.CATEGORY,
+                salary = SalaryIncomeHeuristics.isSalaryIncome(tx.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN), byEvent))
         }
         val registeredCards = cards.listAll().filter { it.ownership == OwnershipStatus.OWNED }
         val own = accounts.listAll().filter { it.ownership == OwnershipStatus.OWNED && it.maskedNumber.isNotBlank() }.map { QualifiedAccount(it.bank, it.maskedNumber.trim()) } +

@@ -13,6 +13,7 @@ import com.baraa.masroof.domain.ownership.OwnershipConfirmationService
 import com.baraa.masroof.domain.ownership.OwnershipResolver
 import com.baraa.masroof.domain.repository.FinancialTransactionRepository
 import com.baraa.masroof.domain.repository.TransactionReclassificationRepository
+import com.baraa.masroof.domain.rules.FinanceCompanyPolicy
 import java.time.Clock
 
 sealed interface ReclassificationResult {
@@ -41,11 +42,13 @@ class TransactionReclassificationService(
         transactionId: String,
         newType: FinancialTransactionType,
     ): ReclassificationResult {
-        if (newType !in ALLOWED_TYPES) {
+        val existing = financialTransactionRepository.getById(transactionId)
+        // The financing itself is no type he picks, but taking back his own change of one puts it back: its category is still on it.
+        val putsFinancingBack = newType == FinancialTransactionType.ADJUSTMENT && existing?.categoryId == FinanceCompanyPolicy.FUNDED
+        if (newType !in ALLOWED_TYPES && !putsFinancingBack) {
             return ReclassificationResult.Rejected("type_not_allowed")
         }
-        val existing = financialTransactionRepository.getById(transactionId)
-            ?: return ReclassificationResult.Rejected("transaction_not_found")
+        if (existing == null) return ReclassificationResult.Rejected("transaction_not_found")
         if (existing.type == newType) {
             return ReclassificationResult.Success(existing)
         }
@@ -92,7 +95,7 @@ class TransactionReclassificationService(
             FinancialTransactionType.EXPENSE ->
                 (cardId ?: sourceAccountId) to null
 
-            FinancialTransactionType.INCOME ->
+            FinancialTransactionType.INCOME, FinancialTransactionType.ADJUSTMENT ->
                 null to destAccountId
 
             FinancialTransactionType.CREDIT_CARD_PAYMENT ->

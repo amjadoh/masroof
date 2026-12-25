@@ -35,9 +35,9 @@ object FinanceCompanyPolicy {
     ).map(::fold)
 
     /** Names that are also a person's name or an everyday word: alone inside a longer text they do not make its sender a company. */
-    private val EVERYDAY = listOf("emkan", "امكان", "tamara", "تمارا", "tasheel", "al yusr", "alyusr", "اليسر", "amlak", "bidaya",
+    private val EVERYDAY = listOf("emkan", "امكان", "tamara", "تمارا", "tabby", "تابي", "tasheel", "al yusr", "alyusr", "اليسر", "amlak", "bidaya",
         "sulfah", "سلفه", "madfu").map(::fold).toSet()
-    private val COMPANY_WORDS = listOf("شركه", "مؤسسه", "finance", "financing", "company", "co")
+    private val COMPANY_WORDS = listOf("شركه", "مؤسسه", "finance", "financing", "company", "co", "llc")
     private val GENERIC = listOf("للتمويل", "شركه تمويل", "تمويليه", "finance co", "financing co", "finance company")
     private val NOT_LENDERS = listOf("ministry", "وزاره")
 

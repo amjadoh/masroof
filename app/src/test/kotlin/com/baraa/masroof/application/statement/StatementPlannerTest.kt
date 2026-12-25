@@ -303,6 +303,44 @@ class StatementPlannerTest {
         assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.INCOME), rest.map { it.type })
     }
 
+    /** Regression: the name that is shown is cut after six words, and a company's name that stood across the cut was money from a person. */
+    @Test
+    fun aLendersNameThatALongLineCutsIsStillWhole() {
+        val added = plan(listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER RECEIVED FROM ACCOUNT EMKAN FINANCE"),
+            line(6, "300.00", "INWARD TRANSFER RECEIVED FROM ACCOUNT OTHER PERSON NAME FOR EMKAN FINANCE")))).added.sortedBy { it.occurredAt }
+        assertEquals(listOf(FinancialTransactionType.ADJUSTMENT, FinancialTransactionType.EXTERNAL_TRANSFER_IN), added.map { it.type })
+    }
+
+    /** Regression: a salary from a finance company became the financing when the statement's line did not call it a salary. */
+    @Test
+    fun aSalaryFromAFinanceCompanyStaysASalaryWhateverTheLineSays() {
+        val salary = tx("salary", "9000.00", 5, FinancialTransactionType.EXTERNAL_TRANSFER_IN).copy(sourceContainerId = null, destinationContainerId = main.containerId,
+            merchant = null, counterparty = "شركة التجربة للتمويل")
+        for (text in listOf("حوالة واردة شركة التجربة للتمويل", "INWARD TRANSFER EMKAN FINANCE")) for (type in listOf(FinancialTransactionType.EXTERNAL_TRANSFER_IN, FinancialTransactionType.INCOME)) {
+            fun corrected(says: Boolean) = planner.plan(listOf(statement(main, line(5, "9000.00", text))),
+                facts(listOf(LedgerFact(salary.copy(type = type), null, "BANK_SNB", decided = false, salary = says)))).corrected
+            assertTrue("$text $type", corrected(says = true).isEmpty())
+            if (type == FinancialTransactionType.EXTERNAL_TRANSFER_IN) assertEquals(text, FinancialTransactionType.ADJUSTMENT, corrected(says = false).single().after.type)
+        }
+    }
+
+    /** Regression: the same file uploaded again left a financing an older version took for income as it was. */
+    @Test
+    fun theSameFilePutsRightAFinancingAnOlderVersionTookForIncome() {
+        val file = listOf(statement(main, line(5, "20000.00", "INWARD TRANSFER EMKAN FINANCE")))
+        val row = plan(file).added.single()
+        val older = row.copy(type = FinancialTransactionType.EXTERNAL_TRANSFER_IN, categoryId = null)
+        fun again(tx: FinancialTransaction, decided: Boolean = false, settled: Map<String, String> = emptyMap()) =
+            planner.plan(file, facts(listOf(LedgerFact(tx, null, "BANK_SNB", decided))).copy(settled = settled))
+        assertEquals(row, again(older).corrected.single().after)
+        assertTrue(again(row).let { it.corrected.isEmpty() && it.added.isEmpty() })
+        assertTrue("he decided it", again(older, decided = true).corrected.isEmpty())
+        // The line had settled a message that named nobody, or one that named a person.
+        val message = older.copy(id = "message", counterparty = null)
+        assertEquals(FinancialTransactionType.ADJUSTMENT, again(message, settled = mapOf(row.id to "message")).corrected.single().after.type)
+        assertTrue(again(message.copy(counterparty = "OTHER PERSON NAME"), settled = mapOf(row.id to "message")).corrected.isEmpty())
+    }
+
     /** Regression: "سلفة" in the note of a friend's transfer, or his name being Tamara, made his money a financing. */
     @Test
     fun aPersonsTransferIsIncomeWhateverItsNoteSays() {

@@ -107,6 +107,21 @@ class TransactionReclassificationServiceTest {
         assertEquals(txId,decision.resolvedTransactionId)
     }
 
+    /** Regression: «تراجع» right after he changed the type of a financing paid out to him was refused, so his change could not be taken back. */
+    @Test fun takingBackAChangeOfAFinancingPutsTheFinancingBack() = runBlocking {
+        confirmation.confirmAccountOwned(AccountReference(Bank.BANK_ALJAZIRA, "3001"))
+        for (id in listOf("sms-financing", "sms-income")) persistIncomeTransfer(smsId = id, counterparty = "TEST FINANCE COMPANY", amount = "5000.00")
+        val (financing, income) = listOf("sms-financing", "sms-income").map { TransactionIdFactory.fromRawSmsIds(listOf(it)) }
+        ftRepo.update(ftRepo.getById(financing)!!.copy(type = FinancialTransactionType.ADJUSTMENT, categoryId = com.baraa.masroof.domain.rules.FinanceCompanyPolicy.FUNDED))
+        val before = ftRepo.getById(financing)
+        assertTrue(service.reclassify(financing, FinancialTransactionType.EXTERNAL_TRANSFER_IN) is ReclassificationResult.Success)
+        assertEquals(FinancialTransactionType.EXTERNAL_TRANSFER_IN, ftRepo.getById(financing)!!.type)
+        assertTrue(service.reclassify(financing, FinancialTransactionType.ADJUSTMENT) is ReclassificationResult.Success)
+        assertEquals(before, ftRepo.getById(financing))
+        // It is no type to give anything else.
+        assertEquals(ReclassificationResult.Rejected("type_not_allowed"), service.reclassify(income, FinancialTransactionType.ADJUSTMENT))
+    }
+
     @Test fun moneyFromAnotherOwnedAccountIsATransferBetweenMyAccounts() = runBlocking {
         confirmation.confirmAccountOwned(AccountReference(Bank.BANK_ALJAZIRA, "3001"))
         confirmation.confirmAccountOwned(AccountReference(Bank.BANK_ALJAZIRA, "3002"))
