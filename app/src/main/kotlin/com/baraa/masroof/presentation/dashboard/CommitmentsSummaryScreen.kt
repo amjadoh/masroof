@@ -171,6 +171,10 @@ internal fun DashboardUiState.duesOf(loan: LoanOverview): List<CommitmentDue> {
 @Composable
 internal fun dayAndMonth(day: LocalDate): String = AppDigits.display(formatLocalizedTransactionDate(day, "d MMMM").replace(' ', '\u00A0'))
 
+/** «2 من 4», which never parts either. */
+@Composable
+private fun ofHowMany(number: Int, count: Int): String = stringResource(R.string.owed_payment_of, number, count).replace(' ', '\u00A0')
+
 /** Who it is with, when the app knows, else what kind of thing it is. */
 @Composable
 private fun markOf(row: CommitmentDashboardRow?, source: CommitmentDashboardSource): String = stringResource(when {
@@ -196,7 +200,7 @@ internal fun CommitmentTile(due: CommitmentDue, row: CommitmentDashboardRow?, on
     val late = asked && shape.tone == GlanceTone.Late
     val number = due.installmentNumber
     val count = due.installmentCount
-    val paymentOf = if (number != null && count != null) stringResource(R.string.owed_payment_of, number, count) else null
+    val paymentOf = if (number != null && count != null) ofHowMany(number, count) else null
     val remark = row?.paymentMatchIssue?.let { stringResource(when (it) {
         CommitmentMatchIssue.AMBIGUOUS_PAYMENT -> R.string.commitment_payment_ambiguous
         CommitmentMatchIssue.MISSING_SOURCE -> R.string.commitment_payment_missing_source
@@ -236,7 +240,7 @@ private fun UnseenTile(row: CommitmentDashboardRow, onOpen: () -> Unit, menu: @C
         mark = markOf(row, row.source), amount = tileMoney(row.amount), note = row.expectedDate?.let { dayAndMonth(it) }.orEmpty(),
         title = AppDigits.display(row.displayName), colours = glancePlainColours(MaterialTheme.colorScheme.onSurfaceVariant),
         modifier = Modifier.testTag("owed-unseen-tile"),
-        start = if (number != null && count != null) AppDigits.display(stringResource(R.string.owed_payment_of, number, count)) else null,
+        start = if (number != null && count != null) AppDigits.display(ofHowMany(number, count)) else null,
         end = row.scheduleRemaining?.takeIf { it.amount.signum() > 0 }?.let { AnnotatedString(AppDigits.display(stringResource(R.string.owed_left, tileMoney(it).text))) },
         onClick = onOpen, action = if (row.hasMenu()) (@Composable { _: Color -> menu() }) else null)
 }

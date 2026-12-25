@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,12 +30,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import com.baraa.masroof.ui.components.MASROOF_FIT_MIN_SCALE
 import com.baraa.masroof.ui.components.MasroofFitText
 import com.baraa.masroof.ui.components.MasroofOutlineIcons
+import com.baraa.masroof.ui.components.fitScale
+import com.baraa.masroof.ui.components.scaledBy
 import com.baraa.masroof.ui.theme.MasroofBadgeShape
 import com.baraa.masroof.ui.theme.MasroofCardShape
 import com.baraa.masroof.ui.theme.MasroofGlance
@@ -138,7 +144,8 @@ fun GlanceWideTile(mark: String, amount: AnnotatedString, note: String, title: S
                     Row(Modifier.fillMaxWidth().padding(end = if (action != null) MasroofGlance.tileActionRoom else MasroofSpacing.none)
                         .then(if (stacked) Modifier.heightIn(min = lineOf(MasroofGlance.tilePill)) else Modifier.oneLine(MasroofGlance.tilePill)), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(MasroofGlance.tightGap)) {
-                        Text(title, Modifier.weight(1f), style = MasroofGlance.tileTitle, color = colours.ink, maxLines = if (stacked) 3 else 1, overflow = TextOverflow.Ellipsis)
+                        if (stacked) Text(title, Modifier.weight(1f), style = MasroofGlance.tileTitle, color = colours.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        else TileTitle(title, colours.ink, Modifier.weight(1f))
                         side?.let { Text(it, style = MasroofGlance.caption, color = colours.inkMuted, maxLines = 1) }
                     }
                     Box(Modifier.fillMaxWidth().then(if (stacked) Modifier.heightIn(min = lineOf(MasroofGlance.figure)) else Modifier.oneLine(MasroofGlance.figure)),
@@ -159,6 +166,17 @@ fun GlanceWideTile(mark: String, amount: AnnotatedString, note: String, title: S
             }
             action?.let { Box(Modifier.align(Alignment.TopEnd).offset(y = -MasroofGlance.hairGap)) { it(colours.ink) } }
         }
+    }
+}
+
+/** One line that gets smaller before it is cut: the number at the end of a name is what tells two accounts apart. */
+@Composable
+private fun TileTitle(title: String, ink: Color, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val style = MasroofGlance.tileTitle
+        val scale = remember(title, style, constraints.maxWidth, LocalDensity.current) { measurer.fitScale(AnnotatedString(title), style, constraints.maxWidth) } ?: MASROOF_FIT_MIN_SCALE
+        Text(title, style = style.scaledBy(scale), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
