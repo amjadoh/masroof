@@ -376,8 +376,8 @@
     <string name="chart_previous_point">Previous day</string>
     <string name="chart_next_point">Next day</string>
     <string name="dashboard_merchants_empty">No merchant has two or more purchases in this period</string>
-    <string name="dashboard_merchants_transaction_count">%1$d purchase / payment transactions</string>
-    <string name="dashboard_merchants_qualifying_count">%1$d merchants with two or more purchases</string>
+    <string name="dashboard_merchants_transaction_count">Purchases or payments: %1$d</string>
+    <string name="dashboard_merchants_qualifying_count">Merchants with two or more purchases: %1$d</string>
     <string name="dashboard_credit_card_payment">Credit card payment</string>
 <string name="dashboard_salary_period_label">Salary period: %1$s</string>
     <string name="dashboard_period_adjustment_early_friday">Started on the 26th because the 27th is Friday</string>

@@ -11,11 +11,11 @@
     <string name="personal_forecast_error_row">توقع %1$s: الفرق المعتاد %2$s (من %3$s).</string>
     <string name="personal_spending_attention">دفعات أعلى من المعتاد</string>
     <string name="personal_spending_hint">نقارن الدفعة بما تدفعه عادة لنفس الجهة. ارتفاعها لا يعني أن فيها خطأ، وتبقى محسوبة في المجموع.</string>
-    <string name="personal_spending_reference">مقارنة بـ%1$d دفعات سابقة ضمن نفس مصدر الدفع، من %2$s إلى %3$s.</string>
+    <string name="personal_spending_reference">مقارنة بدفعات سابقة ضمن نفس مصدر الدفع (%1$d)، من %2$s إلى %3$s.</string>
     <string name="personal_spending_evidence">عرض الدفعات وسبب الملاحظة</string>
     <string name="personal_spending_payment">الدفعة الحالية</string>
     <string name="personal_spending_median">المعتاد في دفعاتك السابقة</string>
-    <string name="personal_spending_sample">%1$d دفعات سابقة</string>
+    <string name="personal_spending_sample">دفعات سابقة: %1$d</string>
     <string name="personal_spending_previous">الدفعات السابقة</string>
     <string name="personal_review_title">مراجعة صيغ مختلفة</string>
     <string name="personal_review_scope">جلسة اختيارية تعرض حتى ثلاث صيغ من رسائلك المعلقة. تفتح كل رسالة المراجعة الحالية؛ القرار يخصها وحدها، وتُستخدم القرارات المؤهلة فقط في التعلّم.</string>
@@ -23,6 +23,6 @@
     <string name="personal_review_wording">صيغة غير مدعومة حاليًا في التعلّم؛ قد يتطلب دعمها تحديثًا للتطبيق.</string>
     <string name="personal_review_failed">تعذّر تجهيز أمثلة المراجعة.</string>
     <string name="personal_review_empty">لا توجد صيغ معلقة تحتاج مراجعتك الآن.</string>
-    <string name="personal_review_open">مراجعة %1$d صيغ</string>
+    <string name="personal_review_open">مراجعة الصيغ (%1$d)</string>
     <string name="personal_recurring_decisions_hint">«ليست دفعة متكررة» قرار يتعلم منه التطبيق. «لا أريد إضافتها» يخفي الاقتراح فقط. يمكنك التراجع عن قرارك.</string>
 </resources>

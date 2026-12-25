@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="prepaid_card_unconverted_funding">%1$d عملية شحن بعملة أجنبية لم يُثبت مقابلها بالريال؛ لم تُضف قيمتها إلى إجمالي الخارج من الحساب بالريال.</string>
+    <string name="prepaid_card_unconverted_funding">عمليات شحن بعملة أجنبية لم يُثبت مقابلها بالريال: %1$d. لم تُضف قيمتها إلى إجمالي الخارج من الحساب بالريال.</string>
     <string name="settings_card_type_prepaid">بطاقة مسبقة الدفع</string>
     <string name="prepaid_card_setup_hint">للبطاقة رصيد مستقل. الشحن تحويل إلى البطاقة، والمشتريات مصروف يُحسب مرة واحدة.</string>
     <string name="prepaid_cards_title">البطاقات مسبقة الدفع</string>

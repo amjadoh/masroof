@@ -13,7 +13,7 @@
     <string name="reference_mada_tab">بطاقات مدى</string>
     <string name="reference_preferences_title">المظهر واللغة</string>
     <string name="reference_manage_title">إدارة حساباتك</string>
-    <string name="reference_period_average">حتى %1$s · %2$d يومًا</string>
+    <string name="reference_period_average">حتى %1$s · الأيام: %2$d</string>
     <string name="reference_accounts_scope">تشمل الحوالات الخارجية الصادرة والفواتير وأقساط القروض وسداد البطاقة الائتمانية والمشتريات غير الائتمانية والسحب النقدي والرسوم المرتبطة بحساباتك، بعد خصم استردادات الحساب. تستبعد الحوالات الداخلية ومشتريات الائتمان واسترداداته والعمليات الواردة.</string>
     <string name="reference_details">التفاصيل</string>
     <string name="reference_tracking_note">الملخصات المالية في الرئيسية؛ إعدادات الملكية والتسمية والمتابعة هنا.</string>

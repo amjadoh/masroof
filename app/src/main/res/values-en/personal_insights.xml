@@ -15,7 +15,7 @@
     <string name="personal_spending_evidence">View payments and explanation</string>
     <string name="personal_spending_payment">Current payment</string>
     <string name="personal_spending_median">Median of previous payments</string>
-    <string name="personal_spending_sample">%1$d previous payments</string>
+    <string name="personal_spending_sample">Previous payments: %1$d</string>
     <string name="personal_spending_previous">Previous reference payments</string>
     <string name="personal_review_title">Review distinct message patterns</string>
     <string name="personal_review_scope">An optional session with up to three patterns from pending messages. Each opens the existing review; your decision applies to that message only, and only eligible decisions teach the model.</string>
@@ -23,6 +23,6 @@
     <string name="personal_review_wording">This wording is currently unsupported for learning; supporting it may require an app update.</string>
     <string name="personal_review_failed">Could not prepare review examples.</string>
     <string name="personal_review_empty">No pending patterns need your review right now.</string>
-    <string name="personal_review_open">Review %1$d patterns</string>
+    <string name="personal_review_open">Review patterns (%1$d)</string>
     <string name="personal_recurring_decisions_hint">“Not recurring” is an explicit learning decision. “Don’t add” only hides the suggestion. You can undo your decision.</string>
 </resources>

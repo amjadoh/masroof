@@ -8,7 +8,7 @@
     <string name="chart_data_about">About chart data</string>
     <string name="chart_save_apply">Save and apply</string>
     <string name="chart_restore_defaults">Restore defaults</string>
-    <string name="chart_custom_selection">Custom · %1$d types</string>
+    <string name="chart_custom_selection">Custom · types: %1$d</string>
     <string name="chart_selected_data">Selected types: %1$s</string>
     <string name="chart_refunds_selection_hint">Refunds are a separate choice subtracted within this chart scope; the original transaction type may be unknown. Choices affect the chart and day details, while account and card summaries retain their full scope.</string>
     <string name="chart_full_card_average_hint">This is the average of all eligible card expenses before chart customization.</string>

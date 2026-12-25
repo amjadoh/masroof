@@ -27,5 +27,5 @@
     <string name="learning_forecast_baseline">التقدير الأولي</string>
     <string name="learning_forecast_hint">نأخذ أول توقع من اليوم الثامن من فترة الراتب، ونقارنه بما صرفته بعد نهايتها. الفرق المعتاد محسوب من آخر ثلاث فترات.</string>
     <string name="learning_transfer_changed">تغيرت بيانات الرسالة منذ عرضها. راجع التفاصيل المحدثة ثم أكد اختيارك مجددًا.</string>
-    <string name="learning_forecast_origin">تاريخ التوقع: %1$s، وقبل نهاية الفترة بـ%2$d يومًا.</string>
+    <string name="learning_forecast_origin">تاريخ التوقع: %1$s، والأيام الباقية في الفترة وقتها: %2$d.</string>
 </resources>

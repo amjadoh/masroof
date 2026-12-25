@@ -10,14 +10,14 @@
         <item quantity="many">%1$s: باقي على موعده %3$d يوم، المبلغ %2$s.</item>
         <item quantity="other">%1$s: باقي على موعده %3$d يوم، المبلغ %2$s.</item>
     </plurals>
-    <string name="commitment_reminder_many">%1$d مواعيد سداد قريبة</string>
+    <string name="commitment_reminder_many">مواعيد سداد قريبة: %1$d</string>
     <string name="commitment_reminder_today">%1$s: موعده اليوم، المبلغ %2$s.</string>
 
     <!-- Automatic decisions log, for screens (AutoReviewReader) -->
     <string name="auto_review_log_title">قرارات مصروف التلقائية</string>
     <string name="auto_review_undo">تراجع</string>
     <string name="auto_review_undone">انلغى القرار، الرسالة رجعت لك</string>
-    <string name="auto_review_pattern_approved">اعتمد صيغة %1$s وسجّل منها %2$d عملية على الحساب %3$s</string>
+    <string name="auto_review_pattern_approved">اعتمد صيغة %1$s على الحساب %3$s، والعمليات اللي سجّلها منها: %2$d</string>
     <string name="auto_review_quiet_no_amount">ما فيها مبلغ: إشعار أو عرض</string>
     <string name="auto_review_quiet_no_movement">فيها رقم بس ما فيها حركة فلوس</string>
     <string name="auto_review_quiet_not_executed">عملية مرفوضة أو ما تمت</string>
@@ -31,7 +31,7 @@
     <string name="auto_review_quiet_like_counted">تشبه رسالة حسبتها قبل، وما انقرت كامل</string>
     <string name="auto_review_quiet_large_code">رمز لعملية كبيرة ما جت رسالتها</string>
     <string name="auto_review_doubtful_mark">تحتاج نظرة</string>
-    <string name="auto_review_doubtful_count">%1$d قرار يحتاج نظرة</string>
+    <string name="auto_review_doubtful_count">قرارات تحتاج نظرة: %1$d</string>
     <string name="auto_review_quiet_offer">عرض أو دعاية، ما تحركت فلوس</string>
     <string name="auto_review_doubtful_amount">فيه %1$s قراءتها مشكوكة</string>
     <string name="auto_review_added_automatically">انضاف تلقائياً</string>
@@ -59,7 +59,7 @@
     <string name="auto_decision_line">بدّل سطر أضفته من كشف برسالته</string>
     <string name="old_ledger_title">ارجع لما قبل التصحيح</string>
     <string name="old_ledger_subtitle">نسخة حركاتك يوم %1$s، قبل ما يصحّحها التحديث</string>
-    <string name="old_ledger_body">ترجع حركاتك وحساباتك مثل ما كانت يوم %1$s، ويعيد التطبيق تشغيل نفسه. بعد هاليوم فيه %2$d حركة: اللي رسالتها باقية في جوالك تنقرا من جديد، واللي حذفت رسالتها ما ترجع. وتروح قراراتك والكشوف اللي طبّقتها بعدها. وما ينعاد التصحيح لحاله.</string>
+    <string name="old_ledger_body">ترجع حركاتك وحساباتك مثل ما كانت يوم %1$s، ويعيد التطبيق تشغيل نفسه. والحركات اللي بعد هاليوم (%2$d): اللي رسالتها باقية في جوالك تنقرا من جديد، واللي حذفت رسالتها ما ترجع. وتروح قراراتك والكشوف اللي طبّقتها بعدها. وما ينعاد التصحيح لحاله.</string>
     <string name="old_ledger_confirm">ارجع</string>
     <string name="ledger_updating">نرتّب حركاتك القديمة، والأرقام ممكن تتغيّر لين نخلص.</string>
     <string name="ledger_retry">ترتيب حركاتك القديمة ما كمل، ونعيده لما تفتح التطبيق مرة ثانية.</string>

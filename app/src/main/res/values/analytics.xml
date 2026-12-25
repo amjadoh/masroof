@@ -110,7 +110,7 @@
     <string name="lab_analysis_quality_initial">كافية لتقدير أولي</string>
     <string name="lab_analysis_quality_insufficient">البيانات غير كافية للتوقع بعد</string>
     <string name="lab_analysis_quality_personal">التوقع مبني على صرفك أنت</string>
-    <string name="lab_analysis_quality_coverage">%1$d يومًا من البيانات · %2$d فترات راتب مكتملة</string>
+    <string name="lab_analysis_quality_coverage">أيام من البيانات: %1$d · فترات راتب مكتملة: %2$d</string>
     <string name="lab_analysis_quality_history_reason">التوقع الخاص بك يحتاج 120 يومًا متصلًا و4 فترات راتب مكتملة و20 يومًا فيها مشتريات.</string>
     <string name="lab_analysis_quality_evaluation_reason">بياناتك كافية، ونجرب التوقع الخاص بك قبل أن نعتمده.</string>
     <string name="lab_analysis_quality_baseline_reason">التقدير الأولي أدق حاليًا، لذلك نستخدمه.</string>
@@ -147,9 +147,9 @@
     <string name="lab_analysis_whole_days_range">المتوقع من %1$s: بين %2$s و%3$s</string>
     <string name="lab_analysis_intraday_hint">هذا التوقع للأيام القادمة كاملة، ولا يشمل ما بقي من اليوم.</string>
     <string name="lab_analysis_overdue_candidate">موعد متوقع مضى؛ لم تُرصد دفعة جديدة</string>
-    <string name="lab_analysis_history_average">متوسط %1$d فترات مكتملة: %2$s</string>
+    <string name="lab_analysis_history_average">متوسط الفترات المكتملة (%1$d): %2$s</string>
     <string name="lab_analysis_history_change">التغير بين أحدث فترتين مكتملتين ومتصلتين: %1$s</string>
-    <string name="lab_analysis_history_group">%1$d توقعات متتالية بنفس الأرقام</string>
+    <string name="lab_analysis_history_group">توقعات متتالية بنفس الأرقام: %1$d</string>
     <string name="lab_analysis_history_expand">عرض أوقات النتائج</string>
     <string name="lab_analysis_history_collapse">إخفاء أوقات النتائج</string>
     <string name="lab_analysis_scope_short">يشمل المشتريات والسحب والحوالات الخارجية؛ الاستردادات مخصومة.</string>

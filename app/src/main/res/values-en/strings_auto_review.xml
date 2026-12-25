@@ -5,7 +5,7 @@
         <item quantity="one">%1$s is due in %3$d day: %2$s.</item>
         <item quantity="other">%1$s is due in %3$d days: %2$s.</item>
     </plurals>
-    <string name="commitment_reminder_many">%1$d payments due soon</string>
+    <string name="commitment_reminder_many">Payments due soon: %1$d</string>
     <string name="commitment_reminder_today">%1$s is due today: %2$s.</string>
 
     <string name="auto_review_log_title">Automatic decisions</string>
@@ -25,7 +25,7 @@
     <string name="auto_review_quiet_like_counted">Like a message you counted before, not fully read</string>
     <string name="auto_review_quiet_large_code">Code for a large operation whose message never came</string>
     <string name="auto_review_doubtful_mark">Worth a look</string>
-    <string name="auto_review_doubtful_count">%1$d decisions worth a look</string>
+    <string name="auto_review_doubtful_count">Decisions worth a look: %1$d</string>
     <string name="auto_review_quiet_offer">An offer: no money moved</string>
     <string name="auto_review_doubtful_amount">%1$s was read with doubt</string>
     <string name="auto_review_added_automatically">Added automatically</string>
