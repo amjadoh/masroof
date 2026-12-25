@@ -128,13 +128,13 @@ class HardeningJourneySmokeTest {
 
     private fun awaitFinancialShell() {
         waitUntil("financial navigation is ready") {
-            contentDescriptionExists(text(R.string.dashboard_open_settings)) &&
+            nodeExists(hasTestTag("header-settings")) &&
                 contentDescriptionExists(text(R.string.approved_nav_home))
         }
         assertBlockedScreenAbsent()
         composeRule.onNodeWithContentDescription(text(R.string.approved_nav_home))
             .assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithContentDescription(text(R.string.dashboard_open_settings))
+        composeRule.onNodeWithTag("header-settings")
             .assertIsDisplayed()
         assertClearOfSystemBars()
     }

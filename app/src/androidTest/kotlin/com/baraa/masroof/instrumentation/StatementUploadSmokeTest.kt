@@ -320,9 +320,8 @@ class StatementUploadSmokeTest {
     }
 
     private fun openStatementScreen() {
-        val settings = text(R.string.dashboard_open_settings)
-        waitUntil("settings action") { contentDescriptionExists(settings) }
-        composeRule.onNodeWithContentDescription(settings).performClick()
+        awaitTag("header-settings")
+        composeRule.onNodeWithTag("header-settings").performClick()
         clickText(text(R.string.statement_upload_title))
         awaitTag(STATEMENT_PICK_TAG)
     }
@@ -545,14 +544,14 @@ class StatementUploadSmokeTest {
 
     private fun awaitFinancialShell() {
         waitUntil("financial navigation is ready") {
-            contentDescriptionExists(text(R.string.dashboard_open_settings)) &&
+            nodeExists(hasTestTag("header-settings")) &&
                 contentDescriptionExists(text(R.string.approved_nav_home))
         }
         val blocked = text(R.string.startup_maintenance_blocked)
         assertEquals(emulatorMessage("startup maintenance blocked the shell"), 0, nodeCount(textMatcher(blocked)))
         composeRule.onNodeWithContentDescription(text(R.string.approved_nav_home))
             .assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithContentDescription(text(R.string.dashboard_open_settings)).assertIsDisplayed()
+        composeRule.onNodeWithTag("header-settings").assertIsDisplayed()
     }
 
     private fun awaitTag(tag: String) {

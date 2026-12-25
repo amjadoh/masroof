@@ -308,7 +308,7 @@ class HomeBackNavigationJourneyTest {
     }
 
     /** Settings is the gear in the header on every page. */
-    private fun openSettings() = click(hasContentDescription(text(R.string.dashboard_open_settings)) and hasClickAction())
+    private fun openSettings() = click(hasAnyAncestor(hasTestTag("header-settings")) and hasClickAction())
 
     private fun openPatterns() {
         openSettings()

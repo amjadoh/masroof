@@ -160,7 +160,7 @@ class ReplicaSetupJourneyTest {
             screenshot("04-transactions")
             click(R.string.approved_nav_transactions); click(R.string.approved_nav_review)
             screenshot("05-review")
-            compose.onNodeWithContentDescription(text(R.string.dashboard_open_settings)).performClick()
+            compose.onNodeWithTag("header-settings").performClick()
             screenshot("06-settings")
             click(R.string.settings_banks_title)
             val bankName = settings.uiState.value.bankCatalog!!.banks.single { it.bankId == com.baraa.masroof.domain.model.Bank.BANK_ALJAZIRA.id }.displayName ?: text(R.string.bank_aljazira)

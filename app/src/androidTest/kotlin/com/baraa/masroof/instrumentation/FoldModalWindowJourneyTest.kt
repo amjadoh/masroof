@@ -53,7 +53,7 @@ class FoldModalWindowJourneyTest {
     private fun text(id: Int) = AppLocaleContext.wrap(compose.activity, language).getString(id)
     private fun exists(tag: String) = runCatching { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
     private fun awaitShell() {
-        compose.waitUntil(30_000) { runCatching { compose.onAllNodesWithContentDescription(text(R.string.dashboard_open_settings)).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
+        compose.waitUntil(30_000) { exists("header-settings") }
     }
     private fun clickText(value: String, withinList: Boolean = false) {
         val target = hasText(value) and hasClickAction() and
