@@ -52,6 +52,8 @@ import com.baraa.masroof.presentation.dashboard.AccountsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.CardDetailScreen
 import com.baraa.masroof.presentation.dashboard.CardsSummaryScreen
 import com.baraa.masroof.presentation.dashboard.CommitmentsSummaryScreen
+import com.baraa.masroof.presentation.dashboard.DashboardFlowDetailMode
+import com.baraa.masroof.presentation.dashboard.DashboardFlowDetailScreen
 import com.baraa.masroof.presentation.dashboard.DashboardScreen
 import com.baraa.masroof.presentation.dashboard.DashboardUiState
 import com.baraa.masroof.presentation.dashboard.LoanDetailScreen
@@ -102,7 +104,10 @@ class SummaryPagesTest {
     }
     private val mada = cardsOf("mada") { it.copy(facilities = emptyList(), prepaidCards = emptyList()) }
     private val prepaid = cardsOf("prepaid") { it.copy(facilities = emptyList(), debitCards = emptyList()) }
-    private val pages = listOf(home, visa, mada, prepaid, owed, accounts,
+    private fun flow(name: String, mode: DashboardFlowDetailMode) = Page(name, 0) { DashboardFlowDetailScreen(mode, state.glance!!.month!!, state, {}, {}) }
+    private val spent = flow("spent", DashboardFlowDetailMode.Expense)
+    private val income = flow("income", DashboardFlowDetailMode.Income)
+    private val pages = listOf(home, spent, income, visa, mada, prepaid, owed, accounts,
         Page("account", 0) { AccountDetailScreen(state.ownedAccounts.first(), state, {}, {}) },
         Page("card", 1) { CardDetailScreen(state.creditFacilities!!.facilities.first().primary, state, {}, {}) },
         Page("loan", 2) { LoanDetailScreen(state.loansOverview!!.loans.first(), state, {}, {}, actions) })
@@ -162,6 +167,20 @@ class SummaryPagesTest {
         show(folded, owed) { listOf("commitments", "loans").forEach { inside[it] = figure(nodes("owed-$it").single()) } }
         assertEquals(outside, inside)
         assertTrue("$outside", outside.values.all { it.signum() > 0 })
+    }
+
+    /** Regression: «المصروف» on the home opened «تفاصيل الصادر» with another figure, card repayments inside it and card purchases outside. */
+    @Test fun whatWentOutAndWhatCameInAreTheSameInsideAndTheirLinesAddUp() {
+        for ((label, name, figure) in listOf(Triple("تفاصيل الصادر", "المصروف", "7654.30"), Triple("تفاصيل الوارد", "الدخل", "9100.00"))) show(folded, home) {
+            compose.onNode(SemanticsMatcher("opens $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label })
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            fun amounts(tag: String) = texts(nodes(tag).single()).filter { "ر.س" in it }.map { it.substringBefore(' ').replace(",", "").let(::BigDecimal) }
+            assertEquals(name, BigDecimal(figure).toDouble(), amounts("flow-total").single().toDouble(), 0.001)
+            assertEquals(name, BigDecimal(figure).toDouble(), amounts("flow-parts").sumOf { it }.toDouble(), 0.001)
+            assertTrue(name, name in texts(nodes("flow-total").single()))
+            assertTrue(name, texts(nodes("flow-left-out").single()).any { it.startsWith("ما ينحسب") })
+        }
     }
 
     /** Under each heading the cards that make up its figure come first, and they add up to it. What it leaves out stands under words that say so. */

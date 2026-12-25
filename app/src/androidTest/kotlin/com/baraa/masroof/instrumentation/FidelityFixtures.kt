@@ -129,7 +129,12 @@ internal object FidelityFixtures {
             balances = listOf(balance(rajhi, "1111", "14320.50", 0), balance(snb, "2222", "6150", 2),
                 balance(bank, "3001", "3975.25", 1), balance(bank, "5002", "1000", 1)),
             owned = listOf(rajhi to "1111", snb to "2222", bank to "3001", bank to "5002"),
-            month = MonthFlow(money("13000"), money("8350")),
+            // 13,000 in and 8,350 out, line by line.
+            month = MonthFlow.EMPTY.plusIncome(MonthItem.SALARY to "12000".toBigDecimal(), MonthItem.TRANSFERS_IN to "1000".toBigDecimal())
+                .plusSpending(MonthItem.CARD_PURCHASES to "3350".toBigDecimal(), MonthItem.MADA_PURCHASES to "1800".toBigDecimal(),
+                    MonthItem.INSTALLMENTS to "1800".toBigDecimal(), MonthItem.BILLS to "600".toBigDecimal(), MonthItem.TRANSFERS_OUT to "500".toBigDecimal(),
+                    MonthItem.CASH_AND_FEES to "450".toBigDecimal(), MonthItem.RETURNED to "-150".toBigDecimal())
+                .plusNotSpending(MonthItem.CARD_REPAYMENTS to "2200".toBigDecimal(), MonthItem.OWN_ACCOUNTS to "1000".toBigDecimal()),
             commitments = listOf(
                 due("glance-card", CommitmentDashboardSource.CREDIT_CARD, "سداد البطاقة •• 7271", "2200", 2),
                 due("glance-order", CommitmentDashboardSource.SCHEDULE, "متجر الأثاث", "300", 5)
@@ -142,8 +147,6 @@ internal object FidelityFixtures {
             previousTotals=PeriodTotals(period, money("12400"), money("9100")),
             doubtfulMovements=listOf(DoubtfulMovementUi("doubt-1", money("430"), LocalDate.parse("2026-10-09"), false, bank.id, "3001")),
             summary=MonthlyFinancialSummary(period,Currency.SAR,money("3850"),money("150"),signed("3700"),money("12000"),money("1000"),money("500"),money("2200"),money("400"),money("1000"),17,2),
-            flowDetailGrouping=CurrentAccountFlowDetailGrouper.group(transactions,emptyList(),Currency.SAR,emptyMap(),
-                setOf(account("3001"),account("5002")),setOf("3001","5002")),
             currentAccount=CurrentAccountSummary.aggregate(listOf(current,saving)), accountsFleet=AccountsSummary.fromSummaries(listOf(bank to "3001",bank to "5002"),listOf(current,saving)),
             ownedAccounts=listOf(OwnedAccountUi(bank,"3001","الجاري •• 3001",current),OwnedAccountUi(bank,"5002","الادخار •• 5002",saving)),
             ownedCards=listOf(OwnedCardUi(bank,"7271","البطاقة الأساسية •• 7271",CardNetwork.VISA,CardRole.PRIMARY),OwnedCardUi(bank,"8842","البطاقة الفرعية •• 8842",CardNetwork.VISA,CardRole.SUPPLEMENTARY,"7271"),OwnedCardUi(bank,"4421","مدى •• 4421",CardNetwork.MADA)),

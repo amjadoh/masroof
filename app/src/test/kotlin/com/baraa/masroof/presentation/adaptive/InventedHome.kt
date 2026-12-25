@@ -18,6 +18,8 @@ import com.baraa.masroof.application.dashboard.LoanOverview
 import com.baraa.masroof.application.dashboard.LoansOverview
 import com.baraa.masroof.application.dashboard.MoneyAtAGlance
 import com.baraa.masroof.application.dashboard.MonthFlow
+import com.baraa.masroof.application.dashboard.MonthItem
+import com.baraa.masroof.application.dashboard.MonthPart
 import com.baraa.masroof.application.dashboard.MonthlyFinancialSummary
 import com.baraa.masroof.application.dashboard.PrepaidCardCurrencyOverview
 import com.baraa.masroof.application.dashboard.PrepaidCardOverview
@@ -34,6 +36,7 @@ import com.baraa.masroof.presentation.dashboard.DashboardUiState
 import com.baraa.masroof.presentation.dashboard.LoanOwnershipKey
 import com.baraa.masroof.presentation.dashboard.OwnedAccountUi
 import com.baraa.masroof.presentation.dashboard.OwnedCardUi
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -54,13 +57,25 @@ internal object InventedHome {
     val names = mapOf("BANK_SAB" to "البنك الأول (ساب)", "BANK_STC" to "STC Bank", "BANK_BARQ" to "برق",
         "BANK_EMIRATES_NBD" to "بنك الإمارات دبي الوطني", "BANK_ALRAJHI" to "الراجحي", "BANK_ALINMA" to "الإنماء", "BANK_SNB" to "البنك الأهلي")
 
+    /** 9,100 in and 7,654.30 out, with every line a month can have. */
+    fun month(): MonthFlow {
+        fun parts(vararg lines: Pair<MonthItem, String>) = lines.map { (item, amount) -> MonthPart(item, SignedMoneyAmount(BigDecimal(amount), Currency.SAR)) }
+        return MonthFlow(
+            income = parts(MonthItem.SALARY to "8500.00", MonthItem.TRANSFERS_IN to "450.00", MonthItem.OTHER_INCOME to "100.00", MonthItem.DOUBTFUL to "50.00"),
+            spending = parts(MonthItem.CARD_PURCHASES to "2310.00", MonthItem.MADA_PURCHASES to "1800.00", MonthItem.PREPAID_PURCHASES to "318.40",
+                MonthItem.INSTALLMENTS to "1800.00", MonthItem.BILLS to "600.00", MonthItem.TRANSFERS_OUT to "500.00", MonthItem.CASH_AND_FEES to "450.00",
+                MonthItem.DOUBTFUL to "25.90", MonthItem.RETURNED to "-150.00"),
+            notIncome = parts(MonthItem.RETURNED to "150.00", MonthItem.OWN_ACCOUNTS to "3000.00"),
+            notSpending = parts(MonthItem.CARD_REPAYMENTS to "1540.00", MonthItem.PREPAID_TOP_UPS to "400.00", MonthItem.FINANCING_PAID_OFF to "12500.00", MonthItem.OWN_ACCOUNTS to "3000.00"))
+    }
+
     fun glance(): MoneyAtAGlance = MoneyAtAGlance.from(
         balances = listOf(balance("BANK_ALINMA", "1001", "2345.67", 130, moved = 3), balance("BANK_SAB", "1002", "87.65", 130, moved = 12),
             balance("BANK_STC", "1003", "24.68", 130, moved = 1), balance("BANK_BARQ", "1004", "0.12", 130),
             balance("BANK_EMIRATES_NBD", "1005", "0", 130, moved = 40), balance("BANK_SNB", "1006", "1987.60", 130, moved = 0)),
         owned = listOf("BANK_ALINMA" to "1001", "BANK_SAB" to "1002", "BANK_STC" to "1003", "BANK_BARQ" to "1004",
             "BANK_EMIRATES_NBD" to "1005", "BANK_SNB" to "1006", "BANK_ALRAJHI" to "1007").map { Bank(it.first) to it.second },
-        month = MonthFlow(money("9100"), money("7654.30")),
+        month = month(),
         commitments = listOf(
             due("late", "سداد بطاقة منتهية", "1111.10", -2, CommitmentDashboardSource.CREDIT_CARD),
             due("d3", "سداد البطاقة •• 0001", "2222.20", 3, CommitmentDashboardSource.CREDIT_CARD),
@@ -142,7 +157,7 @@ internal object InventedHome {
         val glance = MoneyAtAGlance.from(
             balances = accounts.map { (bank, cash) -> AccountBalance(bank, cash.maskedNumber, cash.balance, cash.asOf, signed("0"), lastMovement = cash.lastMovement) },
             owned = accounts.map { (bank, cash) -> bank to cash.maskedNumber } + (Bank("BANK_ALRAJHI") to "1007"),
-            month = MonthFlow(money("9100"), money("7654.30")), commitments = rows, today = today, monthEnd = period.endDateExclusive.minusDays(1), cards = MoneyAtAGlance.cards(facilities))
+            month = month(), commitments = rows, today = today, monthEnd = period.endDateExclusive.minusDays(1), cards = MoneyAtAGlance.cards(facilities))
         val owned = facilities.facilities.map { OwnedCardUi(it.bank, it.primaryLast4) } + facilities.debitCards.map { OwnedCardUi(it.bank, it.last4) } +
             facilities.prepaidCards.map { OwnedCardUi(it.bank, it.last4) }
         return base.copy(glance = glance, ownedCards = owned, creditFacilities = facilities, loansOverview = loans, commitmentsOverview = CommitmentsOverview(rows, zero, zero, zero, Currency.SAR),

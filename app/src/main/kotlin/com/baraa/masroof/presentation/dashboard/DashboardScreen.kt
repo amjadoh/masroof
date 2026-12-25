@@ -32,7 +32,6 @@ import com.baraa.masroof.R
 import com.baraa.masroof.application.dashboard.CreditCardDashboardRow
 import com.baraa.masroof.application.dashboard.DebitCardOverview
 import com.baraa.masroof.application.dashboard.LoanOverview
-import com.baraa.masroof.application.dashboard.CurrentAccountFlowDetailGrouping
 import com.baraa.masroof.application.dashboard.DashboardLayoutSnapshot
 import com.baraa.masroof.application.dashboard.DashboardSectionId
 import com.baraa.masroof.application.dashboard.MonthlyFinancialSummary
@@ -162,14 +161,13 @@ internal fun DashboardScreen(
     val isPullRefreshing = state.loading && state.summary != null
     val activeLayout = state.customizeDraft ?: state.dashboardLayout
 
-    if (flowDetailMode != null && state.currentAccount != null) {
+    val month = state.glance?.month
+    if (flowDetailMode != null && month != null) {
         BackHandler { flowDetailMode = null }
         DashboardFlowDetailScreen(
             mode = flowDetailMode!!,
-            summary = state.currentAccount,
+            month = month,
             state = state,
-            transactions = state.allTransactions,
-            grouping = state.flowDetailGrouping ?: CurrentAccountFlowDetailGrouping.empty(),
             onBack = { flowDetailMode = null },
             onOpenTransaction = onOpenTransaction,
         )

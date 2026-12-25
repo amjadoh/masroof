@@ -138,4 +138,20 @@
     <string name="loan_principal_left_short">Left without profit</string>
     <string name="loans_left_in_all">Left of all the loans</string>
     <string name="debit_face_spent">Spent with it this period</string>
+    <string name="month_transfers_in">Transfers to you</string>
+    <string name="month_card_purchases">Credit card purchases this period</string>
+    <string name="month_mada_purchases">Mada purchases</string>
+    <string name="month_prepaid_purchases">Prepaid card purchases</string>
+    <string name="month_installments">Installments</string>
+    <string name="month_bills">Bills</string>
+    <string name="month_transfers_out">Transfers to people</string>
+    <string name="month_cash_and_fees">Cash and fees</string>
+    <string name="month_doubtful">Reading in doubt</string>
+    <string name="month_returned">Returned by shops</string>
+    <string name="month_not_spending">Not counted as spending</string>
+    <string name="month_not_income">Not counted as income</string>
+    <string name="month_card_repayments">Credit card repayments</string>
+    <string name="month_prepaid_top_ups">Wallet and prepaid card top-ups</string>
+    <string name="month_financing_paid_off">Financing paid off</string>
+    <string name="month_own_accounts">Between your accounts</string>
 </resources>

@@ -56,16 +56,6 @@ data class BankCash(val bank: Bank, val total: Money?, val accounts: List<Accoun
         listOfNotNull(BalanceDoubt.NO_BALANCE.takeIf { accountsWithoutBalance.isNotEmpty() })).toSortedSet()
 }
 
-/**
- * One month's money in and out by the owner's definition: out = purchases (debit and credit card), bills, transfers
- * to others, installments, fees and cash withdrawn, less refunds; in = salary, other income and transfers from others.
- * Moves between own accounts, credit card repayments and prepaid wallet top-ups count on neither side.
- */
-data class MonthFlow(val inflow: Money, val outflow: Money) {
-    /** In minus out; negative when the month spent more than came in. */
-    val net: SignedMoneyAmount get() = SignedMoneyAmount.difference(inflow, outflow)
-}
-
 /** A credit card as the card app shows it. [dueConfirmed] is false while the amount is an estimate before the statement. */
 data class CardGlance(
     val bank: Bank,
@@ -146,13 +136,15 @@ data class MoneyAtAGlance(
                     prepaidCardIds = overview.creditFacilities.prepaidCards
                         .map { card -> FinancialContainerIdFactory.cardId(card.bank, card.last4) }.toSet(),
                     ownedAccountIds = overview.ownedAccountContainerIds,
+                    creditCardIds = MonthMovements.creditCardIds(overview.creditFacilities),
                     sarEquivalents = overview.labSarEquivalents,
                     start = FinancialPeriodPolicy.toInclusiveStartInstant(overview.period.startDate, overview.zoneId),
                     endExclusive = FinancialPeriodPolicy.toExclusiveEndInstant(overview.period.endDateExclusive, overview.zoneId),
                 )
             }?.let {
                 DoubtfulMovements.addTo(it, overview.doubtfulMovements, overview.period.startDate, overview.period.endDateExclusive, overview.zoneId)
-            },
+            }?.copy(incomeIds = MonthMovements.income(overview.flowDetailGrouping),
+                spendingIds = MonthMovements.spending(overview.flowDetailGrouping, overview.creditFacilities, overview.transactions)),
             commitments = overview.commitmentsOverview.rows + overview.nextPeriodCommitmentRows,
             today = today,
             monthEnd = overview.period.endDateExclusive.minusDays(1),
@@ -198,45 +190,58 @@ data class MoneyAtAGlance(
         /** The owner's in/out definition applied to one period's account flow plus credit card spending. */
         fun monthFlow(flow: AccountFlow, credit: CreditFacilitiesOverview): MonthFlow? {
             if (flow.currency != Currency.SAR) return null
-            val inflow = flow.salary + flow.otherIncome + flow.externalTransfersIn
             val cardSpending = credit.aggregateCreditSalaryPeriodSpending()
-                .takeIf { it.currency == Currency.SAR && it.amount.signum() > 0 }
-                ?.let { Money.of(it.amount, Currency.SAR) } ?: Money.zero(Currency.SAR)
-            val gross = flow.externalTransfersOut + flow.billPayments + flow.posPurchases + flow.fees + flow.loan +
-                flow.cashWithdrawals + cardSpending
-            val outflow = if (gross.amount >= flow.accountRefunds.amount) gross - flow.accountRefunds else Money.zero(Currency.SAR)
-            return MonthFlow(inflow, outflow)
+                .takeIf { it.currency == Currency.SAR && it.amount.signum() > 0 }?.amount ?: BigDecimal.ZERO
+            return MonthFlow.EMPTY
+                .plusIncome(MonthItem.SALARY to flow.salary.amount, MonthItem.TRANSFERS_IN to flow.externalTransfersIn.amount,
+                    MonthItem.OTHER_INCOME to flow.otherIncome.amount)
+                .plusSpending(MonthItem.CARD_PURCHASES to cardSpending, MonthItem.MADA_PURCHASES to flow.posPurchases.amount,
+                    MonthItem.INSTALLMENTS to flow.loan.amount, MonthItem.BILLS to flow.billPayments.amount,
+                    MonthItem.TRANSFERS_OUT to flow.externalTransfersOut.amount,
+                    MonthItem.CASH_AND_FEES to flow.cashWithdrawals.amount + flow.fees.amount,
+                    MonthItem.RETURNED to flow.accountRefunds.amount.negate())
+                .copy(notIncome = MonthFlow.merge(emptyList(), listOf(MonthItem.RETURNED to flow.accountRefunds.amount,
+                    MonthItem.OWN_ACCOUNTS to flow.internalTransfersIn.amount)))
+                .plusNotSpending(MonthItem.CARD_REPAYMENTS to flow.creditCardPayments.amount, MonthItem.PREPAID_TOP_UPS to flow.prepaidCardTopUps.amount,
+                    MonthItem.OWN_ACCOUNTS to flow.internalTransfersOut.amount)
         }
 
         /**
-         * Two corrections the account flow cannot make by itself:
+         * What the account flow and the cards cannot correct by themselves:
          * - what a prepaid (traveler) card paid for is spending, in SAR at the message's rate; its top-up from the
          *   account was only the owner's money changing place, so nothing is counted twice;
          * - a transfer that paid a financing off ([FinanceCompanyPolicy.SETTLEMENT]) left the account but is not
-         *   spending: the debt it closed was never income.
+         *   spending: the debt it closed was never income;
+         * - a wallet filled from a credit card is owed on that card, so its spending has it, but the money is still the owner's:
+         *   the month counts what the wallet pays for, not the filling too.
          */
         fun outsideTheAccountFlow(month: MonthFlow, transactions: List<FinancialTransaction>, prepaidCardIds: Set<String>,
-            ownedAccountIds: Set<String>, sarEquivalents: Map<String, Money>, start: Instant, endExclusive: Instant): MonthFlow {
+            ownedAccountIds: Set<String>, sarEquivalents: Map<String, Money>, start: Instant, endExclusive: Instant,
+            creditCardIds: Set<String> = emptySet()): MonthFlow {
             fun sar(tx: FinancialTransaction): BigDecimal? =
                 if (tx.amount.currency == Currency.SAR) tx.amount.amount
                 else sarEquivalents[tx.id]?.takeIf { it.currency == Currency.SAR }?.amount
-            var added = BigDecimal.ZERO
-            var removed = BigDecimal.ZERO
+            var bought = BigDecimal.ZERO
+            var returned = BigDecimal.ZERO
+            var paidOff = BigDecimal.ZERO
+            var filled = BigDecimal.ZERO
             for (tx in transactions.distinctBy { it.id }) {
                 if (tx.occurredAt < start || tx.occurredAt >= endExclusive) continue
                 val amount = sar(tx) ?: continue
                 when {
-                    FinanceCompanyPolicy.isSettlement(tx) && tx.sourceContainerId in ownedAccountIds -> removed += amount
-                    tx.type == FinancialTransactionType.REFUND && tx.destinationContainerId in prepaidCardIds -> removed += amount
-                    tx.sourceContainerId in prepaidCardIds && tx.type in PREPAID_SPENDING_TYPES -> added += amount
+                    FinanceCompanyPolicy.isSettlement(tx) && tx.sourceContainerId in ownedAccountIds -> paidOff += amount
+                    tx.type == FinancialTransactionType.REFUND && tx.destinationContainerId in prepaidCardIds -> returned += amount
+                    tx.type == FinancialTransactionType.SELF_TRANSFER && tx.sourceContainerId in creditCardIds -> filled += amount
+                    tx.sourceContainerId in prepaidCardIds && tx.type in PREPAID_SPENDING_TYPES -> bought += amount
                 }
             }
-            if (added.signum() == 0 && removed.signum() == 0) return month
-            val outflow = month.outflow.amount.add(added).subtract(removed).max(BigDecimal.ZERO)
-            return MonthFlow(month.inflow, Money.of(outflow, Currency.SAR))
+            if (listOf(bought, returned, paidOff, filled).all { it.signum() == 0 }) return month
+            return month.plusSpending(MonthItem.CARD_PURCHASES to filled.negate(), MonthItem.PREPAID_PURCHASES to bought,
+                MonthItem.RETURNED to returned.negate(), MonthItem.INSTALLMENTS to paidOff.negate())
+                .plusNotSpending(MonthItem.FINANCING_PAID_OFF to paidOff, MonthItem.PREPAID_TOP_UPS to filled)
         }
 
-        private val PREPAID_SPENDING_TYPES = setOf(FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT,
+        internal val PREPAID_SPENDING_TYPES = setOf(FinancialTransactionType.EXPENSE, FinancialTransactionType.BILL_PAYMENT,
             FinancialTransactionType.FEE, FinancialTransactionType.LOAN_REPAYMENT)
 
         fun cards(credit: CreditFacilitiesOverview): List<CardGlance> = credit.facilities.map { facility ->

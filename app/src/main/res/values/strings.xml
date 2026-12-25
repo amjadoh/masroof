@@ -322,9 +322,6 @@
     <string name="dashboard_expense_details_title">تفاصيل الصادر</string>
     <string name="dashboard_income_details_title">تفاصيل الوارد</string>
     <string name="dashboard_flow_detail_back">رجوع</string>
-<string name="dashboard_flow_detail_breakdown_title">تفصيل البنود</string>
-    <string name="dashboard_flow_detail_expense_total_hint">لا يشمل التحويل بين حساباتك أدناه</string>
-    <string name="dashboard_flow_detail_income_total_hint">لا يشمل التحويل بين حساباتك أدناه</string>
     <string name="dashboard_value_unavailable">غير متوفر</string>
     <string name="dashboard_remaining_formula">مدخلات %1$s − مخرجات %2$s = الصافي</string>
     <string name="dashboard_salary">الراتب</string>

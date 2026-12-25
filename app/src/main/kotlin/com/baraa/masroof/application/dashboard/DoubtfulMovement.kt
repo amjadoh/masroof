@@ -52,8 +52,8 @@ object DoubtfulMovements {
             !it.ownMove && it.amount.currency == Currency.SAR && !day.isBefore(start) && day.isBefore(endExclusive)
         }
         if (mine.isEmpty()) return month
-        fun sum(incoming: Boolean) = mine.filter { it.incoming == incoming }.fold(Money.zero(Currency.SAR)) { total, it -> total + it.amount }
-        return MonthFlow(month.inflow + sum(true), month.outflow + sum(false))
+        fun sum(incoming: Boolean) = mine.filter { it.incoming == incoming }.fold(BigDecimal.ZERO) { total, it -> total + it.amount.amount }
+        return month.plusIncome(MonthItem.DOUBTFUL to sum(true)).plusSpending(MonthItem.DOUBTFUL to sum(false))
     }
 
     /**

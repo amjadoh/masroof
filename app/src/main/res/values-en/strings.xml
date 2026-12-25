@@ -312,9 +312,6 @@
     <string name="dashboard_expense_details_title">Outflow details</string>
     <string name="dashboard_income_details_title">Inflow details</string>
     <string name="dashboard_flow_detail_back">Back</string>
-<string name="dashboard_flow_detail_breakdown_title">Breakdown</string>
-    <string name="dashboard_flow_detail_expense_total_hint">Excludes transfers between your accounts below</string>
-    <string name="dashboard_flow_detail_income_total_hint">Excludes transfers between your accounts below</string>
     <string name="dashboard_value_unavailable">Unavailable</string>
     <string name="dashboard_remaining_formula">Inflows %1$s − outflows %2$s = net movement</string>
     <string name="dashboard_salary">Salary</string>

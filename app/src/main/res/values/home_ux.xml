@@ -161,4 +161,20 @@
     <string name="loan_principal_left_short">المتبقي بدون الأرباح</string>
     <string name="loans_left_in_all">المتبقي من القروض كلها</string>
     <string name="debit_face_spent">صرفت بها هالفترة</string>
+    <string name="month_transfers_in">حوالات وصلتك</string>
+    <string name="month_card_purchases">مشتريات بالفيزا هالفترة</string>
+    <string name="month_mada_purchases">مشتريات مدى</string>
+    <string name="month_prepaid_purchases">مشتريات بالبطاقة المسبقة</string>
+    <string name="month_installments">أقساط</string>
+    <string name="month_bills">فواتير</string>
+    <string name="month_transfers_out">حوالات لناس</string>
+    <string name="month_cash_and_fees">سحب كاش ورسوم</string>
+    <string name="month_doubtful">قراءتها مشكوكة</string>
+    <string name="month_returned">رجع لك من المتاجر</string>
+    <string name="month_not_spending">ما ينحسب مصروف</string>
+    <string name="month_not_income">ما ينحسب دخل</string>
+    <string name="month_card_repayments">سداد الفيزا</string>
+    <string name="month_prepaid_top_ups">شحن محفظة أو بطاقة مسبقة</string>
+    <string name="month_financing_paid_off">سداد تمويل كامل</string>
+    <string name="month_own_accounts">تحويل بين حساباتك</string>
 </resources>

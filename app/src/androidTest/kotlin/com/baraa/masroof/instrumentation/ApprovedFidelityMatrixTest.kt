@@ -405,19 +405,15 @@ class ApprovedFidelityMatrixTest {
             )
             "flowIn" -> DashboardFlowDetailScreen(
                 mode = DashboardFlowDetailMode.Income,
-                summary = financial.currentAccount!!,
+                month = financial.glance!!.month!!,
                 state = financial,
-                transactions = financial.allTransactions,
-                grouping = financial.flowDetailGrouping ?: CurrentAccountFlowDetailGrouping.empty(),
                 onBack = {},
                 onOpenTransaction = {}
             )
             "flowOut" -> DashboardFlowDetailScreen(
                 mode = DashboardFlowDetailMode.Expense,
-                summary = financial.currentAccount!!,
+                month = financial.glance!!.month!!,
                 state = financial,
-                transactions = financial.allTransactions,
-                grouping = financial.flowDetailGrouping ?: CurrentAccountFlowDetailGrouping.empty(),
                 onBack = {},
                 onOpenTransaction = {}
             )
