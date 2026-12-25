@@ -73,7 +73,8 @@ class SummaryTransactionBackNavigationTest {
     @Test fun madaTransactionBack_restoresCardAndScroll() = checkJourney(account = false, mada = true)
 
     private fun checkJourney(account: Boolean, mada: Boolean = false) {
-        // The Visa page is titled like its tab; the title is the one that is not a button.
+        // The Visa page is titled like its tab; the title is the one that is not a button. What is owed on the cards has the
+        // same word on its chip further down, so the title is the first of them.
         val summary = hasText(text(if (account) R.string.dashboard_accounts_summary_screen_title else R.string.nav_visa)) and !hasClickAction()
         val detail = if (account) R.string.reference_account_detail_title else R.string.reference_card_detail_title
         val detailHeading = hasText(text(detail)) and !hasClickAction()
@@ -109,10 +110,10 @@ class SummaryTransactionBackNavigationTest {
         }
 
         pressDeviceBack(compose)
-        compose.onNode(summary).assertIsDisplayed()
+        compose.onAllNodes(summary).onFirst().assertIsDisplayed()
         pressDeviceBack(compose)
         openSummary(account)
-        compose.onNode(summary).assertIsDisplayed()
+        compose.onAllNodes(summary).onFirst().assertIsDisplayed()
         compose.onNode(detailHeading).assertDoesNotExist()
     }
 

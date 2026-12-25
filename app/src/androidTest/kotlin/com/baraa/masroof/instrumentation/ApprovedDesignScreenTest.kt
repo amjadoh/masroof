@@ -216,7 +216,7 @@ class ApprovedDesignScreenTest {
         }
         compose.onNodeWithText(ar(R.string.dashboard_credit_card_aggregate_due)).assertDoesNotExist()
         compose.onNodeWithText(ar(R.string.approved_credit_daily)).assertDoesNotExist()
-        compose.onNodeWithText(ar(R.string.dashboard_debit_card_linked_account)).assertIsDisplayed()
+        compose.onNodeWithText(ar(R.string.dashboard_debit_card_linked_account) + " حساب الراتب").assertIsDisplayed()
         capture("approved-debit-summary-light")
     }
 

@@ -240,6 +240,11 @@ class HomeBackNavigationJourneyTest {
         val settingsHub = hasText(text(R.string.settings_banks_title)) and hasClickAction()
 
         // A re-tapped tab restarts only itself; the dashboard's open detail stays behind it.
+        // The home is a summary without movements, so the detail is reached through its account.
+        click(dashboardScreen)
+        clickText("3001", substring = true)
+        val accountDetail = heading(text(R.string.reference_account_detail_title))
+        awaitNode(accountDetail)
         clickText("Back Nav Shop B")
         awaitNode(transactionDetail)
         clickText(text(R.string.approved_nav_transactions))
@@ -260,6 +265,10 @@ class HomeBackNavigationJourneyTest {
         pressDeviceBack(compose)
         awaitNode(transactionDetail)
         awaitNode(hasText("Renamed In Settings"))
+        pressDeviceBack(compose)
+        awaitNode(accountDetail)
+        pressDeviceBack(compose)
+        awaitNode(heading(text(R.string.dashboard_accounts_summary_screen_title)))
         pressDeviceBack(compose)
         awaitNode(dashboardScreen)
 
