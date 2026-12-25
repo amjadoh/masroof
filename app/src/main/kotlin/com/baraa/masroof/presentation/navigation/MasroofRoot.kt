@@ -333,19 +333,8 @@ private fun MasroofContent(
             settingsState.bankCatalog?.banks.orEmpty().mapNotNull { bank -> bank.displayName?.let { bank.bankId to it } }.toMap()) {
         // What a payment is of, opened from the home or from the page of them all: Back returns to where it was tapped.
         val openDue: (com.baraa.masroof.application.dashboard.CommitmentDashboardRow) -> Unit = { row ->
-            when (row.source) {
-                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.CREDIT_CARD ->
-                    openCards(card = row.creditFacilityKey, exitsSummary = true)
-                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.LOAN ->
-                    openLoans(loan = row.loanKey, exitsSummary = true)
-                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.ACCOUNT_OVERDRAFT ->
-                    openAccounts(bank = row.accountKey?.substringBefore(':'))
-                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.SCHEDULE ->
-                    openSettings(launch = SettingsLaunchRequest(SettingsDestination.MyCommitments))
-                com.baraa.masroof.application.dashboard.CommitmentDashboardSource.USER -> row.userCommitmentId?.let { id ->
-                    openSettings(launch = SettingsLaunchRequest(SettingsDestination.CommitmentDetail(id)))
-                }
-            }
+            openWhatIsDue(row, openCard = { openCards(card = it, exitsSummary = true) }, openLoan = { openLoans(loan = it, exitsSummary = true) },
+                openBank = { openAccounts(bank = it) }, openCommitments = { openSettings(launch = SettingsLaunchRequest(it)) })
         }
         destinationStateHolder.SaveableStateProvider(top.id) {
         when (top.destination) {
